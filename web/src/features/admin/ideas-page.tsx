@@ -107,8 +107,8 @@ export function AdminIdeasPage() {
         <Button
           variant="outline"
           className="self-center"
-          disabled={ideas.isFetchingNextPage}
-          onClick={() => void ideas.fetchNextPage()}
+          disabled={ideas.isFetching}
+          onClick={() => void ideas.fetchNextPage({ cancelRefetch: false })}
         >
           Tải thêm
         </Button>

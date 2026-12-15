@@ -29,11 +29,7 @@ async function loadReportsUntilVisible(page: Page, card: Locator) {
   await expect(async () => {
     // Wait for the current page to render before checking visibility so we don't click "Tải thêm" while loading.
     await expect(card.or(more).first()).toBeVisible({ timeout: 2000 })
-    if (!(await card.isVisible())) {
-      // On phone the bottom toast sits over "Tải thêm", and retrying click() hovers it and pauses its auto-dismiss.
-      await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 6000 })
-      await more.click({ timeout: 2000 })
-    }
+    if (!(await card.isVisible())) await more.click({ timeout: 2000 })
     await expect(card).toBeVisible({ timeout: 2000 })
   }).toPass({ timeout: 60_000 })
 }
