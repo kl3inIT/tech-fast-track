@@ -63,6 +63,11 @@ var contentCases = []struct {
 	{"CCCD 0010/92/00/1234", ErrIDNumber},
 	{"CMND 1995-2000-1", ErrIDNumber},
 	{"CCCD 2026.12.16.1234", ErrIDNumber},
+	// Full Vietnamese phone numbers and 12-digit CCCDs stuck to letters.
+	{"sđt0912345678", ErrPhone},
+	{"Gọi0912345678", ErrPhone},
+	{"Zalo0912.345.678", ErrPhone},
+	{"CCCD0010.92.00.1234", ErrIDNumber},
 	{"Đồ đĩ", ErrProfanity},
 	{"what the FUCK", ErrProfanity},
 	// Decomposed diacritics match the list as composed ones do.
@@ -137,6 +142,7 @@ var contentCases = []struct {
 	{"Định dạng d/m/yyyy", nil},
 	{"Bản 2.10.15 ra ngày 03/04", nil},
 	{"Mã ABC123, OTP 123456, phòng 302", nil},
+	{"Mã A12, INV2026", nil},
 	{"Mạng 4G, 5G, B2B, Q1/2026, H2O", nil},
 	{"Tỷ lệ 12,5% - 30%", nil},
 	{"Tăng 12,5% lên 30%", nil},
