@@ -29,10 +29,10 @@ export const env = {
   FASTTRACK_NETWORK_KEY: "bG9jYWwtZGV2ZWxvcG1lbnQtb25seS1uZXQta2V5ISE=",
   FASTTRACK_SECRETS_DIR: join(web, ".e2e", "secrets"),
   FASTTRACK_LOG_FORMAT: "text",
-  // Every test posts from 127.0.0.1; the admin table's paging test alone posts 27 ideas per project, and the reports
-  // page's paging test 101 reports.
-  FASTTRACK_LIMIT_IDEAS_PER_HOUR: "1000",
-  FASTTRACK_LIMIT_REPORTS_PER_HOUR: "1000",
+  // Every test posts from 127.0.0.1; the admin table's paging tests post >100 ideas and >100 reports per project,
+  // and repeated runs (--repeat-each) share the same 1-hour window.
+  FASTTRACK_LIMIT_IDEAS_PER_HOUR: "10000",
+  FASTTRACK_LIMIT_REPORTS_PER_HOUR: "10000",
 }
 
 // build copies web/dist into the server's embed directory and builds the binary.

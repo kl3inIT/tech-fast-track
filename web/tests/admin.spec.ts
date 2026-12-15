@@ -422,6 +422,91 @@ test("hiding a report does not lose its refetch if load more is clicked while re
   await expect(more).toBeEnabled()
 })
 
+test("hiding an idea disables load more while the list refetches and shows the new state after", async ({
+  page,
+  playwright,
+}, info) => {
+  test.slow()
+  const tok = `${info.project.name === "phone" ? "P" : "D"}${Date.now().toString(36)}`
+  const member = await playwright.request.newContext({ baseURL: info.project.use.baseURL })
+  await signInByApi(member, uniqueEmail(info, "ideas.refetch"))
+  // 101 ideas matching tok guarantee multiple pages ("Tải thêm" visible, 50 per page) with the target newest on page 1.
+  for (let batch = 0; batch < 4; batch++) {
+    await Promise.all(
+      Array.from({ length: 25 }, async (_, i) => {
+        const res = await member.post("/api/ideas", {
+          data: {
+            title: `Ý tưởng nền bảng quản trị ${batch * 25 + i} ${tok}`,
+            description: "Ý tưởng tạo trang tiếp theo cho bảng ý tưởng quản trị.",
+          },
+        })
+        expect(res.status(), await res.text()).toBe(201)
+      }),
+    )
+  }
+  const targetTitle = `Ý tưởng cần giữ trạng thái ẩn ${tok}`
+  const targetRes = await member.post("/api/ideas", {
+    data: { title: targetTitle, description: "Ý tưởng được ẩn khi đang có trang sau." },
+  })
+  expect(targetRes.status(), await targetRes.text()).toBe(201)
+  await member.dispose()
+
+  const adminEmail = uniqueEmail(info, "ideas.refetch.admin")
+  grantAdmin(adminEmail)
+  await signInByApi(page.request, adminEmail)
+  await page.goto("/admin/ideas")
+  const filtered = page.waitForResponse(
+    (r) => r.url().includes("/api/admin/ideas") && r.url().includes(`q=${tok}`) && r.ok(),
+  )
+  await page.getByRole("searchbox", { name: "Tìm ý tưởng" }).fill(tok)
+  await filtered
+  const targetRow = page.getByRole("row", { name: new RegExp(targetTitle) })
+  await expect(targetRow).toBeVisible()
+  const more = page.getByRole("button", { name: "Tải thêm" })
+  await expect(more).toBeVisible()
+  await expect(more).toBeEnabled()
+
+  let held = false
+  let markStarted!: () => void
+  let releaseRefetch!: () => void
+  const refetchStarted = new Promise<void>((resolve) => {
+    markStarted = resolve
+  })
+  const holdRefetch = new Promise<void>((resolve) => {
+    releaseRefetch = resolve
+  })
+  await page.route("**/api/admin/ideas*", async (route) => {
+    if (route.request().method() === "GET" && !held) {
+      held = true
+      markStarted()
+      await holdRefetch
+    }
+    await route.continue().catch(() => undefined)
+  })
+
+  try {
+    await targetRow.getByRole("button", { name: "Ẩn" }).click()
+    await expect(page.getByText("Đã ẩn ý tưởng")).toBeVisible()
+    await refetchStarted
+
+    await expect(more).toBeDisabled()
+
+    const refetchDone = page.waitForResponse(
+      (r) => r.url().includes("/api/admin/ideas") && r.request().method() === "GET" && r.ok(),
+    )
+    releaseRefetch()
+    await page.unroute("**/api/admin/ideas*")
+    await refetchDone
+
+    await expect(targetRow.getByText("Đang ẩn")).toBeVisible()
+    await expect(targetRow.getByRole("button", { name: "Hiện lại" })).toBeVisible()
+    await expect(more).toBeEnabled()
+  } finally {
+    releaseRefetch()
+    await page.unroute("**/api/admin/ideas*").catch(() => undefined)
+  }
+})
+
 test.describe("site settings", () => {
   // site_settings is a single global row shared across projects; keep every test that writes it serial in the desktop
   // project only (phone hides the top-bar product name anyway).
