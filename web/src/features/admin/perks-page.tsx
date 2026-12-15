@@ -6,7 +6,7 @@ import { useState } from "react"
 import { toast } from "sonner"
 
 import { messageOf } from "@/api/client"
-import { deletePerk, updatePerk, type PerkBody } from "@/api/generated"
+import { deletePerk, updatePerk, type AdminPerkBody } from "@/api/generated"
 import { listAdminPerksOptions } from "@/api/generated/@tanstack/react-query.gen"
 import { DataTable } from "@/components/data-table/data-table"
 import type { DataTableFeatures } from "@/components/data-table/data-table-features"
@@ -20,14 +20,14 @@ import { TableSkeleton } from "./ideas-page"
 import { PerkForm } from "./perk-form"
 import { ConfirmButton } from "./reports-page"
 
-const column = createColumnHelper<DataTableFeatures, PerkBody>()
+const column = createColumnHelper<DataTableFeatures, AdminPerkBody>()
 
 // "Perk" in admin, as "Đề bài" is (challenges-page.tsx): every perk in the shared data table, a side sheet with the
 // form to add or change one, and archiving or deleting behind an alert-dialog. Every change refreshes the admin list
 // and the public one, so no screen shows a stale perk (the cache fixes of PR #9).
 export function AdminPerksPage() {
   const perks = useQuery(listAdminPerksOptions())
-  const [editing, setEditing] = useState<PerkBody | "new" | null>(null)
+  const [editing, setEditing] = useState<AdminPerkBody | "new" | null>(null)
   const queryClient = useQueryClient()
   const refresh = () => {
     for (const _id of ["listAdminPerks", "listPerkRequests"])
@@ -36,7 +36,7 @@ export function AdminPerksPage() {
   }
 
   const setStatus = useMutation({
-    mutationFn: async ({ p, status }: { p: PerkBody; status: PerkBody["status"] }) =>
+    mutationFn: async ({ p, status }: { p: AdminPerkBody; status: AdminPerkBody["status"] }) =>
       (
         await updatePerk({
           path: { perkId: p.id },
@@ -59,7 +59,7 @@ export function AdminPerksPage() {
     onError: (error) => toast.error(messageOf(error)),
   })
   const remove = useMutation({
-    mutationFn: async (p: PerkBody) => {
+    mutationFn: async (p: AdminPerkBody) => {
       await deletePerk({ path: { perkId: p.id } })
     },
     onSuccess: () => {

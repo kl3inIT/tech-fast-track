@@ -26,9 +26,9 @@ import { myPerkRequestsQuery, perksQuery } from "./queries"
 
 type IdeaOption = { value: string; label: string }
 
-// The offer detail the issue names (PayPal and Uber Eats offer dialogs, issue #1 "Perks" row), laid out as the
-// prototype's dialog (docs/prototype.html:298-318): logo and name, the offer large, "Cách nhận", then the form. Once
-// the caller has a request for the perk, its state and the admin's note take the form's place.
+// The offer detail of issue #1's "Perks" row, laid out as the prototype's dialog (docs/prototype.html:298-318): logo
+// and name, the offer large, "Cách nhận", then the form. Once the caller has a request for the perk, its state and the
+// admin's note take the form's place; after a decline the form follows them, to ask again.
 export function PerkRequestDialog({
   perk,
   request,
@@ -64,10 +64,14 @@ export function PerkRequestDialog({
                 <PerkSteps steps={perk.steps ?? []} />
               </section>
             )}
-            {request ? (
-              <RequestState request={request} />
-            ) : (
-              <RequestForm key={perk.id} perk={perk} onSent={() => onOpenChange(false)} />
+            {request && <RequestState request={request} />}
+            {(!request || request.status === "declined") && (
+              <RequestForm
+                key={perk.id}
+                perk={perk}
+                again={request?.status === "declined"}
+                onSent={() => onOpenChange(false)}
+              />
             )}
           </>
         )}
@@ -86,7 +90,7 @@ function RequestState({ request }: { request: PerkRequestBody }) {
   )
 }
 
-function RequestForm({ perk, onSent }: { perk: PerkBody; onSent: () => void }) {
+function RequestForm({ perk, again, onSent }: { perk: PerkBody; again: boolean; onSent: () => void }) {
   const queryClient = useQueryClient()
   const [idea, setIdea] = useState<IdeaOption | null>(null)
   const [search, setSearch] = useState("")
@@ -177,7 +181,7 @@ function RequestForm({ perk, onSent }: { perk: PerkBody; onSent: () => void }) {
         </Field>
       </FieldGroup>
       <Button type="submit" size="lg" className="h-10 w-full" disabled={send.isPending}>
-        Xin perk
+        {again ? "Xin lại" : "Xin perk"}
       </Button>
     </form>
   )

@@ -156,16 +156,32 @@ test("an admin adds a featured perk with a logo, approves one request and declin
     await expect(mine.getByText(status)).toBeVisible()
     await expect(mine.getByText(`Ghi chú: ${note}`)).toBeVisible()
     await shot(memberPage, info, status === "Đã duyệt" ? "perks-mine-approved" : "perks-mine-declined")
+    await memberPage.goto("/perks")
+    // Both projects feature a perk of their own, so this one is the banner or a card.
+    const offered = memberPage
+      .locator('[data-testid="featured-perk"], [data-testid="perk-card"]')
+      .filter({ hasText: perkName })
     if (status === "Đã duyệt") {
-      await memberPage.goto("/perks")
-      // Both projects feature a perk of their own, so this one is the banner or a card.
-      await expect(
-        memberPage
-          .locator('[data-testid="featured-perk"], [data-testid="perk-card"]')
-          .filter({ hasText: perkName })
-          .getByRole("button", { name: "Đã duyệt" }),
-      ).toBeVisible()
+      // An approved perk is granted: it shows its state and is not asked for again.
+      await expect(offered.getByRole("button", { name: "Đã duyệt" })).toBeVisible()
+      await expect(offered.getByRole("button", { name: /Xin perk|Xin lại/ })).toHaveCount(0)
       await shot(memberPage, info, "perks-featured")
+      await offered.getByRole("button", { name: "Đã duyệt" }).click()
+      const dialog = memberPage.getByRole("dialog")
+      await expect(dialog.getByText(`Ghi chú: ${note}`)).toBeVisible()
+      await expect(dialog.getByRole("button", { name: /Xin perk|Xin lại/ })).toHaveCount(0)
+    } else {
+      // A declined one may be asked for again.
+      await expect(offered.getByText("Bị từ chối")).toBeVisible()
+      await shot(memberPage, info, "perks-declined")
+      await offered.getByRole("button", { name: "Xin lại" }).click()
+      const dialog = memberPage.getByRole("dialog")
+      await expect(dialog.getByText(`Ghi chú: ${note}`)).toBeVisible()
+      await dialog.getByLabel("Bạn sẽ dùng để làm gì").fill("Chạy thử lại với nhóm nhỏ hơn trong đợt sau.")
+      await shot(memberPage, info, "perks-request-again")
+      await dialog.getByRole("button", { name: "Xin lại" }).click()
+      await expect(memberPage.getByText("Đã gửi yêu cầu. Bạn sẽ nhận email khi có kết quả.")).toBeVisible()
+      await expect(offered.getByRole("button", { name: "Đang xử lý" })).toBeVisible()
     }
     await context.close()
   }
@@ -207,4 +223,73 @@ test("the perks page shows skeleton cards while it loads, and its empty states",
   await page.goto("/perks?view=mine")
   await expect(page.getByText("Bạn chưa xin perk nào.")).toBeVisible()
   await shot(page, info, "perks-mine-empty")
+})
+
+test("an admin whose logo the server refuses fixes it and saves the same perk, not a second one", async ({
+  page,
+}, info) => {
+  const perkName = `Gói dữ liệu thử ${info.project.name === "phone" ? "P" : "D"}${Date.now() % 100000}`
+  const adminEmail = `e2e.perk.retry.${info.project.name}@example.com`
+  grantAdmin(adminEmail)
+  await page.goto("/admin/perks")
+  await finishAdminSignIn(page, await enterCode(page, adminEmail))
+
+  await page.getByRole("button", { name: "Thêm perk" }).click()
+  await page.getByLabel("Tên perk").fill(perkName)
+  // Typed as PNG, so only the server's sniffing refuses it, after the perk is created.
+  await page
+    .getByLabel("Logo")
+    .setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from("not a png") })
+  await page.getByRole("button", { name: "Lưu perk" }).click()
+  await expect(page.getByText("Logo phải là ảnh JPEG, PNG hoặc WebP, tối đa 1 MB.")).toBeVisible()
+
+  await page.getByLabel("Logo").setInputFiles(logo)
+  await page.getByRole("button", { name: "Lưu perk" }).click()
+  await expect(page.getByText("Đã lưu perk")).toBeVisible()
+
+  const perks = await (await page.request.get("/api/admin/perks")).json()
+  const saved = perks.items.filter((p: { name: string }) => p.name === perkName)
+  expect(saved).toHaveLength(1)
+  expect(saved[0].logoUrl).toBeTruthy()
+})
+
+test("a category named like the filter's own choices filters its perks", async ({ page }) => {
+  const perk = (id: string, name: string, category: string) => ({
+    id,
+    name,
+    category,
+    description: "",
+    offer: "",
+    steps: [],
+    featured: false,
+    status: "active",
+    sortOrder: 0,
+    createdAt: "2026-12-16T00:00:00Z",
+  })
+  await page.route(perksApi, (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          perk("00000000-0000-7000-8000-000000000001", "Perk nhóm all", "all"),
+          perk("00000000-0000-7000-8000-000000000002", "Perk nhóm mine", "mine"),
+          perk("00000000-0000-7000-8000-000000000003", "Perk công cụ", "Công cụ"),
+        ],
+        categories: ["all", "mine", "Công cụ"],
+      },
+    }),
+  )
+  await page.goto("/perks")
+  await expect(page.getByTestId("perk-card")).toHaveCount(3)
+
+  await page.getByRole("button", { name: "mine", exact: true }).click()
+  await expect(page.getByTestId("perk-card")).toHaveCount(1)
+  await expect(card(page, "Perk nhóm mine")).toBeVisible()
+
+  await page.getByRole("button", { name: "all", exact: true }).click()
+  await expect(page.getByTestId("perk-card")).toHaveCount(1)
+  await expect(card(page, "Perk nhóm all")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Tất cả", exact: true })).toHaveAttribute("aria-pressed", "false")
+
+  await page.getByRole("button", { name: "Tất cả", exact: true }).click()
+  await expect(page.getByTestId("perk-card")).toHaveCount(3)
 })

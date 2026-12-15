@@ -18,6 +18,32 @@ export type AccountBody = {
   team: string;
 };
 
+export type AdminPerkBody = {
+  category: string;
+  createdAt: string;
+  description: string;
+  featured: boolean;
+  id: string;
+  logoUrl?: string;
+  name: string;
+  offer: string;
+  /**
+   * Requests waiting for an admin
+   */
+  pendingRequests: number;
+  sortOrder: number;
+  status: 'active' | 'archived';
+  steps: Array<string> | null;
+};
+
+export type AdminPerksBody = {
+  /**
+   * The categories of the perks listed, in their order
+   */
+  categories: Array<string> | null;
+  items: Array<AdminPerkBody> | null;
+};
+
 export type AuthorBody = {
   /**
    * member: an account by name and team; nickname: an animal nickname
@@ -342,10 +368,6 @@ export type PerkBody = {
    * The offer in a few words, such as "Miễn phí 3 tháng"
    */
   offer: string;
-  /**
-   * Requests waiting for an admin
-   */
-  pendingRequests: number;
   sortOrder: number;
   status: 'active' | 'archived';
   /**
@@ -1168,7 +1190,7 @@ export type ListAdminPerksResponses = {
   /**
    * OK
    */
-  200: PerksBody;
+  200: AdminPerksBody;
 };
 
 export type ListAdminPerksResponse = ListAdminPerksResponses[keyof ListAdminPerksResponses];
@@ -1193,7 +1215,7 @@ export type CreatePerkResponses = {
   /**
    * Created
    */
-  201: PerkBody;
+  201: AdminPerkBody;
 };
 
 export type CreatePerkResponse = CreatePerkResponses[keyof CreatePerkResponses];
@@ -1247,7 +1269,7 @@ export type UpdatePerkResponses = {
   /**
    * OK
    */
-  200: PerkBody;
+  200: AdminPerkBody;
 };
 
 export type UpdatePerkResponse = UpdatePerkResponses[keyof UpdatePerkResponses];
@@ -1274,7 +1296,7 @@ export type SetPerkLogoResponses = {
   /**
    * OK
    */
-  200: PerkBody;
+  200: AdminPerkBody;
 };
 
 export type SetPerkLogoResponse = SetPerkLogoResponses[keyof SetPerkLogoResponses];

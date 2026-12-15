@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 
 import { messageOf } from "@/api/client"
-import { createPerk, setPerkLogo, updatePerk, type PerkBody } from "@/api/generated"
+import { createPerk, setPerkLogo, updatePerk, type AdminPerkBody } from "@/api/generated"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -25,7 +25,7 @@ type Values = {
   featured: boolean
 }
 
-function valuesOf(p?: PerkBody): Values {
+function valuesOf(p?: AdminPerkBody): Values {
   return {
     name: p?.name ?? "",
     offer: p?.offer ?? "",
@@ -39,8 +39,10 @@ function valuesOf(p?: PerkBody): Values {
 
 // Adds or changes a perk, as the challenge form does (challenge-form.tsx: TanStack Form, then the image sent as the
 // body), with the steps one per line and the logo checked here as the server checks it: JPEG, PNG or WebP up to 1 MB.
-export function PerkForm({ perk, onSaved }: { perk?: PerkBody; onSaved: () => void }) {
+export function PerkForm({ perk, onSaved }: { perk?: AdminPerkBody; onSaved: () => void }) {
   const queryClient = useQueryClient()
+  // Once created, the perk is changed, not added again, when its logo is refused and the form is sent once more.
+  const [saved, setSaved] = useState(perk)
   const [logo, setLogo] = useState<File | null>(null)
   const [logoError, setLogoError] = useState<string>()
   const logoUrl = useMemo(() => (logo ? URL.createObjectURL(logo) : undefined), [logo])
@@ -64,21 +66,24 @@ export function PerkForm({ perk, onSaved }: { perk?: PerkBody; onSaved: () => vo
           .filter(Boolean),
         sortOrder: Number.parseInt(v.sortOrder, 10) || 0,
         featured: v.featured,
-        status: perk?.status ?? ("active" as const),
+        status: saved?.status ?? ("active" as const),
       }
-      let saved = perk
-        ? (await updatePerk({ path: { perkId: perk.id }, body })).data
+      let next = saved
+        ? (await updatePerk({ path: { perkId: saved.id }, body })).data
         : (await createPerk({ body })).data
+      setSaved(next)
       if (logo)
-        saved = (await setPerkLogo({ path: { perkId: saved.id }, body: logo, headers: { "Content-Type": logo.type } }))
+        next = (await setPerkLogo({ path: { perkId: next.id }, body: logo, headers: { "Content-Type": logo.type } }))
           .data
-      return saved
+      return next
     },
-    onSuccess: () => {
-      toast.success("Đã lưu perk")
+    onSettled: () => {
       for (const _id of ["listAdminPerks", "listPerkRequests"])
         void queryClient.invalidateQueries({ queryKey: [{ _id }] })
       void queryClient.invalidateQueries({ queryKey: ["perks"] })
+    },
+    onSuccess: () => {
+      toast.success("Đã lưu perk")
       onSaved()
     },
   })
@@ -230,7 +235,7 @@ export function PerkForm({ perk, onSaved }: { perk?: PerkBody; onSaved: () => vo
         <Field data-invalid={logoError ? true : undefined}>
           <FieldLabel htmlFor="perk-logo">Logo</FieldLabel>
           <form.Subscribe selector={(s) => [s.values.name, s.values.category] as const}>
-            {([name, category]) => <PerkLogo perk={{ name, category, logoUrl: logoUrl ?? perk?.logoUrl }} size="lg" />}
+            {([name, category]) => <PerkLogo perk={{ name, category, logoUrl: logoUrl ?? saved?.logoUrl }} size="lg" />}
           </form.Subscribe>
           <Input
             id="perk-logo"

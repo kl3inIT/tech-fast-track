@@ -17,8 +17,10 @@ import { PerkRequestDialog } from "@/features/perks/request-dialog"
 
 type Search = { view?: "mine"; category?: string; perk?: string }
 
-const ALL = "all"
-const MINE = "mine"
+// The toggle-group's values; a category's is prefixed so a category named "all" or "mine" is still its own.
+const ALL = "view:all"
+const MINE = "view:mine"
+const CATEGORY = "category:"
 
 // The perks page: header, a toggle-group of categories ("Tất cả" first, then each category, then "Yêu cầu của tôi"
 // when signed in) beside the search, as the feed's toolbar (feed-toolbar.tsx, from Quackback's feedback-toolbar.tsx),
@@ -26,7 +28,7 @@ const MINE = "mine"
 // back to its dialog (?perk=).
 export const Route = createFileRoute("/_portal/perks")({
   validateSearch: (search: Record<string, unknown>): Search => ({
-    view: search.view === MINE ? MINE : undefined,
+    view: search.view === "mine" ? "mine" : undefined,
     category: typeof search.category === "string" && search.category ? search.category : undefined,
     perk: typeof search.perk === "string" && search.perk ? search.perk : undefined,
   }),
@@ -52,12 +54,14 @@ function PerksPage() {
 
   const items = perks.data?.items ?? []
   const categories = perks.data?.categories ?? []
-  const view = search.view === MINE && signedIn ? MINE : (search.category ?? ALL)
+  const view =
+    search.view === "mine" && signedIn ? MINE : search.category !== undefined ? CATEGORY + search.category : ALL
+  const category = view.startsWith(CATEGORY) ? view.slice(CATEGORY.length) : undefined
   const featured = view === ALL && !q ? items.find((p) => p.featured) : undefined
   const shown = items.filter(
     (p) =>
       p !== featured &&
-      (view === ALL || p.category === view) &&
+      (view === ALL || p.category === category) &&
       (!q || `${p.name} ${p.offer} ${p.description} ${p.category}`.toLocaleLowerCase("vi").includes(q)),
   )
 
@@ -72,8 +76,8 @@ function PerksPage() {
     void navigate({
       search: (s) => ({
         ...s,
-        view: next === MINE ? MINE : undefined,
-        category: next === ALL || next === MINE ? undefined : next,
+        view: next === MINE ? "mine" : undefined,
+        category: next.startsWith(CATEGORY) ? next.slice(CATEGORY.length) : undefined,
       }),
       replace: true,
     })
@@ -95,7 +99,7 @@ function PerksPage() {
         >
           {[
             { value: ALL, label: "Tất cả" },
-            ...categories.map((c) => ({ value: c, label: c })),
+            ...categories.map((c) => ({ value: CATEGORY + c, label: c })),
             ...(signedIn ? [{ value: MINE, label: "Yêu cầu của tôi" }] : []),
           ].map((option) => (
             <ToggleGroupItem

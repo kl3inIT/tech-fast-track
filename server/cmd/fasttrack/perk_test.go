@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"maps"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -32,9 +34,10 @@ type perkRequestResp struct {
 }
 
 const (
-	keyPurpose = "purpose"
-	keyName    = "name"
-	keyHidden  = "hidden"
+	keyPurpose  = "purpose"
+	keyName     = "name"
+	keyHidden   = "hidden"
+	keyFeatured = "featured"
 )
 
 func newPerk(t *testing.T, svc service, admin http.Header, body map[string]any) perkResp {
@@ -78,7 +81,7 @@ func checkPerks(t *testing.T, svc service) {
 	tok := token()
 
 	first := newPerk(t, svc, admin, map[string]any{
-		keyName: "Perk một " + tok, "offer": "Miễn phí 3 tháng", "category": "Cloud & AI", "featured": true,
+		keyName: "Perk một " + tok, "offer": "Miễn phí 3 tháng", "category": "Cloud & AI", keyFeatured: true,
 		"steps": []string{"Gửi yêu cầu", "Nhận mã qua email"},
 	})
 	second := newPerk(t, svc, admin, map[string]any{keyName: "Perk hai " + tok, "category": "Công cụ"})
@@ -86,7 +89,7 @@ func checkPerks(t *testing.T, svc service) {
 	var changed perkResp
 
 	send(t, http.MethodPut, svc.api+"/admin/perks/"+second.ID, admin, map[string]any{
-		keyName: second.Name, "category": "Công cụ", "featured": true,
+		keyName: second.Name, "category": "Công cụ", keyFeatured: true,
 	}).decode(t, http.StatusOK, &changed)
 
 	if !changed.Featured {
@@ -101,8 +104,59 @@ func checkPerks(t *testing.T, svc service) {
 		t.Error("the perk featured before is still featured")
 	}
 
+	checkFeaturingRace(t, svc, admin, first, second)
 	checkPerkLogo(t, svc, admin, first)
 	checkPerkRequests(t, svc, admin, first, second)
+}
+
+// checkFeaturingRace: two admins featuring two perks at once both succeed,
+// the later one wins, and one perk stays featured.
+func checkFeaturingRace(t *testing.T, svc service, admin http.Header, a, b perkResp) {
+	t.Helper()
+
+	feature := func(p perkResp) int {
+		body, err := json.Marshal(map[string]any{keyName: p.Name, keyFeatured: true})
+		if err != nil {
+			return 0
+		}
+
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, svc.api+"/admin/perks/"+p.ID, bytes.NewReader(body))
+		if err != nil {
+			return 0
+		}
+
+		maps.Copy(req.Header, admin)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(forwardedFor, nextAddress())
+
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return 0
+		}
+
+		_ = resp.Body.Close()
+
+		return resp.StatusCode
+	}
+
+	for range 20 {
+		var (
+			wg       sync.WaitGroup
+			statuses [2]int
+		)
+
+		wg.Go(func() { statuses[0] = feature(a) })
+		wg.Go(func() { statuses[1] = feature(b) })
+		wg.Wait()
+
+		if statuses != [2]int{http.StatusOK, http.StatusOK} {
+			t.Fatalf("featuring two perks at once: %v, want both 200", statuses)
+		}
+
+		if n := countRows(t, svc, "SELECT count(*) FROM perk_perks WHERE featured AND id IN ($1, $2)", a.ID, b.ID); n != 1 {
+			t.Fatalf("%d of the two perks featured, want 1", n)
+		}
+	}
 }
 
 func checkPerkLogo(t *testing.T, svc service, admin http.Header, p perkResp) {
@@ -224,8 +278,15 @@ func checkPerkDecisions(t *testing.T, svc service, admin, member http.Header, fi
 
 	checkMyPerkRequests(t, svc, member)
 
-	// Decided, the perk may be requested again; one with requests is not deleted.
-	requestPerk(t, svc, member, first.ID, body).decode(t, http.StatusCreated, &req)
+	// Approved, the perk is granted and is not requested again; declined, it may be.
+	if p := requestPerk(t, svc, member, first.ID, body).problem(t, http.StatusConflict); p.Code != "PERK_REQUEST_APPROVED" {
+		t.Errorf("requesting an approved perk again: %s", p.Code)
+	}
+
+	requestPerk(t, svc, member, second.ID, map[string]any{keyPurpose: "Dựng bản mẫu, lần hai"}).
+		decode(t, http.StatusCreated, &req)
+
+	// One with requests is not deleted.
 
 	if p := send(t, http.MethodDelete, svc.api+"/admin/perks/"+first.ID, admin, nil).problem(t, http.StatusConflict); p.Code != "PERK_HAS_REQUESTS" {
 		t.Errorf("deleting a requested perk: %s", p.Code)
@@ -258,7 +319,7 @@ func checkArchivedPerk(t *testing.T, svc service, admin, member http.Header, p p
 	var archived perkResp
 
 	send(t, http.MethodPut, svc.api+"/admin/perks/"+p.ID, admin, map[string]any{
-		keyName: p.Name, "status": "archived", "featured": true,
+		keyName: p.Name, "status": "archived", keyFeatured: true,
 	}).decode(t, http.StatusOK, &archived)
 
 	if archived.Status != "archived" || archived.Featured {
@@ -269,7 +330,16 @@ func checkArchivedPerk(t *testing.T, svc service, admin, member http.Header, p p
 		Items []perkResp `json:"items"`
 	}
 
-	send(t, http.MethodGet, svc.api+"/perks", nil, nil).decode(t, http.StatusOK, &public)
+	listed := send(t, http.MethodGet, svc.api+"/perks", nil, nil)
+	listed.decode(t, http.StatusOK, &public)
+
+	if bytes.Contains(listed.body, []byte("pendingRequests")) {
+		t.Error("the public list tells how many requests wait")
+	}
+
+	if admins := send(t, http.MethodGet, svc.api+"/admin/perks", admin, nil); !bytes.Contains(admins.body, []byte(`"pendingRequests"`)) {
+		t.Errorf("the admin list has no pendingRequests: %s", admins.body)
+	}
 
 	for _, item := range public.Items {
 		if item.ID == p.ID {
