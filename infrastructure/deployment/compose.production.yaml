@@ -1,0 +1,42 @@
+# Production, the overlay of compose.base.yaml, adapted from second-bite's compose.production.yaml. deploy.sh names
+# the image by digest; secrets are files under /apps/fasttrack-production/secrets. The host's Nginx Proxy Manager, on
+# the external proxy-network, reaches the server by its container name; nothing publishes a host port.
+services:
+  postgres:
+    container_name: fasttrack-production-postgres
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/database_password
+    secrets:
+      - database_password
+
+  server:
+    container_name: fasttrack-production-server
+    image: ${FASTTRACK_SERVER_IMAGE:?the server image is named by deploy.sh}
+    # Each secret is mounted as a file named after the variable it replaces, which the server reads from /run/secrets.
+    secrets:
+      - source: database_password
+        target: FASTTRACK_DATABASE_PASSWORD
+      - source: email_settings_key
+        target: FASTTRACK_EMAIL_SETTINGS_KEY
+      - source: sign_in_code_key
+        target: FASTTRACK_SIGN_IN_CODE_KEY
+    networks:
+      - internal
+      - proxy
+
+# Each file is owned by uid 65532, the distroless nonroot user of the server, with mode 0400: Compose mounts it as
+# it is on the host. PostgreSQL reads its own as root.
+secrets:
+  database_password:
+    file: /apps/fasttrack-production/secrets/database-password
+  # 32 random bytes in base64 that seal the email provider's key in the database.
+  email_settings_key:
+    file: /apps/fasttrack-production/secrets/email-settings-key
+  # 32 random bytes in base64 that key the HMAC of stored sign-in codes.
+  sign_in_code_key:
+    file: /apps/fasttrack-production/secrets/sign-in-code-key
+
+networks:
+  proxy:
+    external: true
+    name: proxy-network

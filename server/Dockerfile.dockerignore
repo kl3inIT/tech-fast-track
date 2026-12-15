@@ -1,0 +1,16 @@
+*
+!server/go.mod
+!server/go.sum
+!server/cmd/
+!server/internal/
+!server/migrations/
+server/**/*_test.go
+server/**/testdata/
+server/internal/webui/dist/*
+!web/
+web/node_modules/
+web/dist/
+web/test-results/
+web/playwright-report/
+web/.e2e/
+web/*.tsbuildinfo

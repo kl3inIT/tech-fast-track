@@ -1,0 +1,81 @@
+name: Backend
+
+# Adapted from second-bite's .github/workflows/backend.yml. The tests also check that api/openapi.yaml is the contract
+# the server serves (cmd/fasttrack TestOpenAPIDocumentIsCurrent) and the module boundaries ARCHITECTURE.md allows.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "server/**"
+      - "api/**"
+      - "ARCHITECTURE.md"
+      - "compose.yaml"
+      - ".github/workflows/backend.yml"
+  pull_request:
+    paths:
+      - "server/**"
+      - "api/**"
+      - "ARCHITECTURE.md"
+      - "compose.yaml"
+      - ".github/workflows/backend.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    working-directory: server
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache: false
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.15.0
+          working-directory: server
+
+  test:
+    name: Test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: |
+            server/go.sum
+            .github/workflows/backend.yml
+      - name: Check that go.mod and go.sum are tidy
+        run: make tidy-check
+      - name: Check that the code sqlc generates is current
+        run: make sqlc-check
+      - name: Test, with the race detector and PostgreSQL in containers
+        run: make test-race
+
+  migrations:
+    name: Migrations
+    # A pull request may add a migration, never change, rename or remove one.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Released migrations are unchanged
+        run: make migration-check BASE=HEAD^1

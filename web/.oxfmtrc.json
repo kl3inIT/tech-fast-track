@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "semi": false,
+  "printWidth": 120,
+  "ignorePatterns": [
+    "dist/**",
+    "src/routeTree.gen.ts",
+    "src/api/generated/**",
+    "pnpm-lock.yaml",
+    "src/components/ui/**",
+    "src/hooks/use-mobile.ts",
+    "playwright-report/**",
+    "test-results/**",
+    ".e2e/**"
+  ]
+}

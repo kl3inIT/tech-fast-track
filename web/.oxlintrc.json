@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "typescript", "oxc", "jsx-a11y", "import"],
+  "ignorePatterns": [
+    "dist/**",
+    "src/routeTree.gen.ts",
+    "src/api/generated/**",
+    "src/components/ui/**",
+    "src/hooks/use-mobile.ts"
+  ],
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "import/no-cycle": "error"
+  }
+}
