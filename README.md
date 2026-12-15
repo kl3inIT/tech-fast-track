@@ -45,9 +45,14 @@ cd server && FASTTRACK_DATABASE_URL='postgres://fasttrack@127.0.0.1:5432/fasttra
   FASTTRACK_DATABASE_PASSWORD=fasttrack-local \
   FASTTRACK_EMAIL_SETTINGS_KEY=bG9jYWwtZGV2ZWxvcG1lbnQtb25seS1lbWFpbC1rZXk= \
   FASTTRACK_SIGN_IN_CODE_KEY=bG9jYWwtZGV2ZWxvcG1lbnQtb25seS1jb2RlLWtleSE= \
+  FASTTRACK_GUEST_KEY=bG9jYWwtZGV2ZWxvcG1lbnQtb25seS1ndWVzdC1rZXk= \
+  FASTTRACK_NETWORK_KEY=bG9jYWwtZGV2ZWxvcG1lbnQtb25seS1uZXQta2V5ISE= \
   FASTTRACK_LOG_FORMAT=text go run ./cmd/fasttrack serve
 cd web && pnpm install && pnpm dev   # http://127.0.0.1:5173, /api proxied to :8080
 ```
+
+For screenshots and local work, `go run ./cmd/fasttrack seed -sample` (same environment) adds neutral sample
+challenges and ideas once. Deploy never runs it: production starts with no idea or challenge.
 
 ## Checks
 

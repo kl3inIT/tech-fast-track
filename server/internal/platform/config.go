@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -21,6 +22,20 @@ type Config struct {
 	LogFormat string
 	LogLevel  slog.Level
 	Database  DatabaseConfig
+	// TrustedProxies are the networks whose X-Forwarded-For is believed
+	// (FASTTRACK_TRUSTED_PROXIES, CIDR prefixes separated by commas).
+	TrustedProxies []netip.Prefix
+	Limits         Limits
+}
+
+// Limits are how many writes one network may make in an hour, counted per
+// instance (Limiter). People of one office often share one address, so they
+// are set for a crowd, not a person.
+type Limits struct {
+	IdeasPerHour    int
+	CommentsPerHour int
+	VotesPerHour    int
+	ReportsPerHour  int
 }
 
 // DatabaseConfig configures the PostgreSQL pool. The password is a secret and
@@ -63,6 +78,20 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		},
 	}
 
+	proxies, err := parseTrustedProxies(getenv("FASTTRACK_TRUSTED_PROXIES"))
+	if err != nil {
+		errs = append(errs, err)
+	}
+
+	cfg.TrustedProxies = proxies
+
+	limits, err := parseLimits(getenv)
+	if err != nil {
+		errs = append(errs, err)
+	}
+
+	cfg.Limits = limits
+
 	if cfg.LogFormat != logFormatJSON && cfg.LogFormat != logFormatText {
 		errs = append(errs, fmt.Errorf("FASTTRACK_LOG_FORMAT must be %q or %q", logFormatJSON, logFormatText))
 	}
@@ -94,6 +123,38 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	cfg.Database.Password = password
 
 	return cfg, errors.Join(errs...)
+}
+
+// parseLimits reads the limits per network, each a positive integer.
+func parseLimits(getenv func(string) string) (Limits, error) {
+	var (
+		limits Limits
+		errs   []error
+	)
+
+	for _, l := range []struct {
+		name  string
+		value *int
+		def   int
+	}{
+		{"FASTTRACK_LIMIT_IDEAS_PER_HOUR", &limits.IdeasPerHour, 60},
+		{"FASTTRACK_LIMIT_COMMENTS_PER_HOUR", &limits.CommentsPerHour, 300},
+		{"FASTTRACK_LIMIT_VOTES_PER_HOUR", &limits.VotesPerHour, 1000},
+		{"FASTTRACK_LIMIT_REPORTS_PER_HOUR", &limits.ReportsPerHour, 100},
+	} {
+		*l.value = l.def
+
+		if v := getenv(l.name); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 1 {
+				errs = append(errs, fmt.Errorf("%s must be a positive integer", l.name))
+			}
+
+			*l.value = n
+		}
+	}
+
+	return limits, errors.Join(errs...)
 }
 
 // ReadKey reads a secret key of 32 bytes, written in standard base64 (as

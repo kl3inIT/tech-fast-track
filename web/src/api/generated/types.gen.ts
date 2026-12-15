@@ -18,6 +18,106 @@ export type AccountBody = {
   team: string;
 };
 
+export type AuthorBody = {
+  /**
+   * member: an account by name and team; nickname: an animal nickname
+   */
+  kind: 'member' | 'nickname';
+  name: string;
+  /**
+   * A member's team; empty for a nickname
+   */
+  team: string;
+};
+
+export type ChallengeBody = {
+  /**
+   * The cover image, versioned so it is cached for ever; none without a cover
+   */
+  coverUrl?: string;
+  createdAt: string;
+  /**
+   * Ideas are taken until then; none without a deadline
+   */
+  deadline?: string;
+  description: string;
+  id: string;
+  /**
+   * Its visible ideas
+   */
+  ideaCount: number;
+  /**
+   * What the challenge offers
+   */
+  offered: string;
+  /**
+   * Who set the challenge, as the admin wrote it
+   */
+  setBy: string;
+  slug: string;
+  status: 'open' | 'closed';
+  title: string;
+};
+
+export type ChallengeInputBody = {
+  deadline?: string;
+  description?: string;
+  offered?: string;
+  setBy?: string;
+  /**
+   * Written from the title when empty
+   */
+  slug?: string;
+  status?: 'open' | 'closed';
+  title: string;
+};
+
+export type ChallengeRef = {
+  id: string;
+  slug: string;
+  title: string;
+};
+
+export type CommentBody = {
+  anonymous: boolean;
+  author: AuthorBody;
+  body: string;
+  createdAt: string;
+  /**
+   * Hidden from everyone but admins; only admins read it
+   */
+  hidden: boolean;
+  id: string;
+  parentId?: string;
+  /**
+   * The replies of a top-level comment, the oldest first
+   */
+  replies?: Array<CommentBody> | null;
+};
+
+export type CreateCommentRequest = {
+  anonymous?: boolean;
+  body: string;
+  /**
+   * The comment it answers
+   */
+  parentId?: string;
+};
+
+export type CreateIdeaRequest = {
+  /**
+   * Show the nickname instead of the account's name
+   */
+  anonymous?: boolean;
+  /**
+   * None for "Đề tự do"
+   */
+  challengeId?: string;
+  description?: string;
+  needs?: Array<NeedBody> | null;
+  title: string;
+};
+
 export type EmailSettingsBody = {
   /**
    * Whether a Brevo API key is stored; it is never returned
@@ -35,6 +135,150 @@ export type EmailSettingsBody = {
   smtpSecurity: 'starttls' | 'tls' | 'none';
   smtpUsername: string;
   updatedAt: string;
+};
+
+export type GetIdeaStatsResponse = {
+  ideas: number;
+  /**
+   * People who want to join at least one idea
+   */
+  joined: number;
+  upvotes: number;
+};
+
+export type GuestBody = {
+  /**
+   * Whether this browser has written yet; false until its first write
+   */
+  exists: boolean;
+  /**
+   * The animal nickname it writes under, such as "🦊 Cáo Xám"; empty until it exists
+   */
+  nickname: string;
+};
+
+export type HiddenInput = {
+  /**
+   * true hides it from everyone but admins; false shows it again
+   */
+  hidden: boolean;
+};
+
+export type IdeaBody = {
+  /**
+   * Shown by nickname; only an admin may reveal the account
+   */
+  anonymous: boolean;
+  author: AuthorBody;
+  /**
+   * None for "Đề tự do"
+   */
+  challenge?: ChallengeRef;
+  commentCount: number;
+  createdAt: string;
+  description: string;
+  /**
+   * Hidden from everyone but admins; only admins read it
+   */
+  hidden: boolean;
+  id: string;
+  joinCount: number;
+  needs: Array<NeedBody> | null;
+  status: 'new' | 'under_review' | 'planned' | 'in_progress' | 'done';
+  title: string;
+  voteCount: number;
+  /**
+   * Whether the viewer upvoted it
+   */
+  voted: boolean;
+};
+
+export type IdeaDetailBody = {
+  /**
+   * Shown by nickname; only an admin may reveal the account
+   */
+  anonymous: boolean;
+  author: AuthorBody;
+  /**
+   * None for "Đề tự do"
+   */
+  challenge?: ChallengeRef;
+  commentCount: number;
+  createdAt: string;
+  description: string;
+  /**
+   * Hidden from everyone but admins; only admins read it
+   */
+  hidden: boolean;
+  id: string;
+  joinCount: number;
+  /**
+   * Whether the signed-in viewer is among them
+   */
+  joined: boolean;
+  /**
+   * Who wants to join, the first first
+   */
+  members: Array<MemberBody> | null;
+  needs: Array<NeedBody> | null;
+  status: 'new' | 'under_review' | 'planned' | 'in_progress' | 'done';
+  title: string;
+  voteCount: number;
+  /**
+   * Whether the viewer upvoted it
+   */
+  voted: boolean;
+};
+
+export type ListChallengesResponse = {
+  items: Array<ChallengeBody> | null;
+};
+
+export type ListCommentsResponse = {
+  items: Array<CommentBody> | null;
+};
+
+export type ListReportsResponse = {
+  items: Array<ReportBody> | null;
+  nextCursor?: string;
+};
+
+export type ListSimilarIdeasResponse = {
+  items: Array<SimilarBody> | null;
+};
+
+export type MemberBody = {
+  accountId: string;
+  joinedAt: string;
+  /**
+   * Empty until the person sets it
+   */
+  name: string;
+  team: string;
+};
+
+export type MembersBody = {
+  /**
+   * Whether the signed-in viewer is among them
+   */
+  joined: boolean;
+  /**
+   * Who wants to join, the first first
+   */
+  members: Array<MemberBody> | null;
+};
+
+export type NeedBody = {
+  kind: 'data' | 'api' | 'people' | 'budget' | 'tools' | 'other';
+  text: string;
+};
+
+export type PageBody = {
+  items: Array<IdeaBody> | null;
+  /**
+   * Send it as cursor for the next page; none on the last
+   */
+  nextCursor?: string;
 };
 
 export type Problem = {
@@ -59,6 +303,49 @@ export type Problem = {
   type: string;
 };
 
+export type ReportBody = {
+  createdAt: string;
+  id: string;
+  /**
+   * The reported idea, or the idea of the reported comment; nil when gone
+   */
+  ideaId: string;
+  note: string;
+  reason: 'abuse' | 'personal_info' | 'spam' | 'other';
+  /**
+   * Whether the reporter was signed in
+   */
+  signedIn: boolean;
+  targetGone: boolean;
+  targetHidden: boolean;
+  targetId: string;
+  /**
+   * How many reports the target has in all
+   */
+  targetReports: number;
+  /**
+   * The idea's title or the comment's words
+   */
+  targetText: string;
+  targetType: 'idea' | 'comment';
+};
+
+export type ReportCommentRequest = {
+  note?: string;
+  /**
+   * abuse: "Công kích, xúc phạm"; personal_info: "Lộ thông tin cá nhân"; spam; other: "Lý do khác"
+   */
+  reason: 'abuse' | 'personal_info' | 'spam' | 'other';
+};
+
+export type ReportIdeaRequest = {
+  note?: string;
+  /**
+   * abuse: "Công kích, xúc phạm"; personal_info: "Lộ thông tin cá nhân"; spam; other: "Lý do khác"
+   */
+  reason: 'abuse' | 'personal_info' | 'spam' | 'other';
+};
+
 export type RequestCodeInputBody = {
   /**
    * The address to send the code to
@@ -72,6 +359,21 @@ export type RequestCodeOutputBody = {
    */
   challengeId: string;
   expiresAt: string;
+};
+
+export type RevealInput = {
+  /**
+   * Why the admin looks ("Lý do xem?"); kept in the audit trail
+   */
+  reason: string;
+};
+
+export type RevealedBody = {
+  accountId: string;
+  displayName: string;
+  email: string;
+  revealedAt: string;
+  team: string;
 };
 
 export type SaveEmailSettingsInputBody = {
@@ -90,6 +392,13 @@ export type SaveEmailSettingsInputBody = {
   smtpPort?: number;
   smtpSecurity?: 'starttls' | 'tls' | 'none';
   smtpUsername?: string;
+};
+
+export type SaveSiteSettingsRequest = {
+  heroEyebrow: string;
+  heroSubtitle: string;
+  heroTitle: string;
+  productName: string;
 };
 
 export type SendTestEmailInputBody = {
@@ -111,6 +420,10 @@ export type SessionOutputBody = {
   token?: string;
 };
 
+export type SetIdeaStatusRequest = {
+  status: 'new' | 'under_review' | 'planned' | 'in_progress' | 'done';
+};
+
 export type SetProfileInputBody = {
   /**
    * 1 to 50 characters once trimmed
@@ -120,6 +433,14 @@ export type SetProfileInputBody = {
    * At most 50 characters once trimmed; may be empty
    */
   team: string;
+};
+
+export type SettingsBody = {
+  heroEyebrow: string;
+  heroSubtitle: string;
+  heroTitle: string;
+  productName: string;
+  updatedAt: string;
 };
 
 export type SignInInputBody = {
@@ -141,6 +462,13 @@ export type SignInInputBody = {
   session?: 'token' | 'cookie';
 };
 
+export type SimilarBody = {
+  id: string;
+  status: 'new' | 'under_review' | 'planned' | 'in_progress' | 'done';
+  title: string;
+  voteCount: number;
+};
+
 export type Violation = {
   code: string;
   detail: string;
@@ -152,6 +480,11 @@ export type Violation = {
    * JSON Pointer to the body member, for example #/priceVnd
    */
   pointer?: string;
+};
+
+export type VoteOutputBody = {
+  voteCount: number;
+  voted: boolean;
 };
 
 export type GetMyAccountData = {
@@ -203,6 +536,166 @@ export type SetMyProfileResponses = {
 };
 
 export type SetMyProfileResponse = SetMyProfileResponses[keyof SetMyProfileResponses];
+
+export type CreateChallengeData = {
+  body: ChallengeInputBody;
+  path?: never;
+  query?: never;
+  url: '/admin/challenges';
+};
+
+export type CreateChallengeErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type CreateChallengeError = CreateChallengeErrors[keyof CreateChallengeErrors];
+
+export type CreateChallengeResponses = {
+  /**
+   * Created
+   */
+  201: ChallengeBody;
+};
+
+export type CreateChallengeResponse = CreateChallengeResponses[keyof CreateChallengeResponses];
+
+export type DeleteChallengeData = {
+  body?: never;
+  path: {
+    challengeId: string;
+  };
+  query?: never;
+  url: '/admin/challenges/{challengeId}';
+};
+
+export type DeleteChallengeErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type DeleteChallengeError = DeleteChallengeErrors[keyof DeleteChallengeErrors];
+
+export type DeleteChallengeResponses = {
+  /**
+   * No Content
+   */
+  204: void;
+};
+
+export type DeleteChallengeResponse = DeleteChallengeResponses[keyof DeleteChallengeResponses];
+
+export type UpdateChallengeData = {
+  body: ChallengeInputBody;
+  path: {
+    challengeId: string;
+  };
+  query?: never;
+  url: '/admin/challenges/{challengeId}';
+};
+
+export type UpdateChallengeErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type UpdateChallengeError = UpdateChallengeErrors[keyof UpdateChallengeErrors];
+
+export type UpdateChallengeResponses = {
+  /**
+   * OK
+   */
+  200: ChallengeBody;
+};
+
+export type UpdateChallengeResponse = UpdateChallengeResponses[keyof UpdateChallengeResponses];
+
+export type SetChallengeCoverData = {
+  body: Blob | File;
+  path: {
+    challengeId: string;
+  };
+  query?: never;
+  url: '/admin/challenges/{challengeId}/cover';
+};
+
+export type SetChallengeCoverErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type SetChallengeCoverError = SetChallengeCoverErrors[keyof SetChallengeCoverErrors];
+
+export type SetChallengeCoverResponses = {
+  /**
+   * OK
+   */
+  200: ChallengeBody;
+};
+
+export type SetChallengeCoverResponse = SetChallengeCoverResponses[keyof SetChallengeCoverResponses];
+
+export type SetCommentHiddenData = {
+  body: HiddenInput;
+  path: {
+    commentId: string;
+  };
+  query?: never;
+  url: '/admin/comments/{commentId}/hidden';
+};
+
+export type SetCommentHiddenErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type SetCommentHiddenError = SetCommentHiddenErrors[keyof SetCommentHiddenErrors];
+
+export type SetCommentHiddenResponses = {
+  /**
+   * No Content
+   */
+  204: void;
+};
+
+export type SetCommentHiddenResponse = SetCommentHiddenResponses[keyof SetCommentHiddenResponses];
+
+export type RevealCommentAuthorData = {
+  body: RevealInput;
+  path: {
+    postId: string;
+  };
+  query?: never;
+  url: '/admin/comments/{postId}/author-reveals';
+};
+
+export type RevealCommentAuthorErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type RevealCommentAuthorError = RevealCommentAuthorErrors[keyof RevealCommentAuthorErrors];
+
+export type RevealCommentAuthorResponses = {
+  /**
+   * OK
+   */
+  200: RevealedBody;
+};
+
+export type RevealCommentAuthorResponse = RevealCommentAuthorResponses[keyof RevealCommentAuthorResponses];
 
 export type GetEmailSettingsData = {
   body?: never;
@@ -289,6 +782,171 @@ export type SendTestEmailResponses = {
 
 export type SendTestEmailResponse = SendTestEmailResponses[keyof SendTestEmailResponses];
 
+export type ListAdminIdeasData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Only the hidden ideas
+     */
+    hidden?: boolean;
+  };
+  url: '/admin/ideas';
+};
+
+export type ListAdminIdeasErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type ListAdminIdeasError = ListAdminIdeasErrors[keyof ListAdminIdeasErrors];
+
+export type ListAdminIdeasResponses = {
+  /**
+   * OK
+   */
+  200: PageBody;
+};
+
+export type ListAdminIdeasResponse = ListAdminIdeasResponses[keyof ListAdminIdeasResponses];
+
+export type SetIdeaHiddenData = {
+  body: HiddenInput;
+  path: {
+    ideaId: string;
+  };
+  query?: never;
+  url: '/admin/ideas/{ideaId}/hidden';
+};
+
+export type SetIdeaHiddenErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type SetIdeaHiddenError = SetIdeaHiddenErrors[keyof SetIdeaHiddenErrors];
+
+export type SetIdeaHiddenResponses = {
+  /**
+   * No Content
+   */
+  204: void;
+};
+
+export type SetIdeaHiddenResponse = SetIdeaHiddenResponses[keyof SetIdeaHiddenResponses];
+
+export type SetIdeaStatusData = {
+  body: SetIdeaStatusRequest;
+  path: {
+    ideaId: string;
+  };
+  query?: never;
+  url: '/admin/ideas/{ideaId}/status';
+};
+
+export type SetIdeaStatusErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type SetIdeaStatusError = SetIdeaStatusErrors[keyof SetIdeaStatusErrors];
+
+export type SetIdeaStatusResponses = {
+  /**
+   * OK
+   */
+  200: IdeaBody;
+};
+
+export type SetIdeaStatusResponse = SetIdeaStatusResponses[keyof SetIdeaStatusResponses];
+
+export type RevealIdeaAuthorData = {
+  body: RevealInput;
+  path: {
+    postId: string;
+  };
+  query?: never;
+  url: '/admin/ideas/{postId}/author-reveals';
+};
+
+export type RevealIdeaAuthorErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type RevealIdeaAuthorError = RevealIdeaAuthorErrors[keyof RevealIdeaAuthorErrors];
+
+export type RevealIdeaAuthorResponses = {
+  /**
+   * OK
+   */
+  200: RevealedBody;
+};
+
+export type RevealIdeaAuthorResponse = RevealIdeaAuthorResponses[keyof RevealIdeaAuthorResponses];
+
+export type ListReportsData = {
+  body?: never;
+  path?: never;
+  query?: {
+    targetType?: 'idea' | 'comment';
+    cursor?: string;
+    limit?: number;
+  };
+  url: '/admin/reports';
+};
+
+export type ListReportsErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type ListReportsError = ListReportsErrors[keyof ListReportsErrors];
+
+export type ListReportsResponses = {
+  /**
+   * OK
+   */
+  200: ListReportsResponse;
+};
+
+export type ListReportsResponse2 = ListReportsResponses[keyof ListReportsResponses];
+
+export type SaveSiteSettingsData = {
+  body: SaveSiteSettingsRequest;
+  path?: never;
+  query?: never;
+  url: '/admin/site-settings';
+};
+
+export type SaveSiteSettingsErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type SaveSiteSettingsError = SaveSiteSettingsErrors[keyof SaveSiteSettingsErrors];
+
+export type SaveSiteSettingsResponses = {
+  /**
+   * OK
+   */
+  200: SettingsBody;
+};
+
+export type SaveSiteSettingsResponse = SaveSiteSettingsResponses[keyof SaveSiteSettingsResponses];
+
 export type SignInData = {
   body: SignInInputBody;
   path?: never;
@@ -363,3 +1021,553 @@ export type RequestSignInCodeResponses = {
 };
 
 export type RequestSignInCodeResponse = RequestSignInCodeResponses[keyof RequestSignInCodeResponses];
+
+export type ListChallengesData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/challenges';
+};
+
+export type ListChallengesErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type ListChallengesError = ListChallengesErrors[keyof ListChallengesErrors];
+
+export type ListChallengesResponses = {
+  /**
+   * OK
+   */
+  200: ListChallengesResponse;
+};
+
+export type ListChallengesResponse2 = ListChallengesResponses[keyof ListChallengesResponses];
+
+export type GetChallengeCoverData = {
+  body?: never;
+  path: {
+    challengeId: string;
+  };
+  query?: {
+    /**
+     * The version in coverUrl
+     */
+    v?: string;
+  };
+  url: '/challenges/{challengeId}/cover';
+};
+
+export type GetChallengeCoverErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type GetChallengeCoverError = GetChallengeCoverErrors[keyof GetChallengeCoverErrors];
+
+export type GetChallengeCoverResponses = {
+  /**
+   * The image
+   */
+  200: unknown;
+};
+
+export type GetChallengeData = {
+  body?: never;
+  path: {
+    slug: string;
+  };
+  query?: never;
+  url: '/challenges/{slug}';
+};
+
+export type GetChallengeErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type GetChallengeError = GetChallengeErrors[keyof GetChallengeErrors];
+
+export type GetChallengeResponses = {
+  /**
+   * OK
+   */
+  200: ChallengeBody;
+};
+
+export type GetChallengeResponse = GetChallengeResponses[keyof GetChallengeResponses];
+
+export type ReportCommentData = {
+  body: ReportCommentRequest;
+  path: {
+    targetId: string;
+  };
+  query?: never;
+  url: '/comments/{targetId}/reports';
+};
+
+export type ReportCommentErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type ReportCommentError = ReportCommentErrors[keyof ReportCommentErrors];
+
+export type ReportCommentResponses = {
+  /**
+   * No Content
+   */
+  204: void;
+};
+
+export type ReportCommentResponse = ReportCommentResponses[keyof ReportCommentResponses];
+
+export type GetGuestData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/guest';
+};
+
+export type GetGuestErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type GetGuestError = GetGuestErrors[keyof GetGuestErrors];
+
+export type GetGuestResponses = {
+  /**
+   * OK
+   */
+  200: GuestBody;
+};
+
+export type GetGuestResponse = GetGuestResponses[keyof GetGuestResponses];
+
+export type EnsureGuestData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/guest';
+};
+
+export type EnsureGuestErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type EnsureGuestError = EnsureGuestErrors[keyof EnsureGuestErrors];
+
+export type EnsureGuestResponses = {
+  /**
+   * OK
+   */
+  200: GuestBody;
+};
+
+export type EnsureGuestResponse = EnsureGuestResponses[keyof EnsureGuestResponses];
+
+export type RerollGuestData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/guest/reroll';
+};
+
+export type RerollGuestErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type RerollGuestError = RerollGuestErrors[keyof RerollGuestErrors];
+
+export type RerollGuestResponses = {
+  /**
+   * OK
+   */
+  200: GuestBody;
+};
+
+export type RerollGuestResponse = RerollGuestResponses[keyof RerollGuestResponses];
+
+export type ListIdeasData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * trending: upvotes over age in days; top: most upvotes; new: newest
+     */
+    sort?: 'trending' | 'top' | 'new';
+    /**
+     * Full-text and trigram search of titles and descriptions
+     */
+    q?: string;
+    /**
+     * Only the ideas of this challenge
+     */
+    challengeId?: string;
+    /**
+     * Only the ideas of no challenge ("Đề tự do")
+     */
+    free?: boolean;
+    status?: 'new' | 'under_review' | 'planned' | 'in_progress' | 'done';
+    /**
+     * nextCursor of the page before
+     */
+    cursor?: string;
+    limit?: number;
+  };
+  url: '/ideas';
+};
+
+export type ListIdeasErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type ListIdeasError = ListIdeasErrors[keyof ListIdeasErrors];
+
+export type ListIdeasResponses = {
+  /**
+   * OK
+   */
+  200: PageBody;
+};
+
+export type ListIdeasResponse = ListIdeasResponses[keyof ListIdeasResponses];
+
+export type CreateIdeaData = {
+  body: CreateIdeaRequest;
+  path?: never;
+  query?: never;
+  url: '/ideas';
+};
+
+export type CreateIdeaErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type CreateIdeaError = CreateIdeaErrors[keyof CreateIdeaErrors];
+
+export type CreateIdeaResponses = {
+  /**
+   * Created
+   */
+  201: IdeaBody;
+};
+
+export type CreateIdeaResponse = CreateIdeaResponses[keyof CreateIdeaResponses];
+
+export type ListSimilarIdeasData = {
+  body?: never;
+  path?: never;
+  query?: {
+    title?: string;
+  };
+  url: '/ideas/similar';
+};
+
+export type ListSimilarIdeasErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type ListSimilarIdeasError = ListSimilarIdeasErrors[keyof ListSimilarIdeasErrors];
+
+export type ListSimilarIdeasResponses = {
+  /**
+   * OK
+   */
+  200: ListSimilarIdeasResponse;
+};
+
+export type ListSimilarIdeasResponse2 = ListSimilarIdeasResponses[keyof ListSimilarIdeasResponses];
+
+export type GetIdeaStatsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/ideas/stats';
+};
+
+export type GetIdeaStatsErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type GetIdeaStatsError = GetIdeaStatsErrors[keyof GetIdeaStatsErrors];
+
+export type GetIdeaStatsResponses = {
+  /**
+   * OK
+   */
+  200: GetIdeaStatsResponse;
+};
+
+export type GetIdeaStatsResponse2 = GetIdeaStatsResponses[keyof GetIdeaStatsResponses];
+
+export type GetIdeaData = {
+  body?: never;
+  path: {
+    ideaId: string;
+  };
+  query?: never;
+  url: '/ideas/{ideaId}';
+};
+
+export type GetIdeaErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type GetIdeaError = GetIdeaErrors[keyof GetIdeaErrors];
+
+export type GetIdeaResponses = {
+  /**
+   * OK
+   */
+  200: IdeaDetailBody;
+};
+
+export type GetIdeaResponse = GetIdeaResponses[keyof GetIdeaResponses];
+
+export type ListCommentsData = {
+  body?: never;
+  path: {
+    ideaId: string;
+  };
+  query?: never;
+  url: '/ideas/{ideaId}/comments';
+};
+
+export type ListCommentsErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type ListCommentsError = ListCommentsErrors[keyof ListCommentsErrors];
+
+export type ListCommentsResponses = {
+  /**
+   * OK
+   */
+  200: ListCommentsResponse;
+};
+
+export type ListCommentsResponse2 = ListCommentsResponses[keyof ListCommentsResponses];
+
+export type CreateCommentData = {
+  body: CreateCommentRequest;
+  path: {
+    ideaId: string;
+  };
+  query?: never;
+  url: '/ideas/{ideaId}/comments';
+};
+
+export type CreateCommentErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type CreateCommentError = CreateCommentErrors[keyof CreateCommentErrors];
+
+export type CreateCommentResponses = {
+  /**
+   * Created
+   */
+  201: CommentBody;
+};
+
+export type CreateCommentResponse = CreateCommentResponses[keyof CreateCommentResponses];
+
+export type LeaveIdeaData = {
+  body?: never;
+  path: {
+    ideaId: string;
+  };
+  query?: never;
+  url: '/ideas/{ideaId}/join';
+};
+
+export type LeaveIdeaErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type LeaveIdeaError = LeaveIdeaErrors[keyof LeaveIdeaErrors];
+
+export type LeaveIdeaResponses = {
+  /**
+   * OK
+   */
+  200: MembersBody;
+};
+
+export type LeaveIdeaResponse = LeaveIdeaResponses[keyof LeaveIdeaResponses];
+
+export type JoinIdeaData = {
+  body?: never;
+  path: {
+    ideaId: string;
+  };
+  query?: never;
+  url: '/ideas/{ideaId}/join';
+};
+
+export type JoinIdeaErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type JoinIdeaError = JoinIdeaErrors[keyof JoinIdeaErrors];
+
+export type JoinIdeaResponses = {
+  /**
+   * OK
+   */
+  200: MembersBody;
+};
+
+export type JoinIdeaResponse = JoinIdeaResponses[keyof JoinIdeaResponses];
+
+export type UnvoteIdeaData = {
+  body?: never;
+  path: {
+    ideaId: string;
+  };
+  query?: never;
+  url: '/ideas/{ideaId}/vote';
+};
+
+export type UnvoteIdeaErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type UnvoteIdeaError = UnvoteIdeaErrors[keyof UnvoteIdeaErrors];
+
+export type UnvoteIdeaResponses = {
+  /**
+   * OK
+   */
+  200: VoteOutputBody;
+};
+
+export type UnvoteIdeaResponse = UnvoteIdeaResponses[keyof UnvoteIdeaResponses];
+
+export type VoteIdeaData = {
+  body?: never;
+  path: {
+    ideaId: string;
+  };
+  query?: never;
+  url: '/ideas/{ideaId}/vote';
+};
+
+export type VoteIdeaErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type VoteIdeaError = VoteIdeaErrors[keyof VoteIdeaErrors];
+
+export type VoteIdeaResponses = {
+  /**
+   * OK
+   */
+  200: VoteOutputBody;
+};
+
+export type VoteIdeaResponse = VoteIdeaResponses[keyof VoteIdeaResponses];
+
+export type ReportIdeaData = {
+  body: ReportIdeaRequest;
+  path: {
+    targetId: string;
+  };
+  query?: never;
+  url: '/ideas/{targetId}/reports';
+};
+
+export type ReportIdeaErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type ReportIdeaError = ReportIdeaErrors[keyof ReportIdeaErrors];
+
+export type ReportIdeaResponses = {
+  /**
+   * No Content
+   */
+  204: void;
+};
+
+export type ReportIdeaResponse = ReportIdeaResponses[keyof ReportIdeaResponses];
+
+export type GetSiteSettingsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/site-settings';
+};
+
+export type GetSiteSettingsErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type GetSiteSettingsError = GetSiteSettingsErrors[keyof GetSiteSettingsErrors];
+
+export type GetSiteSettingsResponses = {
+  /**
+   * OK
+   */
+  200: SettingsBody;
+};
+
+export type GetSiteSettingsResponse = GetSiteSettingsResponses[keyof GetSiteSettingsResponses];

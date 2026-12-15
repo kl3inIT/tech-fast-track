@@ -89,7 +89,7 @@ fi
 
 [[ -f "$env_file" && ! -L "$env_file" ]] || fail "$env_file is missing or a symlink"
 [[ "$(stat --format '%u %a' "$env_file")" == "0 600" ]] || fail "$env_file must be owned by root with mode 0600"
-for secret in database-password email-settings-key sign-in-code-key; do
+for secret in database-password email-settings-key sign-in-code-key guest-key network-key; do
     [[ -s "$root/secrets/$secret" ]] || fail "secret file $root/secrets/$secret is missing or empty"
 done
 

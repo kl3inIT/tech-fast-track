@@ -8,6 +8,10 @@ package audit
 const (
 	ResourceEmailSettings = "email_settings"
 	ResourceSignInCode    = "sign_in_code"
+	ResourceChallenge     = "challenge"
+	ResourceIdea          = "idea"
+	ResourceComment       = "comment"
+	ResourceSiteSettings  = "site_settings"
 	SingletonID           = "current"
 )
 
@@ -65,6 +69,70 @@ type SignInCodeIssued struct{}
 
 func (SignInCodeIssued) action() string { return "sign_in_code.issue" }
 
+// ChallengeCreated is a challenge added.
+type ChallengeCreated struct {
+	Slug string `json:"slug"`
+}
+
+func (ChallengeCreated) action() string { return "challenge.create" }
+
+// ChallengeChanged is a challenge changed, with its slug and status after.
+type ChallengeChanged struct {
+	Slug   string `json:"slug"`
+	Status string `json:"status"`
+}
+
+func (ChallengeChanged) action() string { return "challenge.change" }
+
+// ChallengeDeleted is a challenge no idea answered, deleted.
+type ChallengeDeleted struct {
+	Slug string `json:"slug"`
+}
+
+func (ChallengeDeleted) action() string { return "challenge.delete" }
+
+// ChallengeCoverChanged is a challenge's cover image replaced.
+type ChallengeCoverChanged struct {
+	ContentType string `json:"contentType"`
+	Bytes       int    `json:"bytes"`
+}
+
+func (ChallengeCoverChanged) action() string { return "challenge.change_cover" }
+
+// IdeaStatusChanged is an idea moved from one status to another.
+type IdeaStatusChanged struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+func (IdeaStatusChanged) action() string { return "idea.change_status" }
+
+// ContentHidden is an idea or a comment hidden from everyone but admins.
+type ContentHidden struct{}
+
+func (ContentHidden) action() string { return "content.hide" }
+
+// ContentShown is a hidden idea or comment shown again.
+type ContentShown struct{}
+
+func (ContentShown) action() string { return "content.show" }
+
+// AuthorRevealed is an admin looking at the account behind an anonymous idea
+// or comment, with the reason they gave. The account is not written here:
+// the resource names the post, and the post names its author.
+type AuthorRevealed struct {
+	Reason string `json:"reason"`
+}
+
+func (AuthorRevealed) action() string { return "author.reveal" }
+
+// SiteSettingsChanged is a change of the site's own words.
+type SiteSettingsChanged struct {
+	Changes []Change `json:"changes"`
+}
+
+func (SiteSettingsChanged) action() string { return "site_settings.change" }
+
 // catalog is every action above; a type added there is added here, which
 // TestCatalog checks for shape and uniqueness.
 var catalog = []Action{
@@ -72,6 +140,15 @@ var catalog = []Action{
 	AdminGranted{},
 	AdminRevoked{},
 	SignInCodeIssued{},
+	ChallengeCreated{},
+	ChallengeChanged{},
+	ChallengeDeleted{},
+	ChallengeCoverChanged{},
+	IdeaStatusChanged{},
+	ContentHidden{},
+	ContentShown{},
+	AuthorRevealed{},
+	SiteSettingsChanged{},
 }
 
 // ActionNames are the names of the catalog, as events record them.

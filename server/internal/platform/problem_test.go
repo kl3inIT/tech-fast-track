@@ -68,7 +68,7 @@ func newTestHandler(t *testing.T) (http.Handler, *bytes.Buffer) {
 		panic("boom")
 	})
 
-	return platform.NewHandler(mux, logger), &logs
+	return platform.NewHandler(mux, logger, platform.NetworkConfig{Key: make([]byte, 32)}), &logs
 }
 
 func serve(t *testing.T, h http.Handler, method, path, body string) *httptest.ResponseRecorder {

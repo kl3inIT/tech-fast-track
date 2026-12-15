@@ -1,0 +1,42 @@
+# Words the content filter refuses in ideas and comments, one per line, matched
+# as whole words in lower case. A small list on purpose: it stops the obvious
+# abuse, and reports and hiding handle the rest.
+# Vietnamese
+địt
+đụ
+đéo
+đ*t
+lồn
+buồi
+cặc
+cứt
+đĩ
+đm
+đcm
+dcm
+vcl
+vkl
+clm
+cmm
+dkm
+đkm
+đmm
+đầu buồi
+óc chó
+mẹ mày
+con đĩ
+thằng chó
+# English
+fuck
+fucking
+fucker
+motherfucker
+shit
+bullshit
+bitch
+cunt
+asshole
+dickhead
+bastard
+whore
+slut

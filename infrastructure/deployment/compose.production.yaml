@@ -20,6 +20,10 @@ services:
         target: FASTTRACK_EMAIL_SETTINGS_KEY
       - source: sign_in_code_key
         target: FASTTRACK_SIGN_IN_CODE_KEY
+      - source: guest_key
+        target: FASTTRACK_GUEST_KEY
+      - source: network_key
+        target: FASTTRACK_NETWORK_KEY
     networks:
       - internal
       - proxy
@@ -35,6 +39,12 @@ secrets:
   # 32 random bytes in base64 that key the HMAC of stored sign-in codes.
   sign_in_code_key:
     file: /apps/fasttrack-production/secrets/sign-in-code-key
+  # 32 random bytes in base64 that sign the guest cookie of browsers that write without signing in.
+  guest_key:
+    file: /apps/fasttrack-production/secrets/guest-key
+  # 32 random bytes in base64 that key the HMAC of client addresses, which the limits per network count by.
+  network_key:
+    file: /apps/fasttrack-production/secrets/network-key
 
 networks:
   proxy:

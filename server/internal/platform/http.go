@@ -77,16 +77,22 @@ func RegisterHealth(mux *http.ServeMux, pool *pgxpool.Pool) {
 	})
 }
 
-// NewHandler wraps mux with the request identifier, panic recovery, the access
-// log and problems for unmatched routes. Each of wraps, such as the module that
-// authenticates callers, runs inside those, in order, before the mux.
-func NewHandler(mux *http.ServeMux, logger *slog.Logger, wraps ...func(http.Handler) http.Handler) http.Handler {
+// NewHandler wraps mux with the request identifier, the caller's network key,
+// panic recovery, the access log and problems for unmatched routes. Each of
+// wraps, such as the module that authenticates callers, runs inside those, in
+// order, before the mux. It panics on a network key of the wrong length, which
+// LoadConfig's caller has checked.
+func NewHandler(mux *http.ServeMux, logger *slog.Logger, network NetworkConfig, wraps ...func(http.Handler) http.Handler) http.Handler {
+	if err := network.check(); err != nil {
+		panic("platform: " + err.Error())
+	}
+
 	h := withUnmatched(mux)
 	for _, wrap := range slices.Backward(wraps) {
 		h = wrap(h)
 	}
 
-	return withRequest(logger, withDeadline(h))
+	return withRequest(logger, network, withDeadline(h))
 }
 
 // withDeadline ends a request's work when its answer could no longer be

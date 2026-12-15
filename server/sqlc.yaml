@@ -47,3 +47,48 @@ sql:
         out: internal/audit/internal/db
         sql_package: pgx/v5
         omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/guest/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/guest/internal/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/challenge/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/challenge/internal/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/idea/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/idea/internal/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/moderation/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/moderation/internal/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/site/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/site/internal/db
+        sql_package: pgx/v5
+        omit_unused_structs: true

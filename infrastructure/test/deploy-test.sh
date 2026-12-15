@@ -78,7 +78,7 @@ provision() {
     install -d -m 0700 "$root/incoming" "$root/deployments" "$root/backups" "$root/secrets"
     install -m 0600 /dev/null "$root/.env.production"
     local secret
-    for secret in database-password email-settings-key sign-in-code-key; do
+    for secret in database-password email-settings-key sign-in-code-key guest-key network-key; do
         echo secret >"$root/secrets/$secret"
     done
     upload "$old"

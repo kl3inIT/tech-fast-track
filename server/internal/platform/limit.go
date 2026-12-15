@@ -2,8 +2,6 @@ package platform
 
 import (
 	"context"
-	"net"
-	"strings"
 	"sync"
 	"time"
 )
@@ -79,23 +77,8 @@ func (l *Limiter) sweep(now time.Time) {
 	l.swept = now
 }
 
-// ClientAddressOf is the caller's address: the first of X-Forwarded-For, which
-// the edge proxy sets as the site is reached only through it, else the
-// connection's host.
-func ClientAddressOf(forwarded, remote string) string {
-	if first, _, _ := strings.Cut(forwarded, ","); strings.TrimSpace(first) != "" {
-		return strings.TrimSpace(first)
-	}
-
-	if host, _, err := net.SplitHostPort(remote); err == nil {
-		return host
-	}
-
-	return remote
-}
-
-// ClientAddress is the address of the request ctx serves, as withRequest read
-// it; empty outside a request.
+// ClientAddress is the network key of the request ctx serves, as withRequest
+// computed it (NetworkConfig.keyOf); empty outside a request.
 func ClientAddress(ctx context.Context) string {
 	if info, ok := ctx.Value(requestKey{}).(*requestInfo); ok {
 		return info.client
@@ -104,7 +87,7 @@ func ClientAddress(ctx context.Context) string {
 	return ""
 }
 
-// TakeFor counts a call of the address of the request ctx serves; a call
+// TakeFor counts a call of the network of the request ctx serves; a call
 // outside a request, from the command line or a test of the service, is not
 // counted.
 func (l *Limiter) TakeFor(ctx context.Context) error {
