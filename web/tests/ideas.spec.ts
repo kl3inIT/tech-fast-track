@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync } from "node:fs"
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test"
 
 import { issueCode, port } from "./fasttrack.ts"
-import { enterCode } from "./support.ts"
+import { enterCode, signInByApi } from "./support.ts"
 
 // The feed, the composer and the idea page against the sample data `fasttrack seed -sample` adds (tests/serve.ts).
 
@@ -363,7 +363,12 @@ test("signing in from an idea both the account and the guest upvoted shows one u
 })
 
 test("signing out clears the cached voted state without a reload", async ({ page }, info) => {
-  await signIn(page, info, "Nguyễn Văn Nam")
+  const email = `nam.${info.project.name}.${Date.now().toString(36)}@example.com`
+  await signInByApi(page.request, email)
+  const profile = await page.request.put("/api/accounts/me", {
+    data: { displayName: "Nguyễn Văn Nam", team: "Nhóm Sản phẩm" },
+  })
+  expect(profile.ok(), await profile.text()).toBe(true)
   const title = unique(info, "Danh sách thiết bị dùng chung")
   const res = await page.request.post("/api/ideas", { data: { title } })
   expect(res.status(), await res.text()).toBe(201)
