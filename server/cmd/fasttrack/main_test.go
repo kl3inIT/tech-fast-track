@@ -88,6 +88,7 @@ func TestService(t *testing.T) {
 		"one network posting too many ideas is refused":            checkIdeaLimitPerNetwork,
 		"the site's words are read with their defaults":            checkSiteSettings,
 		"the sample seed adds neutral data once":                   checkSeed,
+		"perks are requested once at a time and decided by admins": checkPerks,
 	}
 
 	// The checks run in parallel with one another; this group returns when

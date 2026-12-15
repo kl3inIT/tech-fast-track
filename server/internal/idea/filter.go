@@ -71,3 +71,9 @@ func words(text string) []string {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.Is(unicode.Mn, r) && r != '*'
 	})
 }
+
+// CheckContent refuses text the filter of ideas and comments refuses, for
+// the other modules that take people's words.
+func CheckContent(texts ...string) error {
+	return checkContent(texts...)
+}

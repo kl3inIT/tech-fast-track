@@ -17,7 +17,7 @@ test("a guest reads the portal and sees the sign-in button", async ({ page }, in
   await shot(page, info, "portal-challenges")
 
   await page.getByRole("link", { name: "Perk" }).click()
-  await expect(page.getByText("Chưa có perk nào")).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Perk cho ý tưởng của bạn" })).toBeVisible()
 
   await page.goto("/ideas/1")
   await expect(page.getByText("Không tìm thấy ý tưởng này")).toBeVisible()

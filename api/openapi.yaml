@@ -212,6 +212,21 @@ components:
       required:
         - title
       type: object
+    DecidePerkRequestRequest:
+      additionalProperties: false
+      properties:
+        note:
+          description: For the requester
+          maxLength: 500
+          type: string
+        status:
+          enum:
+            - approved
+            - declined
+          type: string
+      required:
+        - status
+      type: object
     DismissReportsRequest:
       additionalProperties: false
       properties:
@@ -629,6 +644,215 @@ components:
       required:
         - items
       type: object
+    PerkBody:
+      additionalProperties: false
+      properties:
+        category:
+          description: Free text; the web picks an icon by it
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        description:
+          type: string
+        featured:
+          type: boolean
+        id:
+          type: string
+        logoUrl:
+          description: The logo, versioned so it is cached for ever; none without a logo
+          type: string
+        name:
+          type: string
+        offer:
+          description: The offer in a few words, such as "Miễn phí 3 tháng"
+          type: string
+        pendingRequests:
+          description: Requests waiting for an admin
+          format: int64
+          type: integer
+        sortOrder:
+          format: int64
+          type: integer
+        status:
+          enum:
+            - active
+            - archived
+          type: string
+        steps:
+          description: How to claim it, in order
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+      required:
+        - id
+        - name
+        - description
+        - offer
+        - category
+        - steps
+        - featured
+        - status
+        - sortOrder
+        - pendingRequests
+        - createdAt
+      type: object
+    PerkIdeaBody:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+      required:
+        - id
+        - title
+      type: object
+    PerkInputBody:
+      additionalProperties: false
+      properties:
+        category:
+          maxLength: 60
+          type: string
+        description:
+          maxLength: 500
+          type: string
+        featured:
+          description: Featuring a perk unfeatures the one featured before
+          type: boolean
+        name:
+          maxLength: 120
+          minLength: 1
+          type: string
+        offer:
+          maxLength: 120
+          type: string
+        sortOrder:
+          description: Lower first
+          format: int64
+          maximum: 1000
+          minimum: -1000
+          type: integer
+        status:
+          default: active
+          enum:
+            - active
+            - archived
+          type: string
+        steps:
+          items:
+            type: string
+          maxItems: 10
+          type:
+            - array
+            - "null"
+      required:
+        - name
+      type: object
+    PerkRequestBody:
+      additionalProperties: false
+      properties:
+        adminNote:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        decidedAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        idea:
+          $ref: "#/components/schemas/PerkIdeaBody"
+          description: The idea it is for, while visible
+        perk:
+          $ref: "#/components/schemas/PerkSummaryBody"
+        purpose:
+          type: string
+        requester:
+          $ref: "#/components/schemas/PerkRequesterBody"
+          description: Who asked; for admins only
+        status:
+          enum:
+            - pending
+            - approved
+            - declined
+          type: string
+      required:
+        - id
+        - perk
+        - purpose
+        - status
+        - adminNote
+        - createdAt
+      type: object
+    PerkRequesterBody:
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+        name:
+          type: string
+        team:
+          type: string
+      required:
+        - email
+        - name
+        - team
+      type: object
+    PerkRequestsBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/PerkRequestBody"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
+    PerkSummaryBody:
+      additionalProperties: false
+      properties:
+        category:
+          type: string
+        id:
+          type: string
+        logoUrl:
+          type: string
+        name:
+          type: string
+        offer:
+          type: string
+      required:
+        - id
+        - name
+        - offer
+        - category
+      type: object
+    PerksBody:
+      additionalProperties: false
+      properties:
+        categories:
+          description: The categories of the perks listed, in their order
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        items:
+          items:
+            $ref: "#/components/schemas/PerkBody"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+        - categories
+      type: object
     Problem:
       additionalProperties: false
       properties:
@@ -773,6 +997,20 @@ components:
       required:
         - challengeId
         - expiresAt
+      type: object
+    RequestPerkRequest:
+      additionalProperties: false
+      properties:
+        ideaId:
+          description: The idea it is for ("Dùng cho ý tưởng nào")
+          type: string
+        purpose:
+          description: "\"Bạn sẽ dùng để làm gì\""
+          maxLength: 1000
+          minLength: 1
+          type: string
+      required:
+        - purpose
       type: object
     RevealInput:
       additionalProperties: false
@@ -1596,6 +1834,221 @@ paths:
       summary: Show the account behind an anonymous idea ("Xem người đăng")
       tags:
         - Admin
+  /admin/perk-requests:
+    get:
+      operationId: listPerkRequests
+      parameters:
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - pending
+              - approved
+              - declined
+            type: string
+        - explode: false
+          in: query
+          name: perkId
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PerkRequestsBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Perk requests, the pending first, then the latest; at most 500
+      tags:
+        - Admin
+  /admin/perk-requests/{requestId}/decision:
+    put:
+      description: The requester is emailed the decision and the note after it is kept.
+      operationId: decidePerkRequest
+      parameters:
+        - in: path
+          name: requestId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DecidePerkRequestRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PerkRequestBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Approve or decline a pending perk request
+      tags:
+        - Admin
+  /admin/perks:
+    get:
+      operationId: listAdminPerks
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PerksBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Every perk, archived ones included
+      tags:
+        - Admin
+    post:
+      operationId: createPerk
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PerkInputBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PerkBody"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Add a perk
+      tags:
+        - Admin
+  /admin/perks/{perkId}:
+    delete:
+      operationId: deletePerk
+      parameters:
+        - in: path
+          name: perkId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Delete a perk no one requested
+      tags:
+        - Admin
+    put:
+      operationId: updatePerk
+      parameters:
+        - in: path
+          name: perkId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PerkInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PerkBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Change, feature or archive a perk
+      tags:
+        - Admin
+  /admin/perks/{perkId}/logo:
+    put:
+      description: "The body is the image itself: JPEG, PNG or WebP, at most 1 MB. SVG is refused."
+      operationId: setPerkLogo
+      parameters:
+        - in: path
+          name: perkId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          image/*:
+            schema:
+              contentMediaType: application/octet-stream
+              format: binary
+              type: string
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PerkBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Replace a perk's logo
+      tags:
+        - Admin
   /admin/reports:
     get:
       operationId: listReports
@@ -2399,6 +2852,127 @@ paths:
       summary: Report an idea ("Báo cáo")
       tags:
         - Moderation
+  /perks:
+    get:
+      operationId: listPerks
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PerksBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: The active perks, the featured one first, with their categories
+      tags:
+        - Perks
+  /perks/requests/mine:
+    get:
+      operationId: listMyPerkRequests
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PerkRequestsBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: The caller's perk requests, the latest first ("Yêu cầu của tôi")
+      tags:
+        - Perks
+  /perks/{perkId}/logo:
+    get:
+      operationId: getPerkLogo
+      parameters:
+        - in: path
+          name: perkId
+          required: true
+          schema:
+            type: string
+        - description: The version in logoUrl
+          explode: false
+          in: query
+          name: v
+          schema:
+            description: The version in logoUrl
+            type: string
+      responses:
+        "200":
+          content:
+            image/jpeg: {}
+            image/png: {}
+            image/webp: {}
+          description: The image
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Content-Security-Policy:
+              schema:
+                type: string
+            Content-Type:
+              schema:
+                type: string
+            X-Content-Type-Options:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: A perk's logo
+      tags:
+        - Perks
+  /perks/{perkId}/requests:
+    post:
+      description: One pending request per account and perk. The idea, when named, is any visible idea. The purpose may hold no blocked word, phone number, email address or ID number.
+      operationId: requestPerk
+      parameters:
+        - in: path
+          name: perkId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestPerkRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PerkRequestBody"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Request a perk ("Xin perk")
+      tags:
+        - Perks
   /site-settings:
     get:
       operationId: getSiteSettings

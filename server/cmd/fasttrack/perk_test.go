@@ -1,0 +1,327 @@
+package main
+
+import (
+	"bytes"
+	"maps"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+type perkResp struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Featured bool   `json:"featured"`
+	Status   string `json:"status"`
+	LogoURL  string `json:"logoUrl"`
+}
+
+type perkRequestResp struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	Perk   struct {
+		ID string `json:"id"`
+	} `json:"perk"`
+	Idea *struct {
+		ID string `json:"id"`
+	} `json:"idea"`
+	Requester *struct {
+		Email string `json:"email"`
+	} `json:"requester"`
+	AdminNote string `json:"adminNote"`
+}
+
+const (
+	keyPurpose = "purpose"
+	keyName    = "name"
+	keyHidden  = "hidden"
+)
+
+func newPerk(t *testing.T, svc service, admin http.Header, body map[string]any) perkResp {
+	t.Helper()
+
+	var p perkResp
+
+	send(t, http.MethodPost, svc.api+"/admin/perks", admin, body).decode(t, http.StatusCreated, &p)
+
+	return p
+}
+
+func uploadLogo(t *testing.T, svc service, admin http.Header, id string, data []byte, contentType string) response {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, svc.api+"/admin/perks/"+id+"/logo", bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	maps.Copy(req.Header, admin)
+	req.Header.Set("Content-Type", contentType)
+
+	return do(t, req)
+}
+
+func requestPerk(t *testing.T, svc service, member http.Header, perkID string, body map[string]any) response {
+	t.Helper()
+
+	return send(t, http.MethodPost, svc.api+"/perks/"+perkID+"/requests", member, body)
+}
+
+// checkPerks: admins keep perks, one featured at most, with raster logos;
+// signed-in people request them once at a time, through the content filter,
+// for a visible idea; admins decide each request once, audited, and the
+// requester is emailed.
+func checkPerks(t *testing.T, svc service) {
+	t.Helper()
+
+	admin := newAdmin(t, svc, "perk.admin@example.com")
+	tok := token()
+
+	first := newPerk(t, svc, admin, map[string]any{
+		keyName: "Perk một " + tok, "offer": "Miễn phí 3 tháng", "category": "Cloud & AI", "featured": true,
+		"steps": []string{"Gửi yêu cầu", "Nhận mã qua email"},
+	})
+	second := newPerk(t, svc, admin, map[string]any{keyName: "Perk hai " + tok, "category": "Công cụ"})
+
+	var changed perkResp
+
+	send(t, http.MethodPut, svc.api+"/admin/perks/"+second.ID, admin, map[string]any{
+		keyName: second.Name, "category": "Công cụ", "featured": true,
+	}).decode(t, http.StatusOK, &changed)
+
+	if !changed.Featured {
+		t.Errorf("featured %+v", changed)
+	}
+
+	if n := countRows(t, svc, "SELECT count(*) FROM perk_perks WHERE featured"); n != 1 {
+		t.Errorf("%d featured perks, want 1", n)
+	}
+
+	if n := countRows(t, svc, "SELECT count(*) FROM perk_perks WHERE id = $1 AND featured", first.ID); n != 0 {
+		t.Error("the perk featured before is still featured")
+	}
+
+	checkPerkLogo(t, svc, admin, first)
+	checkPerkRequests(t, svc, admin, first, second)
+}
+
+func checkPerkLogo(t *testing.T, svc service, admin http.Header, p perkResp) {
+	t.Helper()
+
+	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`)
+	if pr := uploadLogo(t, svc, admin, p.ID, svg, "image/svg+xml").problem(t, http.StatusBadRequest); pr.Code != "PERK_LOGO_INVALID" {
+		t.Errorf("an SVG logo: %s", pr.Code)
+	}
+
+	var withLogo perkResp
+
+	uploadLogo(t, svc, admin, p.ID, pngImage, "image/png").decode(t, http.StatusOK, &withLogo)
+
+	logo := send(t, http.MethodGet, svc.base+withLogo.LogoURL, nil, nil)
+	if logo.status != http.StatusOK || logo.header.Get("Content-Type") != "image/png" ||
+		logo.header.Get("X-Content-Type-Options") != "nosniff" || !bytes.Equal(logo.body, pngImage) {
+		t.Errorf("logo %q: %d %v", withLogo.LogoURL, logo.status, logo.header)
+	}
+}
+
+func checkPerkRequests(t *testing.T, svc service, admin http.Header, first, second perkResp) {
+	t.Helper()
+
+	const memberEmail = "perk.member@example.com"
+
+	member := bearer(signIn(t, svc, memberEmail).Token)
+	idea := postIdea(t, svc, nil, map[string]any{keyTitle: "Ý tưởng cần perk " + token()})
+	hidden := postIdea(t, svc, nil, map[string]any{keyTitle: "Ý tưởng bị ẩn " + token()})
+
+	if r := send(t, http.MethodPut, svc.api+"/admin/ideas/"+hidden.ID+"/hidden", admin, map[string]bool{keyHidden: true}); r.status != http.StatusNoContent {
+		t.Fatalf("hiding: %d %s", r.status, r.body)
+	}
+
+	body := map[string]any{"ideaId": idea.ID, keyPurpose: "Chạy thử 2 tuần với 50 người dùng"}
+
+	if p := requestPerk(t, svc, nil, first.ID, body).problem(t, http.StatusUnauthorized); p.Code != codeAuthenticationRequired {
+		t.Errorf("a guest's request: %s", p.Code)
+	}
+
+	if p := requestPerk(t, svc, member, first.ID, map[string]any{keyPurpose: "Gọi mình số 0912 345 678"}).
+		problem(t, http.StatusBadRequest); p.Code != "IDEA_CONTENT_PHONE" {
+		t.Errorf("a phone number in the purpose: %s", p.Code)
+	}
+
+	if p := requestPerk(t, svc, member, first.ID, map[string]any{"ideaId": hidden.ID, keyPurpose: "Làm thử"}).
+		problem(t, http.StatusNotFound); p.Code != "IDEA_NOT_FOUND" {
+		t.Errorf("a hidden idea: %s", p.Code)
+	}
+
+	var req perkRequestResp
+
+	requestPerk(t, svc, member, first.ID, body).decode(t, http.StatusCreated, &req)
+
+	if req.Status != "pending" || req.Idea == nil || req.Idea.ID != idea.ID || req.Requester != nil {
+		t.Errorf("request %+v", req)
+	}
+
+	if p := requestPerk(t, svc, member, first.ID, body).problem(t, http.StatusConflict); p.Code != "PERK_REQUEST_PENDING" {
+		t.Errorf("a second pending request: %s", p.Code)
+	}
+
+	checkPerkDecisions(t, svc, admin, member, first, second, req, body)
+}
+
+// checkPerkDecisions: admins list and decide requests once each, audited, and
+// the requester is emailed and reads the outcome under "Yêu cầu của tôi".
+func checkPerkDecisions(t *testing.T, svc service, admin, member http.Header, first, second perkResp, req perkRequestResp,
+	body map[string]any,
+) {
+	t.Helper()
+
+	const memberEmail = "perk.member@example.com"
+
+	var declined perkRequestResp
+
+	requestPerk(t, svc, member, second.ID, map[string]any{keyPurpose: "Dựng bản mẫu"}).decode(t, http.StatusCreated, &declined)
+
+	var listed struct {
+		Items []perkRequestResp `json:"items"`
+	}
+
+	send(t, http.MethodGet, svc.api+"/admin/perk-requests?status=pending&perkId="+first.ID, admin, nil).decode(t, http.StatusOK, &listed)
+
+	if len(listed.Items) != 1 || listed.Items[0].ID != req.ID || listed.Items[0].Requester == nil ||
+		listed.Items[0].Requester.Email != memberEmail {
+		t.Errorf("pending requests of the perk: %+v", listed.Items)
+	}
+
+	decide := func(id, status, note string) response {
+		return send(t, http.MethodPut, svc.api+"/admin/perk-requests/"+id+"/decision", admin,
+			map[string]string{keyStatus: status, "note": note})
+	}
+
+	var decided perkRequestResp
+
+	resp := decide(req.ID, "approved", "Mã sẽ tới trong tuần này")
+	resp.decode(t, http.StatusOK, &decided)
+
+	if decided.Status != "approved" || decided.AdminNote != "Mã sẽ tới trong tuần này" {
+		t.Errorf("decided %+v", decided)
+	}
+
+	if n := countRows(t, svc, `SELECT count(*) FROM audit_events WHERE action = 'perk_request.decide' AND resource_id = $1
+		AND request_id = $2`, req.ID, resp.header.Get("X-Request-Id")); n != 1 {
+		t.Errorf("%d audit events for the decision, want 1", n)
+	}
+
+	if text := waitEmail(t, svc, memberEmail, "đã được duyệt"); !strings.Contains(text, "Mã sẽ tới trong tuần này") {
+		t.Errorf("approval email: %q", text)
+	}
+
+	if p := decide(req.ID, "declined", "").problem(t, http.StatusConflict); p.Code != "PERK_REQUEST_DECIDED" {
+		t.Errorf("deciding twice: %s", p.Code)
+	}
+
+	decide(declined.ID, "declined", "Đợt này hết suất").decode(t, http.StatusOK, &decided)
+	waitEmail(t, svc, memberEmail, "chưa được duyệt")
+
+	checkMyPerkRequests(t, svc, member)
+
+	// Decided, the perk may be requested again; one with requests is not deleted.
+	requestPerk(t, svc, member, first.ID, body).decode(t, http.StatusCreated, &req)
+
+	if p := send(t, http.MethodDelete, svc.api+"/admin/perks/"+first.ID, admin, nil).problem(t, http.StatusConflict); p.Code != "PERK_HAS_REQUESTS" {
+		t.Errorf("deleting a requested perk: %s", p.Code)
+	}
+
+	checkArchivedPerk(t, svc, admin, member, second)
+}
+
+// checkMyPerkRequests: the member reads both decisions, the latest first.
+func checkMyPerkRequests(t *testing.T, svc service, member http.Header) {
+	t.Helper()
+
+	var mine struct {
+		Items []perkRequestResp `json:"items"`
+	}
+
+	send(t, http.MethodGet, svc.api+"/perks/requests/mine", member, nil).decode(t, http.StatusOK, &mine)
+
+	if len(mine.Items) != 2 || mine.Items[0].Status != "declined" || mine.Items[0].AdminNote != "Đợt này hết suất" ||
+		mine.Items[1].Status != "approved" {
+		t.Errorf("mine %+v", mine.Items)
+	}
+}
+
+// checkArchivedPerk: an archived perk leaves the public list and takes no
+// request.
+func checkArchivedPerk(t *testing.T, svc service, admin, member http.Header, p perkResp) {
+	t.Helper()
+
+	var archived perkResp
+
+	send(t, http.MethodPut, svc.api+"/admin/perks/"+p.ID, admin, map[string]any{
+		keyName: p.Name, "status": "archived", "featured": true,
+	}).decode(t, http.StatusOK, &archived)
+
+	if archived.Status != "archived" || archived.Featured {
+		t.Errorf("archived %+v", archived)
+	}
+
+	var public struct {
+		Items []perkResp `json:"items"`
+	}
+
+	send(t, http.MethodGet, svc.api+"/perks", nil, nil).decode(t, http.StatusOK, &public)
+
+	for _, item := range public.Items {
+		if item.ID == p.ID {
+			t.Error("an archived perk is listed")
+		}
+	}
+
+	if pr := requestPerk(t, svc, member, p.ID, map[string]any{keyPurpose: "Làm thử"}).problem(t, http.StatusNotFound); pr.Code != "PERK_NOT_FOUND" {
+		t.Errorf("requesting an archived perk: %s", pr.Code)
+	}
+}
+
+func callCreatePerk(t *testing.T, svc service, admin http.Header) (response, func()) {
+	t.Helper()
+
+	return send(t, http.MethodPost, svc.api+"/admin/perks", admin, map[string]any{keyName: "Perk mới " + token()}), func() {}
+}
+
+func callUpdatePerk(t *testing.T, svc service, admin http.Header) (response, func()) {
+	t.Helper()
+
+	p := newPerk(t, svc, admin, map[string]any{keyName: "Perk sửa " + token()})
+
+	return send(t, http.MethodPut, svc.api+"/admin/perks/"+p.ID, admin, map[string]any{keyName: p.Name, "status": "archived"}), func() {}
+}
+
+func callDeletePerk(t *testing.T, svc service, admin http.Header) (response, func()) {
+	t.Helper()
+
+	p := newPerk(t, svc, admin, map[string]any{keyName: "Perk xoá " + token()})
+
+	return send(t, http.MethodDelete, svc.api+"/admin/perks/"+p.ID, admin, nil), func() {}
+}
+
+func callSetPerkLogo(t *testing.T, svc service, admin http.Header) (response, func()) {
+	t.Helper()
+
+	p := newPerk(t, svc, admin, map[string]any{keyName: "Perk logo " + token()})
+
+	return uploadLogo(t, svc, admin, p.ID, pngImage, "image/png"), func() {}
+}
+
+func callDecidePerkRequest(t *testing.T, svc service, admin http.Header) (response, func()) {
+	t.Helper()
+
+	p := newPerk(t, svc, admin, map[string]any{keyName: "Perk duyệt " + token()})
+	member := bearer(signIn(t, svc, "audited.perk.member@example.com").Token)
+
+	var req perkRequestResp
+
+	requestPerk(t, svc, member, p.ID, map[string]any{keyPurpose: "Làm thử"}).decode(t, http.StatusCreated, &req)
+
+	return send(t, http.MethodPut, svc.api+"/admin/perk-requests/"+req.ID+"/decision", admin,
+		map[string]string{keyStatus: "declined"}), func() {}
+}

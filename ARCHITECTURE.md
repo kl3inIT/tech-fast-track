@@ -11,7 +11,7 @@ first issue of this repository; how to run and deploy it is in [README.md](READM
   embedded build (`server/internal/webui`, an SPA fallback to `index.html`). River runs its scheduled jobs in the
   same process.
 - **Database:** PostgreSQL 18 holds the module tables (`identity_*`, `notification_*`, `audit_events`, `guest_*`,
-  `challenge_*`, `idea_*`, `moderation_*`, `site_*`) and River's.
+  `challenge_*`, `idea_*`, `moderation_*`, `site_*`, `perk_*`) and River's.
 - **Web app (`web/`):** a Vite SPA (React 19, TanStack Router and Query, Tailwind 4, shadcn style `base-nova` on
   Base UI). It calls the API at the same origin through the client generated from `api/openapi.yaml`. `pnpm build`
   writes `web/dist`, which the image copies into `server/internal/webui/dist` before `go build`: no Node runs in
@@ -33,6 +33,7 @@ Modules live under `server/internal/`; each root package is that module's publis
 | `challenge` | Challenges admins set, with their cover images in PostgreSQL (`challenge_*`) | `Service` |
 | `idea` | Ideas with their needs and statuses, upvotes, comments with one level of replies, joins, hiding and revealing the author of an anonymous post; the content filter (`idea_*`) | `Service` |
 | `moderation` | Reports of ideas and comments, listed to admins, who may dismiss them (`moderation_*`) | `Service` |
+| `perk` | Perks admins offer, with their logos in PostgreSQL, and the requests signed-in people make for them, approved or declined by admins, who email the requester through `notification` (`perk_*`) | `Service` |
 | `site` | The site's own words admins edit: product name and hero (`site_settings`) | `Service` |
 | `webui` | The embedded web build and its SPA fallback | `Dist`, `Handler`, `IsAPIPath` |
 
@@ -53,6 +54,7 @@ not listed may use none. `internal/platform` depends on no module, and every mod
 - `idea` → `audit`, `challenge`, `guest`, `identity`
 - `moderation` → `audit`, `guest`, `idea`
 - `site` → `audit`
+- `perk` → `audit`, `idea`, `identity`, `notification`
 
 The challenge module counts each challenge's ideas through a function the idea module gives it at assembly
 (`challenge.Service.CountIdeasWith`), so the dependency runs one way.

@@ -6,7 +6,7 @@
 //	fasttrack admin revoke EMAIL             make the admin EMAIL a member again
 //	fasttrack email configure [flags]        choose who delivers email
 //	fasttrack auth issue-code -email EMAIL   print a one-time sign-in code for EMAIL
-//	fasttrack seed -sample                   add neutral sample challenges and ideas, for development
+//	fasttrack seed -sample                   add neutral sample challenges, ideas and perks, for development
 //	fasttrack health                         exit 0 when the local server is ready
 //
 // Granting an admin, configuring email and issuing a code are the
@@ -37,6 +37,7 @@ import (
 	"github.com/kl3inIT/tech-fast-track/server/internal/identity"
 	"github.com/kl3inIT/tech-fast-track/server/internal/moderation"
 	"github.com/kl3inIT/tech-fast-track/server/internal/notification"
+	"github.com/kl3inIT/tech-fast-track/server/internal/perk"
 	"github.com/kl3inIT/tech-fast-track/server/internal/platform"
 	"github.com/kl3inIT/tech-fast-track/server/internal/site"
 	"github.com/kl3inIT/tech-fast-track/server/internal/webui"
@@ -138,6 +139,7 @@ type app struct {
 	idea         *idea.Service
 	moderation   *moderation.Service
 	site         *site.Service
+	perk         *perk.Service
 	network      platform.NetworkConfig
 }
 
@@ -197,12 +199,15 @@ func assemble(ctx context.Context, getenv func(string) string, logs io.Writer) (
 		challengeService := challenges.NewService(pool, trail, logger)
 		ideas := idea.NewService(pool, guests, identities, challengeService, trail, idea.Config{Limits: cfg.Limits}, logger)
 		challengeService.CountIdeasWith(ideas.CountByChallenge)
+		perks := perk.NewService(pool, ideas, identities, notifications, events, trail, cfg.Limits, logger)
+		perk.RegisterListeners(events, perks)
 
 		return &app{
 			cfg: cfg, logger: logger, pool: pool, events: events, audit: trail, notification: notifications, identity: identities,
 			guest: guests, challenge: challengeService, idea: ideas,
 			moderation: moderation.NewService(pool, guests, ideas, trail, cfg.Limits, logger),
 			site:       site.NewService(pool, trail, logger),
+			perk:       perks,
 			network:    platform.NetworkConfig{Key: k.network, TrustedProxies: cfg.TrustedProxies},
 		}, nil
 	}()
@@ -299,6 +304,7 @@ func registerOperations(api huma.API, a *app) {
 	challenges.RegisterOperations(api, a.challenge)
 	idea.RegisterOperations(api, a.idea)
 	moderation.RegisterOperations(api, a.moderation)
+	perk.RegisterOperations(api, a.perk)
 
 	// Every admin operation is registered on one group, so the contract test
 	// finds them all under its prefix.
@@ -309,6 +315,7 @@ func registerOperations(api huma.API, a *app) {
 	challenges.RegisterAdminOperations(admin, a.challenge)
 	idea.RegisterAdminOperations(admin, a.idea)
 	moderation.RegisterAdminOperations(admin, a.moderation)
+	perk.RegisterAdminOperations(admin, a.perk)
 }
 
 // health asks the server on this host's FASTTRACK_HTTP_ADDR whether it is

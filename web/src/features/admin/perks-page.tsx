@@ -1,0 +1,205 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
+import { createColumnHelper } from "@tanstack/react-table"
+import { PlusIcon } from "lucide-react"
+import { useState } from "react"
+import { toast } from "sonner"
+
+import { messageOf } from "@/api/client"
+import { deletePerk, updatePerk, type PerkBody } from "@/api/generated"
+import { listAdminPerksOptions } from "@/api/generated/@tanstack/react-query.gen"
+import { DataTable } from "@/components/data-table/data-table"
+import type { DataTableFeatures } from "@/components/data-table/data-table-features"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { PerkLogo } from "@/features/perks/perk-logo"
+
+import { AdminPageHeader } from "./admin-page"
+import { TableSkeleton } from "./ideas-page"
+import { PerkForm } from "./perk-form"
+import { ConfirmButton } from "./reports-page"
+
+const column = createColumnHelper<DataTableFeatures, PerkBody>()
+
+// "Perk" in admin, as "Đề bài" is (challenges-page.tsx): every perk in the shared data table, a side sheet with the
+// form to add or change one, and archiving or deleting behind an alert-dialog. Every change refreshes the admin list
+// and the public one, so no screen shows a stale perk (the cache fixes of PR #9).
+export function AdminPerksPage() {
+  const perks = useQuery(listAdminPerksOptions())
+  const [editing, setEditing] = useState<PerkBody | "new" | null>(null)
+  const queryClient = useQueryClient()
+  const refresh = () => {
+    for (const _id of ["listAdminPerks", "listPerkRequests"])
+      void queryClient.invalidateQueries({ queryKey: [{ _id }] })
+    void queryClient.invalidateQueries({ queryKey: ["perks"] })
+  }
+
+  const setStatus = useMutation({
+    mutationFn: async ({ p, status }: { p: PerkBody; status: PerkBody["status"] }) =>
+      (
+        await updatePerk({
+          path: { perkId: p.id },
+          body: {
+            name: p.name,
+            offer: p.offer,
+            category: p.category,
+            description: p.description,
+            steps: p.steps,
+            sortOrder: p.sortOrder,
+            featured: status === "active" && p.featured,
+            status,
+          },
+        })
+      ).data,
+    onSuccess: (p) => {
+      toast.success(p.status === "archived" ? "Đã lưu trữ perk" : "Đã hiện lại perk")
+      refresh()
+    },
+    onError: (error) => toast.error(messageOf(error)),
+  })
+  const remove = useMutation({
+    mutationFn: async (p: PerkBody) => {
+      await deletePerk({ path: { perkId: p.id } })
+    },
+    onSuccess: () => {
+      toast.success("Đã xoá perk")
+      refresh()
+    },
+    onError: (error) => toast.error(messageOf(error)),
+  })
+
+  const columns = column.columns([
+    column.accessor("name", {
+      header: "Perk",
+      cell: ({ row }) => {
+        const p = row.original
+        return (
+          <div className="flex min-w-56 items-center gap-3 whitespace-normal">
+            <PerkLogo perk={p} />
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="line-clamp-2 font-medium">{p.name}</span>
+              {p.offer && <span className="text-xs text-muted-foreground">{p.offer}</span>}
+            </div>
+          </div>
+        )
+      },
+    }),
+    column.accessor("category", {
+      header: "Nhóm",
+      cell: ({ getValue }) => getValue() || <span className="text-muted-foreground">Chưa có</span>,
+    }),
+    column.display({
+      id: "status",
+      header: "Trạng thái",
+      cell: ({ row }) => {
+        const p = row.original
+        return (
+          <div className="flex flex-wrap gap-1">
+            {p.status === "archived" ? (
+              <Badge variant="secondary">Đã lưu trữ</Badge>
+            ) : (
+              <Badge variant="outline">Đang hiện</Badge>
+            )}
+            {p.featured && <Badge>Nổi bật</Badge>}
+          </div>
+        )
+      },
+    }),
+    column.accessor("pendingRequests", {
+      header: "Chờ duyệt",
+      cell: ({ row }) =>
+        row.original.pendingRequests > 0 ? (
+          <Link
+            to="/admin/perk-requests"
+            search={{ status: "pending" }}
+            className="tabular-nums underline-offset-4 hover:underline"
+          >
+            {row.original.pendingRequests}
+          </Link>
+        ) : (
+          <span className="text-muted-foreground tabular-nums">0</span>
+        ),
+    }),
+    column.display({
+      id: "actions",
+      header: () => <span className="sr-only">Thao tác</span>,
+      cell: ({ row }) => {
+        const p = row.original
+        return (
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setEditing(p)}>
+              Sửa
+            </Button>
+            {p.status === "active" ? (
+              <ConfirmButton
+                label="Lưu trữ"
+                variant="outline"
+                title="Lưu trữ perk này?"
+                description="Perk thôi hiện ở trang Perk. Các yêu cầu đã gửi vẫn giữ nguyên."
+                pending={setStatus.isPending}
+                onConfirm={() => setStatus.mutateAsync({ p, status: "archived" })}
+              />
+            ) : (
+              <ConfirmButton
+                label="Hiện lại"
+                variant="outline"
+                title="Hiện lại perk này?"
+                description="Perk hiện lại ở trang Perk và nhận yêu cầu mới."
+                pending={setStatus.isPending}
+                onConfirm={() => setStatus.mutateAsync({ p, status: "active" })}
+              />
+            )}
+            <ConfirmButton
+              label="Xoá"
+              variant="destructive"
+              title="Xoá perk này?"
+              description="Chỉ xoá được perk chưa ai xin. Perk đã có yêu cầu thì bạn lưu trữ."
+              pending={remove.isPending}
+              onConfirm={() => remove.mutateAsync(p)}
+            />
+          </div>
+        )
+      },
+    }),
+  ])
+
+  const current = editing === "new" ? undefined : (editing ?? undefined)
+  return (
+    <div className="flex flex-col gap-4">
+      <AdminPageHeader
+        title="Perk"
+        description="Perk hiện ở trang Perk. Người đã đăng nhập xin perk, bạn duyệt ở mục Yêu cầu perk."
+        action={
+          <Button onClick={() => setEditing("new")}>
+            <PlusIcon data-icon="inline-start" />
+            Thêm perk
+          </Button>
+        }
+      />
+      {perks.isPending ? (
+        <TableSkeleton />
+      ) : (
+        <DataTable
+          columns={columns}
+          data={perks.data?.items ?? []}
+          getRowId={(p) => p.id}
+          emptyText="Chưa có perk nào. Bạn thêm perk đầu tiên nhé."
+        />
+      )}
+      <Sheet open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+        <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+          <SheetHeader>
+            <SheetTitle>{current ? "Sửa perk" : "Thêm perk"}</SheetTitle>
+            <SheetDescription>Mọi người thấy perk ngay khi bạn lưu.</SheetDescription>
+          </SheetHeader>
+          <div className="px-4 pb-6">
+            {editing !== null && (
+              <PerkForm key={current?.id ?? "new"} perk={current} onSaved={() => setEditing(null)} />
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+    </div>
+  )
+}

@@ -1,0 +1,722 @@
+// Package perk keeps the perks admins offer to try an idea (credits, tools,
+// sample data, advice hours) and the requests signed-in people make for them.
+// An admin approves or declines each request once, with an optional note, and
+// the requester is emailed the decision, as second-bite tells a seller's
+// owner (server/internal/seller/admin.go:226-249, status_email.go:30-100).
+package perk
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/kl3inIT/tech-fast-track/server/internal/audit"
+	"github.com/kl3inIT/tech-fast-track/server/internal/idea"
+	"github.com/kl3inIT/tech-fast-track/server/internal/identity"
+	"github.com/kl3inIT/tech-fast-track/server/internal/notification"
+	"github.com/kl3inIT/tech-fast-track/server/internal/perk/internal/db"
+	"github.com/kl3inIT/tech-fast-track/server/internal/platform"
+)
+
+// MaxLogoBytes bounds a logo image.
+const MaxLogoBytes = 1 << 20
+
+// The statuses of a perk.
+const (
+	StatusActive   = "active"
+	StatusArchived = "archived"
+)
+
+// The statuses of a request.
+const (
+	RequestPending  = "pending"
+	RequestApproved = "approved"
+	RequestDeclined = "declined"
+)
+
+const (
+	maxNameRunes     = 120
+	maxDescRunes     = 500
+	maxOfferRunes    = 120
+	maxCategoryRunes = 60
+	maxSteps         = 10
+	maxStepRunes     = 300
+	maxPurposeRunes  = 1000
+	maxNoteRunes     = 500
+	limitWindow      = time.Hour
+	// requestsPerAccount bounds one account's requests in limitWindow.
+	requestsPerAccount = 10
+)
+
+// Perk is one perk as people read it.
+type Perk struct {
+	ID          uuid.UUID
+	Name        string
+	Description string
+	Offer       string
+	Category    string
+	Steps       []string
+	Featured    bool
+	Status      string
+	SortOrder   int
+	CreatedAt   time.Time
+	// LogoUpdatedAt versions the logo's URL; nil without a logo.
+	LogoUpdatedAt *time.Time
+	// PendingRequests counts the requests waiting for an admin.
+	PendingRequests int
+}
+
+// Input is what an admin writes of a perk.
+type Input struct {
+	Name        string
+	Description string
+	Offer       string
+	Category    string
+	Steps       []string
+	Featured    bool
+	Status      string
+	SortOrder   int
+}
+
+// Summary is what a request shows of its perk.
+type Summary struct {
+	ID            uuid.UUID
+	Name          string
+	Offer         string
+	Category      string
+	LogoUpdatedAt *time.Time
+}
+
+// IdeaSummary is what a request shows of the idea it is for.
+type IdeaSummary struct {
+	ID    uuid.UUID
+	Title string
+}
+
+// Requester is who made a request, as admins read it.
+type Requester struct {
+	AccountID uuid.UUID
+	Email     string
+	Name      string
+	Team      string
+}
+
+// Request is one request for a perk.
+type Request struct {
+	ID        uuid.UUID
+	Perk      Summary
+	Requester Requester
+	Idea      *IdeaSummary
+	Purpose   string
+	Status    string
+	AdminNote string
+	CreatedAt time.Time
+	DecidedAt *time.Time
+}
+
+// Service is the module's published API.
+type Service struct {
+	pool      *pgxpool.Pool
+	queries   *db.Queries
+	ideas     *idea.Service
+	accounts  *identity.Service
+	mail      *notification.Service
+	events    *platform.Events
+	trail     *audit.Service
+	logger    *slog.Logger
+	byNetwork *platform.Limiter
+	byAccount *platform.Limiter
+}
+
+// NewService assembles the module.
+func NewService(
+	pool *pgxpool.Pool, ideas *idea.Service, accounts *identity.Service, mail *notification.Service,
+	events *platform.Events, trail *audit.Service, limits platform.Limits, logger *slog.Logger,
+) *Service {
+	return &Service{
+		pool: pool, queries: db.New(pool), ideas: ideas, accounts: accounts, mail: mail, events: events,
+		trail: trail, logger: logger,
+		byNetwork: platform.NewLimiter(limits.PerkRequestsPerHour, limitWindow),
+		byAccount: platform.NewLimiter(requestsPerAccount, limitWindow),
+	}
+}
+
+// List returns the active perks, the featured one first.
+func (s *Service) List(ctx context.Context) ([]Perk, error) {
+	return s.list(ctx, true)
+}
+
+// ListAll returns every perk, archived ones included, for an admin.
+func (s *Service) ListAll(ctx context.Context) ([]Perk, error) {
+	if _, err := platform.RequireAdmin(ctx); err != nil {
+		return nil, err
+	}
+
+	return s.list(ctx, false)
+}
+
+func (s *Service) list(ctx context.Context, activeOnly bool) ([]Perk, error) {
+	rows, err := s.queries.ListPerks(ctx, activeOnly)
+	if err != nil {
+		return nil, fmt.Errorf("listing the perks: %w", err)
+	}
+
+	out := make([]Perk, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, perkOf(db.GetPerkRow(r)))
+	}
+
+	return out, nil
+}
+
+// Categories are the categories of perks, in the order they first appear.
+func Categories(perks []Perk) []string {
+	out := []string{}
+
+	for _, p := range perks {
+		if p.Category != "" && !slices.Contains(out, p.Category) {
+			out = append(out, p.Category)
+		}
+	}
+
+	return out
+}
+
+func perkOf(r db.GetPerkRow) Perk {
+	return Perk{
+		ID: r.ID, Name: r.Name, Description: r.Description, Offer: r.Offer, Category: r.Category, Steps: r.Steps,
+		Featured: r.Featured, Status: r.Status, SortOrder: int(r.SortOrder), CreatedAt: r.CreatedAt,
+		LogoUpdatedAt: r.LogoUpdatedAt, PendingRequests: int(r.PendingRequests),
+	}
+}
+
+func (s *Service) byID(ctx context.Context, id uuid.UUID) (Perk, error) {
+	row, err := s.queries.GetPerk(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Perk{}, ErrPerkNotFound
+	}
+
+	if err != nil {
+		return Perk{}, fmt.Errorf("reading the perk: %w", err)
+	}
+
+	return perkOf(row), nil
+}
+
+// Logo returns a perk's logo and its type.
+func (s *Service) Logo(ctx context.Context, id uuid.UUID) (string, []byte, error) {
+	row, err := s.queries.GetLogo(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil, ErrPerkNotFound
+	}
+
+	if err != nil {
+		return "", nil, fmt.Errorf("reading the logo: %w", err)
+	}
+
+	return row.ContentType, row.Data, nil
+}
+
+// Create adds a perk, for an admin. A featured perk takes the place of the
+// one featured before.
+func (s *Service) Create(ctx context.Context, in Input) (Perk, error) {
+	if _, err := platform.RequireAdmin(ctx); err != nil {
+		return Perk{}, err
+	}
+
+	p, err := in.normalize()
+	if err != nil {
+		return Perk{}, err
+	}
+
+	var id uuid.UUID
+
+	err = s.inTx(ctx, func(q *db.Queries, tx pgx.Tx) error {
+		if p.Featured {
+			if err := q.UnfeatureOthers(ctx, uuid.Nil); err != nil {
+				return fmt.Errorf("unfeaturing: %w", err)
+			}
+		}
+
+		id, err = q.InsertPerk(ctx, p)
+		if err != nil {
+			return fmt.Errorf("adding the perk: %w", err)
+		}
+
+		return s.trail.Record(ctx, tx, resource(id, p.Name), audit.PerkCreated{Featured: p.Featured})
+	})
+	if err != nil {
+		return Perk{}, err
+	}
+
+	return s.byID(ctx, id)
+}
+
+// Update changes a perk, for an admin; archiving one unfeatures it.
+func (s *Service) Update(ctx context.Context, id uuid.UUID, in Input) (Perk, error) {
+	if _, err := platform.RequireAdmin(ctx); err != nil {
+		return Perk{}, err
+	}
+
+	p, err := in.normalize()
+	if err != nil {
+		return Perk{}, err
+	}
+
+	err = s.inTx(ctx, func(q *db.Queries, tx pgx.Tx) error {
+		if p.Featured {
+			if err := q.UnfeatureOthers(ctx, id); err != nil {
+				return fmt.Errorf("unfeaturing: %w", err)
+			}
+		}
+
+		n, err := q.UpdatePerk(ctx, db.UpdatePerkParams{
+			ID: id, Name: p.Name, Description: p.Description, Offer: p.Offer, Category: p.Category, Steps: p.Steps,
+			Featured: p.Featured, Status: p.Status, SortOrder: p.SortOrder,
+		})
+		if err != nil {
+			return fmt.Errorf("changing the perk: %w", err)
+		}
+
+		if n == 0 {
+			return ErrPerkNotFound
+		}
+
+		return s.trail.Record(ctx, tx, resource(id, p.Name), audit.PerkChanged{Status: p.Status, Featured: p.Featured})
+	})
+	if err != nil {
+		return Perk{}, err
+	}
+
+	return s.byID(ctx, id)
+}
+
+// Delete removes a perk no one has requested, for an admin; one with
+// requests is archived instead.
+func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
+	if _, err := platform.RequireAdmin(ctx); err != nil {
+		return err
+	}
+
+	p, err := s.byID(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	return s.inTx(ctx, func(q *db.Queries, tx pgx.Tx) error {
+		n, err := q.DeletePerk(ctx, id)
+		if err != nil {
+			return fmt.Errorf("deleting the perk: %w", err)
+		}
+
+		if n == 0 {
+			return ErrHasRequests
+		}
+
+		return s.trail.Record(ctx, tx, resource(id, p.Name), audit.PerkDeleted{})
+	})
+}
+
+// SetLogo replaces a perk's logo, for an admin: a JPEG, PNG or WebP image of
+// at most MaxLogoBytes. SVG is refused, as it can carry script.
+func (s *Service) SetLogo(ctx context.Context, id uuid.UUID, data []byte) (Perk, error) {
+	if _, err := platform.RequireAdmin(ctx); err != nil {
+		return Perk{}, err
+	}
+
+	if len(data) == 0 || len(data) > MaxLogoBytes {
+		return Perk{}, ErrLogoInvalid
+	}
+
+	// The type is sniffed from the bytes, never taken from the request.
+	contentType := http.DetectContentType(data)
+	switch contentType {
+	case "image/jpeg", "image/png", "image/webp":
+	default:
+		return Perk{}, ErrLogoInvalid
+	}
+
+	err := s.inTx(ctx, func(q *db.Queries, tx pgx.Tx) error {
+		n, err := q.UpsertLogo(ctx, db.UpsertLogoParams{PerkID: id, ContentType: contentType, Data: data})
+		if err != nil {
+			return fmt.Errorf("keeping the logo: %w", err)
+		}
+
+		if n == 0 {
+			return ErrPerkNotFound
+		}
+
+		return s.trail.Record(ctx, tx, resource(id, ""), audit.PerkLogoChanged{ContentType: contentType, Bytes: len(data)})
+	})
+	if err != nil {
+		return Perk{}, err
+	}
+
+	return s.byID(ctx, id)
+}
+
+// Draft is what a signed-in person writes to request a perk.
+type Draft struct {
+	// IdeaID is the visible idea the perk is for, any idea; nil for none.
+	IdeaID  *uuid.UUID
+	Purpose string
+}
+
+// RequestPerk asks for an active perk for the signed-in caller. An account
+// has one pending request per perk at most.
+func (s *Service) RequestPerk(ctx context.Context, perkID uuid.UUID, d Draft) (Request, error) {
+	caller, err := platform.RequireCaller(ctx)
+	if err != nil {
+		return Request{}, err
+	}
+
+	d.Purpose = strings.TrimSpace(d.Purpose)
+	if err := s.checkDraft(ctx, perkID, d); err != nil {
+		return Request{}, err
+	}
+
+	if err := s.byNetwork.TakeFor(ctx); err != nil {
+		return Request{}, err
+	}
+
+	if err := s.byAccount.Take(caller.AccountID.String()); err != nil {
+		return Request{}, err
+	}
+
+	var ideaID uuid.NullUUID
+	if d.IdeaID != nil {
+		ideaID = uuid.NullUUID{UUID: *d.IdeaID, Valid: true}
+	}
+
+	id, err := s.queries.InsertRequest(ctx, db.InsertRequestParams{
+		PerkID: perkID, AccountID: caller.AccountID, IdeaID: ideaID, Purpose: d.Purpose,
+	})
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" {
+		return Request{}, ErrAlreadyPending
+	}
+
+	if err != nil {
+		return Request{}, fmt.Errorf("keeping the request: %w", err)
+	}
+
+	s.logger.InfoContext(ctx, "perk requested",
+		slog.String("event", "perk.request.created"),
+		slog.String("perk_id", perkID.String()),
+		slog.String("request_id", id.String()),
+	)
+
+	row, err := s.queries.GetRequest(ctx, id)
+	if err != nil {
+		return Request{}, fmt.Errorf("reading the request: %w", err)
+	}
+
+	out, err := s.assemble(ctx, []db.PerkRequest{row}, false)
+	if err != nil {
+		return Request{}, err
+	}
+
+	return out[0], nil
+}
+
+// checkDraft tells whether d may be sent for perkID: its purpose passes the
+// filter, the perk is active and the idea, when named, is visible.
+func (s *Service) checkDraft(ctx context.Context, perkID uuid.UUID, d Draft) error {
+	if d.Purpose == "" || utf8.RuneCountInString(d.Purpose) > maxPurposeRunes {
+		return ErrRequestInvalid
+	}
+
+	if err := idea.CheckContent(d.Purpose); err != nil {
+		return err
+	}
+
+	p, err := s.byID(ctx, perkID)
+	if err != nil {
+		return err
+	}
+
+	if p.Status != StatusActive {
+		return ErrPerkNotFound
+	}
+
+	if d.IdeaID == nil {
+		return nil
+	}
+
+	i, err := s.ideas.Get(ctx, *d.IdeaID)
+	if err != nil {
+		return err
+	}
+
+	// An admin reads hidden ideas too; a request names a visible one.
+	if i.Hidden {
+		return idea.ErrIdeaNotFound
+	}
+
+	return nil
+}
+
+// Mine returns the signed-in caller's requests, the latest first.
+func (s *Service) Mine(ctx context.Context) ([]Request, error) {
+	caller, err := platform.RequireCaller(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := s.queries.ListRequestsOfAccount(ctx, caller.AccountID)
+	if err != nil {
+		return nil, fmt.Errorf("listing the requests: %w", err)
+	}
+
+	return s.assemble(ctx, rows, false)
+}
+
+// RequestFilter is what admins list requests by.
+type RequestFilter struct {
+	Status string
+	PerkID *uuid.UUID
+}
+
+// Requests lists requests for an admin, the pending first, then the latest.
+func (s *Service) Requests(ctx context.Context, f RequestFilter) ([]Request, error) {
+	if _, err := platform.RequireAdmin(ctx); err != nil {
+		return nil, err
+	}
+
+	p := db.ListRequestsParams{}
+	if f.Status != "" {
+		p.Status = pgtype.Text{String: f.Status, Valid: true}
+	}
+
+	if f.PerkID != nil {
+		p.PerkID = uuid.NullUUID{UUID: *f.PerkID, Valid: true}
+	}
+
+	rows, err := s.queries.ListRequests(ctx, p)
+	if err != nil {
+		return nil, fmt.Errorf("listing the requests: %w", err)
+	}
+
+	return s.assemble(ctx, rows, true)
+}
+
+// Decide approves or declines a pending request, for an admin, with a note
+// for the requester, who is emailed after the commit.
+func (s *Service) Decide(ctx context.Context, id uuid.UUID, status, note string) (Request, error) {
+	caller, err := platform.RequireAdmin(ctx)
+	if err != nil {
+		return Request{}, err
+	}
+
+	note = strings.TrimSpace(note)
+	if (status != RequestApproved && status != RequestDeclined) || utf8.RuneCountInString(note) > maxNoteRunes {
+		return Request{}, ErrDecisionInvalid
+	}
+
+	err = s.inTx(ctx, func(q *db.Queries, tx pgx.Tx) error {
+		return s.decide(ctx, q, tx, caller.AccountID, id, status, note)
+	})
+	if err != nil {
+		return Request{}, err
+	}
+
+	row, err := s.queries.GetRequest(ctx, id)
+	if err != nil {
+		return Request{}, fmt.Errorf("reading the request: %w", err)
+	}
+
+	out, err := s.assemble(ctx, []db.PerkRequest{row}, true)
+	if err != nil {
+		return Request{}, err
+	}
+
+	return out[0], nil
+}
+
+// decide keeps the decision in tx with its audit event and the event that
+// emails the requester.
+func (s *Service) decide(ctx context.Context, q *db.Queries, tx pgx.Tx, admin, id uuid.UUID, status, note string) error {
+	row, err := q.GetRequest(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrRequestNotFound
+	}
+
+	if err != nil {
+		return fmt.Errorf("reading the request: %w", err)
+	}
+
+	n, err := q.DecideRequest(ctx, db.DecideRequestParams{
+		ID: id, Status: status, AdminNote: note, DecidedBy: uuid.NullUUID{UUID: admin, Valid: true},
+	})
+	if err != nil {
+		return fmt.Errorf("deciding the request: %w", err)
+	}
+
+	if n == 0 {
+		return ErrAlreadyDecided
+	}
+
+	p, err := q.GetPerk(ctx, row.PerkID)
+	if err != nil {
+		return fmt.Errorf("reading the perk: %w", err)
+	}
+
+	if err := s.trail.Record(ctx, tx,
+		audit.Resource{Type: audit.ResourcePerkRequest, ID: id.String(), Label: p.Name},
+		audit.PerkRequestDecided{Status: status, Note: note}); err != nil {
+		return err
+	}
+
+	return platform.Publish(ctx, tx, s.events, RequestDecidedEvent{RequestID: id})
+}
+
+// assemble reads what requests show beside their own columns: their perks,
+// their ideas while visible and, for admins, who made them.
+func (s *Service) assemble(ctx context.Context, rows []db.PerkRequest, withRequester bool) ([]Request, error) {
+	perkIDs := make([]uuid.UUID, 0, len(rows))
+	ideaIDs := []uuid.UUID{}
+	accountIDs := []uuid.UUID{}
+
+	for _, r := range rows {
+		perkIDs = append(perkIDs, r.PerkID)
+
+		if r.IdeaID.Valid {
+			ideaIDs = append(ideaIDs, r.IdeaID.UUID)
+		}
+
+		accountIDs = append(accountIDs, r.AccountID)
+	}
+
+	perks, err := s.queries.GetPerksByIDs(ctx, perkIDs)
+	if err != nil {
+		return nil, fmt.Errorf("reading the perks: %w", err)
+	}
+
+	byID := make(map[uuid.UUID]Summary, len(perks))
+	for _, p := range perks {
+		byID[p.ID] = Summary(p)
+	}
+
+	ideas, err := s.ideas.Targets(ctx, ideaIDs, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	accounts := map[uuid.UUID]identity.Account{}
+	if withRequester {
+		if accounts, err = s.accounts.Accounts(ctx, accountIDs); err != nil {
+			return nil, err
+		}
+	}
+
+	out := make([]Request, 0, len(rows))
+
+	for _, r := range rows {
+		req := Request{
+			ID: r.ID, Perk: byID[r.PerkID], Requester: Requester{AccountID: r.AccountID}, Purpose: r.Purpose,
+			Status: r.Status, AdminNote: r.AdminNote, CreatedAt: r.CreatedAt, DecidedAt: r.DecidedAt,
+		}
+
+		if i, ok := ideas[r.IdeaID.UUID]; ok && r.IdeaID.Valid && !i.Hidden {
+			req.Idea = &IdeaSummary{ID: i.ID, Title: i.Text}
+		}
+
+		if a, ok := accounts[r.AccountID]; ok {
+			req.Requester = Requester{AccountID: a.ID, Email: a.Email, Name: a.DisplayName, Team: a.Team}
+		}
+
+		out = append(out, req)
+	}
+
+	return out, nil
+}
+
+func (s *Service) inTx(ctx context.Context, fn func(*db.Queries, pgx.Tx) error) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("beginning: %w", err)
+	}
+
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if err := fn(s.queries.WithTx(tx), tx); err != nil {
+		return err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("committing: %w", err)
+	}
+
+	return nil
+}
+
+func resource(id uuid.UUID, name string) audit.Resource {
+	return audit.Resource{Type: audit.ResourcePerk, ID: id.String(), Label: name}
+}
+
+func (in Input) normalize() (db.InsertPerkParams, error) {
+	p := db.InsertPerkParams{
+		Name: strings.TrimSpace(in.Name), Description: strings.TrimSpace(in.Description),
+		Offer: strings.TrimSpace(in.Offer), Category: strings.TrimSpace(in.Category),
+		Featured: in.Featured, Status: in.Status, SortOrder: int32(in.SortOrder), //nolint:gosec // bounded by the API
+	}
+
+	if p.Status == "" {
+		p.Status = StatusActive
+	}
+
+	if p.Status == StatusArchived {
+		p.Featured = false
+	}
+
+	steps, err := normalizeSteps(in.Steps)
+	if err != nil {
+		return db.InsertPerkParams{}, err
+	}
+
+	p.Steps = steps
+
+	if p.Name == "" || !within(p.Name, maxNameRunes) || !within(p.Description, maxDescRunes) ||
+		!within(p.Offer, maxOfferRunes) || !within(p.Category, maxCategoryRunes) ||
+		(p.Status != StatusActive && p.Status != StatusArchived) {
+		return db.InsertPerkParams{}, ErrInvalid
+	}
+
+	return p, nil
+}
+
+// normalizeSteps trims the steps and drops the empty ones.
+func normalizeSteps(in []string) ([]string, error) {
+	out := []string{}
+
+	for _, step := range in {
+		if step = strings.TrimSpace(step); step != "" {
+			if !within(step, maxStepRunes) {
+				return nil, ErrInvalid
+			}
+
+			out = append(out, step)
+		}
+	}
+
+	if len(out) > maxSteps {
+		return nil, ErrInvalid
+	}
+
+	return out, nil
+}
+
+func within(s string, runes int) bool {
+	return utf8.RuneCountInString(s) <= runes
+}

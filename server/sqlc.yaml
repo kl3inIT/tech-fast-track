@@ -92,3 +92,12 @@ sql:
         out: internal/site/internal/db
         sql_package: pgx/v5
         omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/perk/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/perk/internal/db
+        sql_package: pgx/v5
+        omit_unused_structs: true

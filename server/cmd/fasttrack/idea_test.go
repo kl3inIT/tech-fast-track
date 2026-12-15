@@ -674,7 +674,7 @@ func checkSiteSettings(t *testing.T, svc service) {
 func checkSeed(t *testing.T, svc service) {
 	t.Helper()
 
-	if out := runCommand(t, svc, "seed", "-sample"); !strings.HasPrefix(out, "added 3 challenges and 6 ideas") {
+	if out := runCommand(t, svc, "seed", "-sample"); !strings.HasPrefix(out, "added 3 challenges, 6 ideas and ") {
 		t.Errorf("seed: %q", out)
 	}
 

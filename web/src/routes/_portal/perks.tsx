@@ -1,13 +1,212 @@
-import { createFileRoute } from "@tanstack/react-router"
-import { GiftIcon } from "lucide-react"
+import { useQuery } from "@tanstack/react-query"
+import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import { GiftIcon, InboxIcon, SearchIcon, XIcon } from "lucide-react"
+import { useDeferredValue, useMemo, useState } from "react"
 
-import { Placeholder } from "@/features/shell/placeholder"
+import type { PerkBody, PerkRequestBody } from "@/api/generated"
+import { Button } from "@/components/ui/button"
+import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { useMe } from "@/features/auth/session"
+import { FeaturedPerk } from "@/features/perks/featured-perk"
+import { MyRequests } from "@/features/perks/my-requests"
+import { PerkCard, PerkCardSkeleton } from "@/features/perks/perk-card"
+import { myPerkRequestsQuery, perksQuery } from "@/features/perks/queries"
+import { PerkRequestDialog } from "@/features/perks/request-dialog"
 
+type Search = { view?: "mine"; category?: string; perk?: string }
+
+const ALL = "all"
+const MINE = "mine"
+
+// The perks page: header, a toggle-group of categories ("Tất cả" first, then each category, then "Yêu cầu của tôi"
+// when signed in) beside the search, as the feed's toolbar (feed-toolbar.tsx, from Quackback's feedback-toolbar.tsx),
+// the featured perk, then the grid (docs/prototype.html:284-296). A guest who asks for a perk signs in first and comes
+// back to its dialog (?perk=).
 export const Route = createFileRoute("/_portal/perks")({
-  component: () => (
-    <div className="flex flex-col gap-6">
-      <h1 className="font-heading text-2xl font-semibold tracking-tight">Perk</h1>
-      <Placeholder icon={<GiftIcon />} title="Chưa có perk nào" />
-    </div>
-  ),
+  validateSearch: (search: Record<string, unknown>): Search => ({
+    view: search.view === MINE ? MINE : undefined,
+    category: typeof search.category === "string" && search.category ? search.category : undefined,
+    perk: typeof search.perk === "string" && search.perk ? search.perk : undefined,
+  }),
+  component: PerksPage,
 })
+
+function PerksPage() {
+  const search = Route.useSearch()
+  const navigate = useNavigate({ from: Route.fullPath })
+  const me = useMe()
+  const signedIn = !!me.data
+  const perks = useQuery(perksQuery)
+  const mine = useQuery({ ...myPerkRequestsQuery, enabled: signedIn })
+  const [text, setText] = useState("")
+  const q = useDeferredValue(text.trim().toLocaleLowerCase("vi"))
+
+  // The latest request of each perk decides its card's action.
+  const latest = useMemo(() => {
+    const byPerk = new Map<string, PerkRequestBody>()
+    for (const r of mine.data ?? []) if (!byPerk.has(r.perk.id)) byPerk.set(r.perk.id, r)
+    return byPerk
+  }, [mine.data])
+
+  const items = perks.data?.items ?? []
+  const categories = perks.data?.categories ?? []
+  const view = search.view === MINE && signedIn ? MINE : (search.category ?? ALL)
+  const featured = view === ALL && !q ? items.find((p) => p.featured) : undefined
+  const shown = items.filter(
+    (p) =>
+      p !== featured &&
+      (view === ALL || p.category === view) &&
+      (!q || `${p.name} ${p.offer} ${p.description} ${p.category}`.toLocaleLowerCase("vi").includes(q)),
+  )
+
+  const open = items.find((p) => p.id === search.perk) ?? null
+  const setOpen = (perk: PerkBody | null) =>
+    void navigate({ search: (s) => ({ ...s, perk: perk?.id }), replace: true, resetScroll: false })
+  const ask = (perk: PerkBody) => {
+    if (signedIn) return setOpen(perk)
+    void navigate({ to: "/sign-in", search: { redirect: `/perks?perk=${perk.id}`, reason: "perk" } })
+  }
+  const setView = (next: string) =>
+    void navigate({
+      search: (s) => ({
+        ...s,
+        view: next === MINE ? MINE : undefined,
+        category: next === ALL || next === MINE ? undefined : next,
+      }),
+      replace: true,
+    })
+
+  return (
+    <div className="flex flex-col gap-6">
+      <header className="flex flex-col gap-2">
+        <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">Perk cho ý tưởng của bạn</h1>
+        <p className="text-muted-foreground">Credit, công cụ, dữ liệu thử và giờ tư vấn để bạn làm thử nhanh hơn.</p>
+      </header>
+
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <ToggleGroup
+          aria-label="Lọc perk"
+          value={[view]}
+          onValueChange={(values) => values[0] && setView(values[0])}
+          spacing={1}
+          className="min-w-0 flex-wrap"
+        >
+          {[
+            { value: ALL, label: "Tất cả" },
+            ...categories.map((c) => ({ value: c, label: c })),
+            ...(signedIn ? [{ value: MINE, label: "Yêu cầu của tôi" }] : []),
+          ].map((option) => (
+            <ToggleGroupItem
+              key={option.value}
+              value={option.value}
+              className="h-10 cursor-pointer rounded-full px-3 text-sm font-normal text-muted-foreground hover:bg-muted/50 hover:text-foreground aria-pressed:bg-muted aria-pressed:font-medium aria-pressed:text-foreground sm:h-8"
+            >
+              {option.label}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        {view !== MINE && (
+          <InputGroup className="h-10 w-full sm:h-8 lg:w-64">
+            <InputGroupAddon>
+              <SearchIcon />
+            </InputGroupAddon>
+            <InputGroupInput
+              type="search"
+              placeholder="Tìm perk"
+              aria-label="Tìm perk"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+            {text && (
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton size="icon-xs" aria-label="Xoá tìm kiếm" onClick={() => setText("")}>
+                  <XIcon />
+                </InputGroupButton>
+              </InputGroupAddon>
+            )}
+          </InputGroup>
+        )}
+      </div>
+
+      {view === MINE ? (
+        mine.isPending ? (
+          <GridSkeleton />
+        ) : (mine.data ?? []).length === 0 ? (
+          <Empty className="border bg-card">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <InboxIcon />
+              </EmptyMedia>
+              <EmptyTitle>Bạn chưa xin perk nào.</EmptyTitle>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button onClick={() => setView(ALL)}>Xem các perk</Button>
+            </EmptyContent>
+          </Empty>
+        ) : (
+          <MyRequests requests={mine.data ?? []} />
+        )
+      ) : perks.isPending ? (
+        <GridSkeleton />
+      ) : items.length === 0 ? (
+        <Empty className="border bg-card">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <GiftIcon />
+            </EmptyMedia>
+            <EmptyTitle>Chưa có perk nào. Bạn quay lại sau nhé.</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <>
+          {featured && <FeaturedPerk perk={featured} request={latest.get(featured.id)} onOpen={ask} />}
+          {shown.length === 0 && !featured ? (
+            <Empty className="border bg-card">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <SearchIcon />
+                </EmptyMedia>
+                <EmptyTitle>Không tìm thấy perk nào khớp.</EmptyTitle>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setText("")
+                    setView(ALL)
+                  }}
+                >
+                  Xem tất cả perk
+                </Button>
+              </EmptyContent>
+            </Empty>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {shown.map((p) => (
+                <PerkCard key={p.id} perk={p} request={latest.get(p.id)} onOpen={ask} />
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      <PerkRequestDialog
+        perk={signedIn ? open : null}
+        request={open ? latest.get(open.id) : undefined}
+        onOpenChange={(isOpen) => !isOpen && setOpen(null)}
+      />
+    </div>
+  )
+}
+
+function GridSkeleton() {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {[0, 1, 2].map((i) => (
+        <PerkCardSkeleton key={i} />
+      ))}
+    </div>
+  )
+}

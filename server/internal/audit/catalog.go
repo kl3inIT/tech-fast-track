@@ -12,6 +12,8 @@ const (
 	ResourceIdea          = "idea"
 	ResourceComment       = "comment"
 	ResourceSiteSettings  = "site_settings"
+	ResourcePerk          = "perk"
+	ResourcePerkRequest   = "perk_request"
 	SingletonID           = "current"
 )
 
@@ -141,6 +143,44 @@ type SiteSettingsChanged struct {
 
 func (SiteSettingsChanged) action() string { return "site_settings.change" }
 
+// PerkCreated is a perk added.
+type PerkCreated struct {
+	Featured bool `json:"featured"`
+}
+
+func (PerkCreated) action() string { return "perk.create" }
+
+// PerkChanged is a perk changed, with its status and whether it is featured
+// after.
+type PerkChanged struct {
+	Status   string `json:"status"`
+	Featured bool   `json:"featured"`
+}
+
+func (PerkChanged) action() string { return "perk.change" }
+
+// PerkDeleted is a perk no one requested, deleted.
+type PerkDeleted struct{}
+
+func (PerkDeleted) action() string { return "perk.delete" }
+
+// PerkLogoChanged is a perk's logo replaced.
+type PerkLogoChanged struct {
+	ContentType string `json:"contentType"`
+	Bytes       int    `json:"bytes"`
+}
+
+func (PerkLogoChanged) action() string { return "perk.change_logo" }
+
+// PerkRequestDecided is a perk request approved or declined, with the note
+// the admin wrote to the requester.
+type PerkRequestDecided struct {
+	Status string `json:"status"`
+	Note   string `json:"note,omitempty"`
+}
+
+func (PerkRequestDecided) action() string { return "perk_request.decide" }
+
 // catalog is every action above; a type added there is added here, which
 // TestCatalog checks for shape and uniqueness.
 var catalog = []Action{
@@ -158,6 +198,11 @@ var catalog = []Action{
 	AuthorRevealed{},
 	ReportsDismissed{},
 	SiteSettingsChanged{},
+	PerkCreated{},
+	PerkChanged{},
+	PerkDeleted{},
+	PerkLogoChanged{},
+	PerkRequestDecided{},
 }
 
 // ActionNames are the names of the catalog, as events record them.

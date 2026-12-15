@@ -3,7 +3,10 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { LoginForm } from "@/components/login-form"
 import { Logo } from "@/features/shell/logo"
 
-type Search = { redirect?: string }
+type Search = { redirect?: string; reason?: "perk" }
+
+// Why an action sent the person here, said above the form; the key, not the words, travels in the URL.
+const reasons = { perk: "Đăng nhập để xin perk" } as const
 
 // The page of shadcn's login-03 block (apps/v4/registry/bases/base/blocks/login-03/page.tsx:8-23 @e6e247e, MIT):
 // the form centred under the product's mark. Changed: the page keeps the plain background, the mark is the logo with
@@ -14,12 +17,13 @@ export const Route = createFileRoute("/sign-in")({
       typeof search.redirect === "string" && search.redirect.startsWith("/") && !search.redirect.startsWith("//")
         ? search.redirect
         : undefined,
+    reason: search.reason === "perk" ? "perk" : undefined,
   }),
   component: SignInPage,
 })
 
 function SignInPage() {
-  const { redirect } = Route.useSearch()
+  const { redirect, reason } = Route.useSearch()
   const navigate = useNavigate()
 
   return (
@@ -34,6 +38,11 @@ function SignInPage() {
             </span>
           </span>
         </Link>
+        {reason && (
+          <output className="rounded-md bg-muted/60 px-3 py-2 text-center text-sm font-medium">
+            {reasons[reason]}
+          </output>
+        )}
         <LoginForm onSignedIn={() => void navigate({ to: redirect ?? "/" })} />
       </div>
     </div>
