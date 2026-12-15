@@ -2,6 +2,7 @@ package idea
 
 import (
 	_ "embed"
+	"errors"
 	"regexp"
 	"strings"
 	"unicode"
@@ -61,15 +62,18 @@ const octet = `(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)`
 
 var (
 	emailPattern = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}`)
-	// Dates, month/year, year ranges and IPv4 addresses are not numbers to
-	// join; libphonenumber's matcher drops slash dates and time stamps too.
+	// Dates and IPv4 addresses are not numbers to join; libphonenumber's
+	// matcher drops slash dates and time stamps too.
 	notNumberPattern = regexp.MustCompile(`(?P<pre>^|[^\d.])(?:` +
 		`\d{1,2}[/.\-]\d{1,2}[/.\-]\d{4}|` +
-		`\d{4}[/.\-]\d{1,2}[/.\-]\d{1,2}|` +
-		octet + `(?:\.` + octet + `){3}|` +
-		`(?:19|20)\d\d(?:[ \t]*[/\-–][ \t]*(?:19|20)\d\d)+|` +
-		`(?:0?[1-9]|1[0-2])[/.\-](?:19|20)\d\d` +
+		octet + `(?:\.` + octet + `){3}` +
 		`)(?P<post>\D|$)`)
+	// An ISO date, month/year or year range, as libphonenumber's TIME_STAMPS
+	// bounds them. Longer alternatives come first so a match ends on a whole
+	// group; maskDates keeps one that is part of a longer number.
+	datePattern = regexp.MustCompile(`(?:19|20)\d\d[/.\-](?:1[0-2]|0?[1-9])[/.\-](?:3[01]|[12]\d|0?[1-9])|` +
+		`(?:19|20)\d\d(?:[ \t]*[/\-–][ \t]*(?:19|20)\d\d)+|` +
+		`(?:1[0-2]|0?[1-9])[/.\-](?:19|20)\d\d`)
 	// A run of digits with spaces, dots, dashes, brackets, slashes or "+"
 	// between them, within one line: libphonenumber's VALID_PUNCTUATION.
 	digitRunPattern = regexp.MustCompile(`\d(?:[ \t\x{a0}.\-()/+]*\d)*`)
@@ -130,32 +134,20 @@ func checkNumbers(text string) error {
 		text = masked
 	}
 
-	for _, run := range digitRunPattern.FindAllString(text, -1) {
-		for _, part := range rangeBreakPattern.Split(run, -1) {
-			groups := digitGroupPattern.FindAllString(part, -1)
+	text = maskDates(text)
 
-			for i := range groups {
-				var digits strings.Builder
+	for _, loc := range digitRunPattern.FindAllStringIndex(text, -1) {
+		// "+84.912.345.678" reads as an amount without its "+".
+		plus := loc[0] > 0 && text[loc[0]-1] == '+'
 
-				amounts := true
-
-				for _, g := range groups[i:] {
-					digits.WriteString(strings.ReplaceAll(g, ".", ""))
-					amounts = amounts && amountPattern.MatchString(g)
-
-					if digits.Len() > 12 {
-						break
-					}
-
-					switch {
-					case amounts:
-					case phonePattern.MatchString(digits.String()):
-						return ErrPhone
-					case idNumberPattern.MatchString(digits.String()):
-						id = true
-					}
-				}
+		for _, part := range rangeBreakPattern.Split(text[loc[0]:loc[1]], -1) {
+			err := checkGroups(digitGroupPattern.FindAllString(part, -1), plus)
+			if errors.Is(err, ErrPhone) {
+				return err
 			}
+
+			id = id || err != nil
+			plus = false
 		}
 	}
 
@@ -164,6 +156,67 @@ func checkNumbers(text string) error {
 	}
 
 	return nil
+}
+
+// checkGroups tries every span of whole groups as a phone or ID number.
+func checkGroups(groups []string, plus bool) error {
+	var id error
+
+	for i := range groups {
+		var digits strings.Builder
+
+		amounts := true
+
+		for _, g := range groups[i:] {
+			digits.WriteString(strings.ReplaceAll(g, ".", ""))
+			amounts = amounts && amountPattern.MatchString(g)
+
+			if digits.Len() > 12 {
+				break
+			}
+
+			switch {
+			case amounts && (!plus || i > 0):
+			case phonePattern.MatchString(digits.String()):
+				return ErrPhone
+			case !amounts && idNumberPattern.MatchString(digits.String()):
+				id = ErrIDNumber
+			}
+		}
+	}
+
+	return id
+}
+
+// maskDates hides the dates in text that stand alone: one joined to a digit
+// by a dot, dash, slash or "+" (0912.34.56.78, 09-2020-1234) is a phone or ID
+// number. A space or a range dash beside it parts it, as in rangeBreakPattern.
+func maskDates(text string) string {
+	var b strings.Builder
+
+	last := 0
+
+	for _, loc := range datePattern.FindAllStringIndex(text, -1) {
+		before := strings.TrimRight(text[:loc[0]], ".-/+")
+		after := strings.TrimLeft(text[loc[1]:], ".-/+")
+
+		if (before != "" && isDigit(before[len(before)-1])) || (after != "" && isDigit(after[0])) {
+			continue
+		}
+
+		b.WriteString(text[last:loc[0]])
+		b.WriteString(" , ")
+
+		last = loc[1]
+	}
+
+	b.WriteString(text[last:])
+
+	return b.String()
+}
+
+func isDigit(c byte) bool {
+	return c >= '0' && c <= '9'
 }
 
 // leet reads digits and symbols written for letters, from obscenity's
