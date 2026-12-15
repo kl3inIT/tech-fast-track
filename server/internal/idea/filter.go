@@ -43,8 +43,14 @@ var blockedWords = func() []blockedWord {
 			}
 
 			var b strings.Builder
+
 			for _, r := range word {
-				b.WriteString(regexp.QuoteMeta(string(r)) + "+")
+				switch r {
+				case 'i', 'l':
+					b.WriteString("[" + string(r) + "1]+")
+				default:
+					b.WriteString(regexp.QuoteMeta(string(r)) + "+")
+				}
 			}
 
 			parts = append(parts, b.String())
@@ -100,6 +106,26 @@ var (
 		`)$`)
 	// An identity card number: 9 digits (CMND) or 12 (CCCD).
 	idNumberPattern = regexp.MustCompile(`^(\d{12}|\d{9})$`)
+	// Folded lower-case contact or ID words whose digits may be stuck directly
+	// to the word (e.g. "sđt0912345678", "CCCD001092001234"). Any other letter
+	// prefix keeps the code reading per PhoneNumberMatcher.java:402-419.
+	contactPrefixes = map[string]struct{}{
+		"sdt":      {},
+		"dt":       {},
+		"goi":      {},
+		"call":     {},
+		"tel":      {},
+		"phone":    {},
+		"mobile":   {},
+		"hotline":  {},
+		"zalo":     {},
+		"viber":    {},
+		"whatsapp": {},
+		"cccd":     {},
+		"cmnd":     {},
+		"cmt":      {},
+		"cancuoc":  {},
+	}
 )
 
 // checkContent refuses text with a blocked word, a phone number, an email
@@ -152,14 +178,12 @@ func checkNumbers(text string) error {
 	for _, loc := range digitRunPattern.FindAllStringIndex(text, -1) {
 		run := text[loc[0]:loc[1]]
 		// Skip runs immediately preceded by a letter (version strings like
-		// "v1.12.345678", codes like "ABC123"), per PhoneNumberMatcher.java,
-		// unless the run itself is an exact Vietnamese phone or 12-digit CCCD.
+		// "v1.12.345678", order/invoice codes like "INV0912345678"), per
+		// PhoneNumberMatcher.java:402-419, unless the preceding word is a
+		// contact or ID word (e.g. "sđt0912345678", "CCCD0010.92.00.1234").
 		if loc[0] > 0 && isDigit(text[loc[0]]) {
-			if r, _ := utf8.DecodeLastRuneInString(text[:loc[0]]); unicode.IsLetter(r) {
-				d := digitsOnly(run)
-				if !phonePattern.MatchString(d) && len(d) != 12 {
-					continue
-				}
+			if r, _ := utf8.DecodeLastRuneInString(text[:loc[0]]); unicode.IsLetter(r) && !hasContactPrefix(text[:loc[0]]) {
+				continue
 			}
 		}
 
@@ -241,14 +265,55 @@ func isDottedVNPhone(atom, before string) bool {
 }
 
 func hasVNCountryPrefix(before string) bool {
-	trimmed := strings.TrimRight(before, " \t\u00a0-/")
+	trimmed := strings.TrimRight(before, " \t\u00a0")
 	if len(trimmed) == len(before) {
-		return false
+		switch {
+		case strings.HasSuffix(before, "-"):
+			trimmed = strings.TrimSuffix(before, "-")
+		case strings.HasSuffix(before, ")"):
+			trimmed = before
+		default:
+			return false
+		}
 	}
 
 	trimmed = strings.TrimSuffix(trimmed, ")")
 
-	return strings.HasSuffix(trimmed, "84")
+	return strings.HasSuffix(trimmed, "+84")
+}
+
+func trailingWord(s string) (string, string) {
+	i := len(s)
+	for i > 0 {
+		r, size := utf8.DecodeLastRuneInString(s[:i])
+		if !unicode.IsLetter(r) {
+			break
+		}
+
+		i -= size
+	}
+
+	return s[i:], s[:i]
+}
+
+func hasContactPrefix(before string) bool {
+	word, rest := trailingWord(before)
+	if word == "" {
+		return false
+	}
+
+	folded := fold(strings.ToLower(word))
+	if _, ok := contactPrefixes[folded]; ok {
+		return true
+	}
+
+	if folded == "cuoc" {
+		prev, _ := trailingWord(strings.TrimRight(rest, " \t\u00a0"))
+
+		return fold(strings.ToLower(prev)) == "can"
+	}
+
+	return false
 }
 
 // splitParts splits a digit run on operator/range breaks and parenthesis
@@ -401,16 +466,23 @@ func isDigit(c byte) bool {
 }
 
 // leet reads digits and symbols written for letters, from obscenity's
-// resolve-leetspeak dictionary.
+// resolve-leetspeak dictionary. '1' stays '1' and matches both i and l in
+// blockedWords so both "sh1t" and "v c 1" are caught.
 var leet = map[rune]rune{
-	'4': 'a', '@': 'a', '3': 'e', '6': 'g', '1': 'i', '0': 'o',
+	'4': 'a', '@': 'a', '3': 'e', '6': 'g', '1': '1', '0': 'o',
 	'5': 's', '$': 's', '7': 't', '2': 'z',
+}
+
+type singleTok struct {
+	ch     string
+	digit  bool
+	letter bool
 }
 
 // words splits text into its words in lower case. A "*" stays in a word, so
 // a masked spelling on the list matches; in a word with a letter, leetspeak
-// is read as letters; letters written one by one ("v.c.l", "đ m") are joined,
-// but not across a slash ("đ/m", "d/m/yyyy").
+// is read as letters; letters written one by one ("v.c.l", "đ m", "v c 1")
+// are joined, but not across a slash ("đ/m", "d/m/yyyy").
 func words(text string) []string {
 	text = strings.ReplaceAll(strings.ToLower(norm.NFC.String(text)), "/", " / ")
 	fields := strings.FieldsFunc(text, func(r rune) bool {
@@ -418,57 +490,103 @@ func words(text string) []string {
 	})
 
 	var (
-		out    []string
-		single bool
+		out []string
+		run []singleTok
 	)
+
+	flush := func() {
+		if len(run) == 0 {
+			return
+		}
+
+		out = appendRun(out, run)
+		run = run[:0]
+	}
 
 	for _, f := range fields {
 		if f == "/" {
-			single = false
-			continue
-		}
-
-		if ch, ok := singleLetter(f, single); ok {
-			if single {
-				out[len(out)-1] += ch
-				continue
-			}
-
-			single = true
-
-			out = append(out, ch)
+			flush()
 
 			continue
 		}
 
-		single = false
+		if tok, ok := singleToken(f, len(run) > 0); ok {
+			run = append(run, tok)
+
+			continue
+		}
+
+		flush()
 
 		out = append(out, readLeet(f))
 	}
 
+	flush()
+
 	return out
 }
 
-// singleLetter returns the letter a single-rune field stands for in a spelled-out
-// word. A leet symbol ("$", "@") can start one ("$ h i t"), while a leet digit
-// joins only inside an existing run ("s h 1 t") so "1. d m" stays separate.
-func singleLetter(f string, inRun bool) (string, bool) {
+func singleToken(f string, inRun bool) (singleTok, bool) {
 	runes := []rune(f)
 	if len(runes) != 1 {
-		return "", false
+		return singleTok{}, false
 	}
 
 	r := runes[0]
 	if unicode.IsLetter(r) {
-		return f, true
+		return singleTok{ch: f, letter: true}, true
 	}
 
-	l, ok := leet[r]
-	if !ok || (!inRun && unicode.IsDigit(r)) {
-		return "", false
+	if inRun && r == '*' {
+		return singleTok{ch: "*"}, true
 	}
 
-	return string(l), true
+	if l, ok := leet[r]; ok {
+		return singleTok{ch: string(l), digit: unicode.IsDigit(r)}, true
+	}
+
+	return singleTok{}, false
+}
+
+func appendRun(out []string, run []singleTok) []string {
+	hasLetter := false
+
+	for _, tok := range run {
+		if tok.letter {
+			hasLetter = true
+
+			break
+		}
+	}
+
+	if !hasLetter {
+		return out
+	}
+
+	var joined strings.Builder
+	for _, tok := range run {
+		joined.WriteString(tok.ch)
+	}
+
+	out = append(out, joined.String())
+
+	// If the run began with a list number ("1. d m"), also emit the suffix
+	// after leading digits so the number cannot hide a spelled-out word.
+	firstNonDigit := 0
+	for firstNonDigit < len(run) && run[firstNonDigit].digit {
+		firstNonDigit++
+	}
+
+	if firstNonDigit > 0 && firstNonDigit < len(run) {
+		var tail strings.Builder
+		for _, tok := range run[firstNonDigit:] {
+			tail.WriteString(tok.ch)
+		}
+
+		out = append(out, tail.String())
+	}
+
+	return out
 }
 
 func readLeet(word string) string {
