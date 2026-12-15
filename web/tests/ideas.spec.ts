@@ -39,6 +39,19 @@ async function openComposer(page: Page) {
   await expect(page.getByRole("textbox", { name: "Tên ý tưởng, ngắn gọn" })).toBeFocused()
 }
 
+// Upvote and wait for PUT /vote before any reload or navigation: the button updates optimistically, so reloading right
+// after the optimistic count can abort the in-flight request.
+async function upvoteAndConfirm(page: Page, vote: Locator, expectedCount: string) {
+  const response = page.waitForResponse(
+    (res) => res.request().method() === "PUT" && /\/api\/ideas\/[^/]+\/vote$/.test(res.url()),
+  )
+  await vote.click()
+  await expect(vote).toHaveAttribute("aria-pressed", "true")
+  await expect(vote.getByTestId("vote-count")).toHaveText(expectedCount)
+  expect((await response).status()).toBe(200)
+  await expect(vote).not.toHaveAttribute("aria-busy", "true")
+}
+
 async function signIn(page: Page, info: TestInfo, name: string) {
   const email = `${name.split(" ").pop()!.toLowerCase()}.${info.project.name}.${Date.now()}@example.com`
   await page.goto("/")
@@ -177,9 +190,7 @@ test("a guest posts an idea, votes, comments, replies and reports", async ({ pag
   const vote = detail.getByTestId("vote-button").first()
   await expect(vote).toHaveAttribute("aria-pressed", "false")
   await expect(vote.getByTestId("vote-count")).toHaveText("0")
-  await vote.click()
-  await expect(vote).toHaveAttribute("aria-pressed", "true")
-  await expect(vote.getByTestId("vote-count")).toHaveText("1")
+  await upvoteAndConfirm(page, vote, "1")
   await page.reload()
   await expect(detail.getByTestId("vote-button").first().getByTestId("vote-count")).toHaveText("1")
 
@@ -194,6 +205,7 @@ test("a guest posts an idea, votes, comments, replies and reports", async ({ pag
   await expect(comment).toBeVisible()
 
   await comment.getByRole("button", { name: "Trả lời" }).click()
+  await expect(comment.locator(".grid").filter({ has: page.locator("form") })).toHaveCSS("opacity", "1")
   await comment.getByPlaceholder("Góp ý, hỏi thêm, hoặc nói bạn giúp được gì").fill("Cảm ơn bạn, gửi giúp mình nhé.")
   await comment.getByRole("button", { name: "Gửi", exact: true }).click()
   await expect(comment.getByTestId("comment").filter({ hasText: "Cảm ơn bạn, gửi giúp mình nhé." })).toBeVisible()
@@ -314,9 +326,7 @@ test("a guest's upvote stays one upvote, and voted, after signing in", async ({ 
 
   await page.goto(`/ideas/${id}`)
   const vote = page.getByTestId("idea-detail").getByTestId("vote-button").first()
-  await vote.click()
-  await expect(vote).toHaveAttribute("aria-pressed", "true")
-  await expect(vote.getByTestId("vote-count")).toHaveText("1")
+  await upvoteAndConfirm(page, vote, "1")
 
   await signIn(page, info, "Lê Thu Hà")
   await page.goto(`/ideas/${id}`)
@@ -348,9 +358,7 @@ test("signing in from an idea both the account and the guest upvoted shows one u
   await page.goto(`/ideas/${id}`)
   const vote = page.getByTestId("idea-detail").getByTestId("vote-button").first()
   await expect(vote.getByTestId("vote-count")).toHaveText("1")
-  await vote.click()
-  await expect(vote).toHaveAttribute("aria-pressed", "true")
-  await expect(vote.getByTestId("vote-count")).toHaveText("2")
+  await upvoteAndConfirm(page, vote, "2")
 
   // Within the app, without a reload: the header's link, the form, and back to the idea.
   await page.getByRole("button", { name: "Đăng nhập" }).click()
