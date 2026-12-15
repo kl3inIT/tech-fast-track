@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test"
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test"
 import { join } from "node:path"
 
 import { grantAdmin } from "./fasttrack.ts"
@@ -6,7 +6,7 @@ import { enterCode, shot, signInByApi, uniqueEmail } from "./support.ts"
 
 const cover = join(import.meta.dirname, "fixtures", "cover.jpg")
 
-// An admin made on the command line signs in through the page, with a fresh email per repeat so issue-code never rate-limits.
+// An admin made on the command line signs in through the page, with a fresh email per call to stay under the per-email code limit.
 async function signInAdmin(page: Page, info: TestInfo, who = "content") {
   const email = `e2e.${who}.admin.${info.project.name}.${info.repeatEachIndex}.${Date.now().toString(36)}@example.com`
   grantAdmin(email)
@@ -21,6 +21,15 @@ async function signInAdmin(page: Page, info: TestInfo, who = "content") {
     await page.getByRole("button", { name: "Bắt đầu" }).click()
   }
   await expect(page).toHaveURL(/\/admin\/ideas$/)
+}
+
+// Other tests report too, so a card may sit on any page of the list; "Tải thêm" leaves with the last page.
+async function loadReportsUntilVisible(page: Page, card: Locator) {
+  const more = page.getByRole("button", { name: "Tải thêm" })
+  await expect(async () => {
+    if (!(await card.isVisible())) await more.click({ timeout: 2000 })
+    await expect(card).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 60_000 })
 }
 
 async function openAdminPage(page: Page, info: TestInfo, name: string) {
@@ -126,13 +135,14 @@ test("an admin runs challenges, statuses, reports, author looks and the site's w
   // The reported comment is hidden; the idea's report is dismissed.
   await page.goto("/admin/reports")
   const commentCard = page.getByRole("listitem").filter({ hasText: commentText })
-  await expect(commentCard).toBeVisible()
+  await loadReportsUntilVisible(page, commentCard)
   await shot(page, info, "admin-reports")
   await commentCard.getByRole("button", { name: "Ẩn" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Ẩn" }).click()
   await expect(page.getByText("Đã ẩn bình luận")).toBeVisible()
-  await expect(commentCard.getByText("Đã ẩn")).toBeVisible()
+  await loadReportsUntilVisible(page, commentCard.getByText("Đã ẩn"))
   const ideaCard = page.getByRole("listitem").filter({ hasText: ideaTitle }).filter({ hasText: "Spam" })
+  await loadReportsUntilVisible(page, ideaCard.first())
   await ideaCard.getByRole("button", { name: "Bỏ qua" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Bỏ qua" }).click()
   await expect(page.getByText("Đã bỏ qua báo cáo")).toBeVisible()
@@ -293,14 +303,9 @@ test("the reports page loads past its first 100 reports and words each decision 
   await signInAdmin(page, info, "reports")
   await openAdminPage(page, info, "Báo cáo")
   const ideaCard = page.getByRole("listitem").filter({ hasText: `Ý tưởng bị báo cáo nhiều ${tok}` })
-  await expect(ideaCard.getByText("101 báo cáo")).toBeVisible()
+  await loadReportsUntilVisible(page, ideaCard.getByText("101 báo cáo"))
   await expect(ideaCard.getByText(`Báo cáo đầu tiên ${tok}`)).toHaveCount(0)
-  const more = page.getByRole("button", { name: "Tải thêm" })
-  // Other tests report too, so the first report may be on any later page; the button leaves with the last one.
-  await expect(async () => {
-    if (!(await ideaCard.getByText(`Báo cáo đầu tiên ${tok}`).isVisible())) await more.click({ timeout: 2000 })
-    await expect(ideaCard.getByText(`Báo cáo đầu tiên ${tok}`)).toBeVisible({ timeout: 2000 })
-  }).toPass({ timeout: 60_000 })
+  await loadReportsUntilVisible(page, ideaCard.getByText(`Báo cáo đầu tiên ${tok}`))
 
   const commentCard = page.getByRole("listitem").filter({ hasText: `Bình luận bị báo cáo ${tok}` })
   await commentCard.getByRole("button", { name: "Ẩn" }).click()
