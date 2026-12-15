@@ -156,6 +156,7 @@ var adminChanges = map[string]adminChange{
 	"setCommentHidden":    {call: callSetCommentHidden},
 	"revealIdeaAuthor":    {call: callRevealIdeaAuthor},
 	"revealCommentAuthor": {call: callRevealCommentAuthor},
+	"dismissReports":      {call: callDismissReports},
 	"saveSiteSettings":    {call: callSaveSiteSettings},
 }
 

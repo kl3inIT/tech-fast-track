@@ -201,7 +201,7 @@ func assemble(ctx context.Context, getenv func(string) string, logs io.Writer) (
 		return &app{
 			cfg: cfg, logger: logger, pool: pool, events: events, audit: trail, notification: notifications, identity: identities,
 			guest: guests, challenge: challengeService, idea: ideas,
-			moderation: moderation.NewService(pool, guests, ideas, cfg.Limits, logger),
+			moderation: moderation.NewService(pool, guests, ideas, trail, cfg.Limits, logger),
 			site:       site.NewService(pool, trail, logger),
 			network:    platform.NetworkConfig{Key: k.network, TrustedProxies: cfg.TrustedProxies},
 		}, nil
@@ -303,6 +303,7 @@ func registerOperations(api huma.API, a *app) {
 	// Every admin operation is registered on one group, so the contract test
 	// finds them all under its prefix.
 	admin := platform.NewAdminGroup(api)
+	audit.RegisterAdminOperations(admin, a.audit)
 	notification.RegisterAdminOperations(admin, a.notification)
 	site.RegisterAdminOperations(admin, a.site)
 	challenges.RegisterAdminOperations(admin, a.challenge)

@@ -13,6 +13,25 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const dismissReports = `-- name: DismissReports :execrows
+UPDATE moderation_reports SET dismissed_at = now(), dismissed_by = $1
+WHERE target_type = $2 AND target_id = $3 AND dismissed_at IS NULL
+`
+
+type DismissReportsParams struct {
+	AdminID    uuid.NullUUID
+	TargetType string
+	TargetID   uuid.UUID
+}
+
+func (q *Queries) DismissReports(ctx context.Context, arg DismissReportsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, dismissReports, arg.AdminID, arg.TargetType, arg.TargetID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const insertReport = `-- name: InsertReport :exec
 INSERT INTO moderation_reports (target_type, target_id, reason, note, reporter_account_id, reporter_guest_id)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -45,7 +64,8 @@ const listReports = `-- name: ListReports :many
 SELECT id, target_type, target_id, reason, note, reporter_account_id, created_at,
        (count(*) OVER (PARTITION BY target_type, target_id))::integer AS target_reports
 FROM moderation_reports
-WHERE $1::text IS NULL OR target_type = $1::text
+WHERE dismissed_at IS NULL
+  AND ($1::text IS NULL OR target_type = $1::text)
 ORDER BY created_at DESC, id DESC
 LIMIT $3 OFFSET $2
 `

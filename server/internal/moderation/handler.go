@@ -100,4 +100,19 @@ func RegisterAdminOperations(admin huma.API, s *Service) {
 
 		return out, nil
 	})
+
+	huma.Register(admin, huma.Operation{
+		OperationID: "dismissReports", Method: http.MethodPost, Path: "/reports/dismissals",
+		Summary:       "Dismiss the open reports of an idea or a comment that breaks no rule",
+		Description:   "They leave the list; the audit trail keeps who dismissed them.",
+		DefaultStatus: http.StatusNoContent,
+	}, func(ctx context.Context, in *struct {
+		Body struct {
+			TargetType string    `json:"targetType" enum:"idea,comment"`
+			TargetID   uuid.UUID `json:"targetId"`
+		}
+	},
+	) (*struct{}, error) {
+		return nil, s.Dismiss(ctx, in.Body.TargetType, in.Body.TargetID)
+	})
 }
