@@ -8,7 +8,10 @@ export const Route = createFileRoute("/_portal/")({
   component: () => (
     <div className="flex flex-col gap-8">
       <section className="flex flex-col gap-2">
-        <p className="text-sm font-medium text-muted-foreground">Technology Fast Track</p>
+        <p className="flex w-fit items-center gap-2 rounded-full bg-accent px-3 py-1 text-sm font-medium text-accent-foreground">
+          <span className="size-2 rounded-full bg-(image:--brand-grad)" />
+          Technology Fast Track
+        </p>
         <h1 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
           Có ý tưởng công nghệ? Đưa nó đi nhanh hơn.
         </h1>

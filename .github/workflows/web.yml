@@ -49,7 +49,7 @@ jobs:
         run: |
           pnpm generate:api
           git diff --exit-code -- src/api/generated
-      - name: Lint, format and types
+      - name: Token contrast, lint, format and types
         run: pnpm check
       - name: Build
         run: pnpm build

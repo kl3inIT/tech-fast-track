@@ -60,3 +60,7 @@ cd web && pnpm install && pnpm dev   # http://127.0.0.1:5173, /api proxied to :8
 | root | `docker build -f server/Dockerfile .` | the image that is deployed |
 
 Deployment is described in [docs/runbooks/deploy.md](docs/runbooks/deploy.md).
+
+## License
+
+AGPL-3.0, see [LICENSE](LICENSE). What was copied or learned from others is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

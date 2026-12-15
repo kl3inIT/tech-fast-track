@@ -110,3 +110,10 @@ test("an admin granted on the command line signs in and reaches the admin shell"
     await expect(page.getByRole("link", { name: item, exact: true })).toBeVisible()
   await shot(page, info, "admin-shell-menu")
 })
+
+test("sign-in follows a dark system theme", async ({ page }, info) => {
+  await page.emulateMedia({ colorScheme: "dark" })
+  await page.goto("/sign-in")
+  await expect(page.getByText("Đăng nhập không bắt buộc.")).toBeVisible()
+  await shot(page, info, "sign-in-email-dark")
+})
