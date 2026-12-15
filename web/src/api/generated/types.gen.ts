@@ -118,6 +118,14 @@ export type CreateIdeaRequest = {
   title: string;
 };
 
+export type DecidePerkRequestRequest = {
+  /**
+   * For the requester
+   */
+  note?: string;
+  status: 'approved' | 'declined';
+};
+
 export type DismissReportsRequest = {
   targetId: string;
   targetType: 'idea' | 'comment';
@@ -316,6 +324,102 @@ export type PageBody = {
   nextCursor?: string;
 };
 
+export type PerkBody = {
+  /**
+   * Free text; the web picks an icon by it
+   */
+  category: string;
+  createdAt: string;
+  description: string;
+  featured: boolean;
+  id: string;
+  /**
+   * The logo, versioned so it is cached for ever; none without a logo
+   */
+  logoUrl?: string;
+  name: string;
+  /**
+   * The offer in a few words, such as "Miễn phí 3 tháng"
+   */
+  offer: string;
+  /**
+   * Requests waiting for an admin
+   */
+  pendingRequests: number;
+  sortOrder: number;
+  status: 'active' | 'archived';
+  /**
+   * How to claim it, in order
+   */
+  steps: Array<string> | null;
+};
+
+export type PerkIdeaBody = {
+  id: string;
+  title: string;
+};
+
+export type PerkInputBody = {
+  category?: string;
+  description?: string;
+  /**
+   * Featuring a perk unfeatures the one featured before
+   */
+  featured?: boolean;
+  name: string;
+  offer?: string;
+  /**
+   * Lower first
+   */
+  sortOrder?: number;
+  status?: 'active' | 'archived';
+  steps?: Array<string> | null;
+};
+
+export type PerkRequestBody = {
+  adminNote: string;
+  createdAt: string;
+  decidedAt?: string;
+  id: string;
+  /**
+   * The idea it is for, while visible
+   */
+  idea?: PerkIdeaBody;
+  perk: PerkSummaryBody;
+  purpose: string;
+  /**
+   * Who asked; for admins only
+   */
+  requester?: PerkRequesterBody;
+  status: 'pending' | 'approved' | 'declined';
+};
+
+export type PerkRequesterBody = {
+  email: string;
+  name: string;
+  team: string;
+};
+
+export type PerkRequestsBody = {
+  items: Array<PerkRequestBody> | null;
+};
+
+export type PerkSummaryBody = {
+  category: string;
+  id: string;
+  logoUrl?: string;
+  name: string;
+  offer: string;
+};
+
+export type PerksBody = {
+  /**
+   * The categories of the perks listed, in their order
+   */
+  categories: Array<string> | null;
+  items: Array<PerkBody> | null;
+};
+
 export type Problem = {
   /**
    * Stable machine-readable reason
@@ -394,6 +498,17 @@ export type RequestCodeOutputBody = {
    */
   challengeId: string;
   expiresAt: string;
+};
+
+export type RequestPerkRequest = {
+  /**
+   * The idea it is for ("Dùng cho ý tưởng nào")
+   */
+  ideaId?: string;
+  /**
+   * "Bạn sẽ dùng để làm gì"
+   */
+  purpose: string;
 };
 
 export type RevealInput = {
@@ -977,6 +1092,192 @@ export type RevealIdeaAuthorResponses = {
 };
 
 export type RevealIdeaAuthorResponse = RevealIdeaAuthorResponses[keyof RevealIdeaAuthorResponses];
+
+export type ListPerkRequestsData = {
+  body?: never;
+  path?: never;
+  query?: {
+    status?: 'pending' | 'approved' | 'declined';
+    perkId?: string;
+  };
+  url: '/admin/perk-requests';
+};
+
+export type ListPerkRequestsErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type ListPerkRequestsError = ListPerkRequestsErrors[keyof ListPerkRequestsErrors];
+
+export type ListPerkRequestsResponses = {
+  /**
+   * OK
+   */
+  200: PerkRequestsBody;
+};
+
+export type ListPerkRequestsResponse = ListPerkRequestsResponses[keyof ListPerkRequestsResponses];
+
+export type DecidePerkRequestData = {
+  body: DecidePerkRequestRequest;
+  path: {
+    requestId: string;
+  };
+  query?: never;
+  url: '/admin/perk-requests/{requestId}/decision';
+};
+
+export type DecidePerkRequestErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type DecidePerkRequestError = DecidePerkRequestErrors[keyof DecidePerkRequestErrors];
+
+export type DecidePerkRequestResponses = {
+  /**
+   * OK
+   */
+  200: PerkRequestBody;
+};
+
+export type DecidePerkRequestResponse = DecidePerkRequestResponses[keyof DecidePerkRequestResponses];
+
+export type ListAdminPerksData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/admin/perks';
+};
+
+export type ListAdminPerksErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type ListAdminPerksError = ListAdminPerksErrors[keyof ListAdminPerksErrors];
+
+export type ListAdminPerksResponses = {
+  /**
+   * OK
+   */
+  200: PerksBody;
+};
+
+export type ListAdminPerksResponse = ListAdminPerksResponses[keyof ListAdminPerksResponses];
+
+export type CreatePerkData = {
+  body: PerkInputBody;
+  path?: never;
+  query?: never;
+  url: '/admin/perks';
+};
+
+export type CreatePerkErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type CreatePerkError = CreatePerkErrors[keyof CreatePerkErrors];
+
+export type CreatePerkResponses = {
+  /**
+   * Created
+   */
+  201: PerkBody;
+};
+
+export type CreatePerkResponse = CreatePerkResponses[keyof CreatePerkResponses];
+
+export type DeletePerkData = {
+  body?: never;
+  path: {
+    perkId: string;
+  };
+  query?: never;
+  url: '/admin/perks/{perkId}';
+};
+
+export type DeletePerkErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type DeletePerkError = DeletePerkErrors[keyof DeletePerkErrors];
+
+export type DeletePerkResponses = {
+  /**
+   * No Content
+   */
+  204: void;
+};
+
+export type DeletePerkResponse = DeletePerkResponses[keyof DeletePerkResponses];
+
+export type UpdatePerkData = {
+  body: PerkInputBody;
+  path: {
+    perkId: string;
+  };
+  query?: never;
+  url: '/admin/perks/{perkId}';
+};
+
+export type UpdatePerkErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type UpdatePerkError = UpdatePerkErrors[keyof UpdatePerkErrors];
+
+export type UpdatePerkResponses = {
+  /**
+   * OK
+   */
+  200: PerkBody;
+};
+
+export type UpdatePerkResponse = UpdatePerkResponses[keyof UpdatePerkResponses];
+
+export type SetPerkLogoData = {
+  body: Blob | File;
+  path: {
+    perkId: string;
+  };
+  query?: never;
+  url: '/admin/perks/{perkId}/logo';
+};
+
+export type SetPerkLogoErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type SetPerkLogoError = SetPerkLogoErrors[keyof SetPerkLogoErrors];
+
+export type SetPerkLogoResponses = {
+  /**
+   * OK
+   */
+  200: PerkBody;
+};
+
+export type SetPerkLogoResponse = SetPerkLogoResponses[keyof SetPerkLogoResponses];
 
 export type ListReportsData = {
   body?: never;
@@ -1656,6 +1957,113 @@ export type ReportIdeaResponses = {
 };
 
 export type ReportIdeaResponse = ReportIdeaResponses[keyof ReportIdeaResponses];
+
+export type ListPerksData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/perks';
+};
+
+export type ListPerksErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type ListPerksError = ListPerksErrors[keyof ListPerksErrors];
+
+export type ListPerksResponses = {
+  /**
+   * OK
+   */
+  200: PerksBody;
+};
+
+export type ListPerksResponse = ListPerksResponses[keyof ListPerksResponses];
+
+export type ListMyPerkRequestsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/perks/requests/mine';
+};
+
+export type ListMyPerkRequestsErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type ListMyPerkRequestsError = ListMyPerkRequestsErrors[keyof ListMyPerkRequestsErrors];
+
+export type ListMyPerkRequestsResponses = {
+  /**
+   * OK
+   */
+  200: PerkRequestsBody;
+};
+
+export type ListMyPerkRequestsResponse = ListMyPerkRequestsResponses[keyof ListMyPerkRequestsResponses];
+
+export type GetPerkLogoData = {
+  body?: never;
+  path: {
+    perkId: string;
+  };
+  query?: {
+    /**
+     * The version in logoUrl
+     */
+    v?: string;
+  };
+  url: '/perks/{perkId}/logo';
+};
+
+export type GetPerkLogoErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type GetPerkLogoError = GetPerkLogoErrors[keyof GetPerkLogoErrors];
+
+export type GetPerkLogoResponses = {
+  /**
+   * The image
+   */
+  200: unknown;
+};
+
+export type RequestPerkData = {
+  body: RequestPerkRequest;
+  path: {
+    perkId: string;
+  };
+  query?: never;
+  url: '/perks/{perkId}/requests';
+};
+
+export type RequestPerkErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type RequestPerkError = RequestPerkErrors[keyof RequestPerkErrors];
+
+export type RequestPerkResponses = {
+  /**
+   * Created
+   */
+  201: PerkRequestBody;
+};
+
+export type RequestPerkResponse = RequestPerkResponses[keyof RequestPerkResponses];
 
 export type GetSiteSettingsData = {
   body?: never;

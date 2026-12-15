@@ -29,6 +29,11 @@ const actionLabels: Record<string, string> = {
   "author.reveal": "Xem người đăng",
   "report.dismiss": "Bỏ qua báo cáo",
   "site_settings.change": "Đổi cài đặt trang",
+  "perk.create": "Thêm perk",
+  "perk.change": "Sửa perk",
+  "perk.delete": "Xoá perk",
+  "perk.change_logo": "Đổi logo perk",
+  "perk_request.decide": "Xử lý yêu cầu perk",
 }
 
 const statusLabel = (v: unknown) => statuses.find((s) => s.value === v)?.label ?? String(v)
@@ -42,6 +47,10 @@ function detailOf(e: Event): string {
       return `${statusLabel(d.from)} → ${statusLabel(d.to)}`
     case "report.dismiss":
       return `${String(d.reports ?? "")} báo cáo`
+    case "perk_request.decide":
+      return `${d.status === "approved" ? "Đã duyệt" : "Bị từ chối"}${d.note ? ` · ${String(d.note)}` : ""}`
+    case "perk.change":
+      return d.status === "archived" ? "Đã lưu trữ" : d.featured ? "Nổi bật" : "Đang hiện"
     case "challenge.change":
       return d.status === "closed" ? "Đã đóng" : "Đang nhận ý tưởng"
     default:

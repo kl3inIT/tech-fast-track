@@ -158,6 +158,11 @@ var adminChanges = map[string]adminChange{
 	"revealCommentAuthor": {call: callRevealCommentAuthor},
 	"dismissReports":      {call: callDismissReports},
 	"saveSiteSettings":    {call: callSaveSiteSettings},
+	"createPerk":          {call: callCreatePerk},
+	"updatePerk":          {call: callUpdatePerk},
+	"deletePerk":          {call: callDeletePerk},
+	"setPerkLogo":         {call: callSetPerkLogo},
+	"decidePerkRequest":   {call: callDecidePerkRequest},
 }
 
 func checkAdminChangesAreAudited(t *testing.T, svc service) {

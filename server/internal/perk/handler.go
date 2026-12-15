@@ -1,0 +1,346 @@
+package perk
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/uuid"
+
+	"github.com/kl3inIT/tech-fast-track/server/internal/platform"
+)
+
+// tags groups the module's operations in the contract.
+var tags = []string{"Perks"}
+
+// perkBody is a perk as the API answers it.
+type perkBody struct {
+	ID              uuid.UUID `json:"id"`
+	Name            string    `json:"name"`
+	Description     string    `json:"description"`
+	Offer           string    `json:"offer"           doc:"The offer in a few words, such as \"Miễn phí 3 tháng\""`
+	Category        string    `json:"category"        doc:"Free text; the web picks an icon by it"`
+	Steps           []string  `json:"steps"           doc:"How to claim it, in order"`
+	Featured        bool      `json:"featured"`
+	Status          string    `json:"status"          enum:"active,archived"`
+	SortOrder       int       `json:"sortOrder"`
+	LogoURL         string    `json:"logoUrl,omitempty" doc:"The logo, versioned so it is cached for ever; none without a logo"`
+	PendingRequests int       `json:"pendingRequests" doc:"Requests waiting for an admin"`
+	CreatedAt       time.Time `json:"createdAt"`
+}
+
+func logoURL(id uuid.UUID, updated *time.Time) string {
+	if updated == nil {
+		return ""
+	}
+
+	return "/api/perks/" + id.String() + "/logo?v=" + strconv.FormatInt(updated.UnixMilli(), 36)
+}
+
+func bodyOf(p Perk) perkBody {
+	return perkBody{
+		ID: p.ID, Name: p.Name, Description: p.Description, Offer: p.Offer, Category: p.Category, Steps: p.Steps,
+		Featured: p.Featured, Status: p.Status, SortOrder: p.SortOrder, LogoURL: logoURL(p.ID, p.LogoUpdatedAt),
+		PendingRequests: p.PendingRequests, CreatedAt: p.CreatedAt,
+	}
+}
+
+type perkOutput struct {
+	Body perkBody
+}
+
+type perksBody struct {
+	Items      []perkBody `json:"items"`
+	Categories []string   `json:"categories" doc:"The categories of the perks listed, in their order"`
+}
+
+func perksOf(list []Perk) perksBody {
+	out := perksBody{Items: make([]perkBody, 0, len(list)), Categories: Categories(list)}
+	for _, p := range list {
+		out.Items = append(out.Items, bodyOf(p))
+	}
+
+	return out
+}
+
+type perkInputBody struct {
+	Name        string   `json:"name"                  maxLength:"120" minLength:"1"`
+	Description string   `json:"description,omitempty" maxLength:"500"`
+	Offer       string   `json:"offer,omitempty"       maxLength:"120"`
+	Category    string   `json:"category,omitempty"    maxLength:"60"`
+	Steps       []string `json:"steps,omitempty"       maxItems:"10"`
+	Featured    bool     `json:"featured,omitempty"    doc:"Featuring a perk unfeatures the one featured before"`
+	Status      string   `json:"status,omitempty"      enum:"active,archived" default:"active"`
+	SortOrder   int      `json:"sortOrder,omitempty"   minimum:"-1000" maximum:"1000" doc:"Lower first"`
+}
+
+func (b perkInputBody) input() Input {
+	return Input(b)
+}
+
+type perkSummaryBody struct {
+	ID       uuid.UUID `json:"id"`
+	Name     string    `json:"name"`
+	Offer    string    `json:"offer"`
+	Category string    `json:"category"`
+	LogoURL  string    `json:"logoUrl,omitempty"`
+}
+
+type perkIdeaBody struct {
+	ID    uuid.UUID `json:"id"`
+	Title string    `json:"title"`
+}
+
+type perkRequesterBody struct {
+	Email string `json:"email"`
+	Name  string `json:"name"`
+	Team  string `json:"team"`
+}
+
+// perkRequestBody is a request as the API answers it; requester only to admins.
+type perkRequestBody struct {
+	ID        uuid.UUID          `json:"id"`
+	Perk      perkSummaryBody    `json:"perk"`
+	Idea      *perkIdeaBody      `json:"idea,omitempty"      doc:"The idea it is for, while visible"`
+	Requester *perkRequesterBody `json:"requester,omitempty" doc:"Who asked; for admins only"`
+	Purpose   string             `json:"purpose"`
+	Status    string             `json:"status"              enum:"pending,approved,declined"`
+	AdminNote string             `json:"adminNote"`
+	CreatedAt time.Time          `json:"createdAt"`
+	DecidedAt *time.Time         `json:"decidedAt,omitempty"`
+}
+
+func perkRequestBodyOf(r Request, withRequester bool) perkRequestBody {
+	b := perkRequestBody{
+		ID: r.ID,
+		Perk: perkSummaryBody{
+			ID: r.Perk.ID, Name: r.Perk.Name, Offer: r.Perk.Offer, Category: r.Perk.Category,
+			LogoURL: logoURL(r.Perk.ID, r.Perk.LogoUpdatedAt),
+		},
+		Purpose: r.Purpose, Status: r.Status, AdminNote: r.AdminNote, CreatedAt: r.CreatedAt, DecidedAt: r.DecidedAt,
+	}
+
+	if r.Idea != nil {
+		b.Idea = &perkIdeaBody{ID: r.Idea.ID, Title: r.Idea.Title}
+	}
+
+	if withRequester {
+		b.Requester = &perkRequesterBody{Email: r.Requester.Email, Name: r.Requester.Name, Team: r.Requester.Team}
+	}
+
+	return b
+}
+
+type perkRequestsBody struct {
+	Items []perkRequestBody `json:"items"`
+}
+
+func requestsOf(list []Request, withRequester bool) perkRequestsBody {
+	out := perkRequestsBody{Items: make([]perkRequestBody, 0, len(list))}
+	for _, r := range list {
+		out.Items = append(out.Items, perkRequestBodyOf(r, withRequester))
+	}
+
+	return out
+}
+
+// RegisterOperations adds the module's public operations to api.
+func RegisterOperations(api huma.API, s *Service) {
+	huma.Register(api, huma.Operation{
+		OperationID: "listPerks", Method: http.MethodGet, Path: "/perks",
+		Summary: "The active perks, the featured one first, with their categories", Tags: tags,
+	}, func(ctx context.Context, _ *struct{}) (*struct{ Body perksBody }, error) {
+		list, err := s.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		return &struct{ Body perksBody }{Body: perksOf(list)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "listMyPerkRequests", Method: http.MethodGet, Path: "/perks/requests/mine",
+		Summary: "The caller's perk requests, the latest first (\"Yêu cầu của tôi\")", Tags: tags,
+		Security: platform.SignedIn(),
+	}, func(ctx context.Context, _ *struct{}) (*struct{ Body perkRequestsBody }, error) {
+		list, err := s.Mine(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		return &struct{ Body perkRequestsBody }{Body: requestsOf(list, false)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "requestPerk", Method: http.MethodPost, Path: "/perks/{perkId}/requests",
+		Summary: "Request a perk (\"Xin perk\")",
+		Description: "One pending request per account and perk. The idea, when named, is any visible idea. The purpose " +
+			"may hold no blocked word, phone number, email address or ID number.",
+		Tags: tags, Security: platform.SignedIn(), DefaultStatus: http.StatusCreated,
+	}, func(ctx context.Context, in *struct {
+		PerkID uuid.UUID `path:"perkId"`
+		Body   struct {
+			IdeaID  *uuid.UUID `json:"ideaId,omitempty" doc:"The idea it is for (\"Dùng cho ý tưởng nào\")"`
+			Purpose string     `json:"purpose"          maxLength:"1000" minLength:"1" doc:"\"Bạn sẽ dùng để làm gì\""`
+		}
+	},
+	) (*struct{ Body perkRequestBody }, error) {
+		r, err := s.RequestPerk(ctx, in.PerkID, Draft{IdeaID: in.Body.IdeaID, Purpose: in.Body.Purpose})
+		if err != nil {
+			return nil, err
+		}
+
+		return &struct{ Body perkRequestBody }{Body: perkRequestBodyOf(r, false)}, nil
+	})
+
+	type logoOutput struct {
+		ContentType           string `header:"Content-Type"`
+		CacheControl          string `header:"Cache-Control"`
+		XContentTypeOptions   string `header:"X-Content-Type-Options"`
+		ContentSecurityPolicy string `header:"Content-Security-Policy"`
+		Body                  []byte
+	}
+
+	huma.Register(api, huma.Operation{
+		OperationID: "getPerkLogo", Method: http.MethodGet, Path: "/perks/{perkId}/logo",
+		Summary: "A perk's logo", Tags: tags,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The image", Content: map[string]*huma.MediaType{
+				"image/jpeg": {}, "image/png": {}, "image/webp": {},
+			}},
+		},
+	}, func(ctx context.Context, in *struct {
+		PerkID  uuid.UUID `path:"perkId"`
+		Version string    `query:"v" doc:"The version in logoUrl"`
+	},
+	) (*logoOutput, error) {
+		contentType, data, err := s.Logo(ctx, in.PerkID)
+		if err != nil {
+			return nil, err
+		}
+
+		cache := "public, max-age=31536000, immutable"
+		if in.Version == "" {
+			cache = "public, max-age=300"
+		}
+
+		return &logoOutput{
+			ContentType: contentType, CacheControl: cache,
+			XContentTypeOptions: "nosniff", ContentSecurityPolicy: "default-src 'none'", Body: data,
+		}, nil
+	})
+}
+
+// RegisterAdminOperations adds the module's admin operations to admin.
+func RegisterAdminOperations(admin huma.API, s *Service) {
+	huma.Register(admin, huma.Operation{
+		OperationID: "listAdminPerks", Method: http.MethodGet, Path: "/perks",
+		Summary: "Every perk, archived ones included",
+	}, func(ctx context.Context, _ *struct{}) (*struct{ Body perksBody }, error) {
+		list, err := s.ListAll(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		return &struct{ Body perksBody }{Body: perksOf(list)}, nil
+	})
+
+	huma.Register(admin, huma.Operation{
+		OperationID: "createPerk", Method: http.MethodPost, Path: "/perks",
+		Summary: "Add a perk", DefaultStatus: http.StatusCreated,
+	}, func(ctx context.Context, in *struct{ Body perkInputBody }) (*perkOutput, error) {
+		p, err := s.Create(ctx, in.Body.input())
+		if err != nil {
+			return nil, err
+		}
+
+		return &perkOutput{Body: bodyOf(p)}, nil
+	})
+
+	huma.Register(admin, huma.Operation{
+		OperationID: "updatePerk", Method: http.MethodPut, Path: "/perks/{perkId}",
+		Summary: "Change, feature or archive a perk",
+	}, func(ctx context.Context, in *struct {
+		PerkID uuid.UUID `path:"perkId"`
+		Body   perkInputBody
+	},
+	) (*perkOutput, error) {
+		p, err := s.Update(ctx, in.PerkID, in.Body.input())
+		if err != nil {
+			return nil, err
+		}
+
+		return &perkOutput{Body: bodyOf(p)}, nil
+	})
+
+	huma.Register(admin, huma.Operation{
+		OperationID: "deletePerk", Method: http.MethodDelete, Path: "/perks/{perkId}",
+		Summary: "Delete a perk no one requested", DefaultStatus: http.StatusNoContent,
+	}, func(ctx context.Context, in *struct {
+		PerkID uuid.UUID `path:"perkId"`
+	},
+	) (*struct{}, error) {
+		return nil, s.Delete(ctx, in.PerkID)
+	})
+
+	huma.Register(admin, huma.Operation{
+		OperationID: "setPerkLogo", Method: http.MethodPut, Path: "/perks/{perkId}/logo",
+		Summary:      "Replace a perk's logo",
+		Description:  "The body is the image itself: JPEG, PNG or WebP, at most 1 MB. SVG is refused.",
+		MaxBodyBytes: MaxLogoBytes, BodyReadTimeout: time.Minute,
+	}, func(ctx context.Context, in *struct {
+		PerkID  uuid.UUID `path:"perkId"`
+		RawBody []byte    `contentType:"image/*"`
+	},
+	) (*perkOutput, error) {
+		p, err := s.SetLogo(ctx, in.PerkID, in.RawBody)
+		if err != nil {
+			return nil, err
+		}
+
+		return &perkOutput{Body: bodyOf(p)}, nil
+	})
+
+	huma.Register(admin, huma.Operation{
+		OperationID: "listPerkRequests", Method: http.MethodGet, Path: "/perk-requests",
+		Summary: "Perk requests, the pending first, then the latest; at most 500",
+	}, func(ctx context.Context, in *struct {
+		Status string    `query:"status" enum:"pending,approved,declined"`
+		PerkID uuid.UUID `query:"perkId"`
+	},
+	) (*struct{ Body perkRequestsBody }, error) {
+		f := RequestFilter{Status: in.Status}
+		if in.PerkID != uuid.Nil {
+			f.PerkID = &in.PerkID
+		}
+
+		list, err := s.Requests(ctx, f)
+		if err != nil {
+			return nil, err
+		}
+
+		return &struct{ Body perkRequestsBody }{Body: requestsOf(list, true)}, nil
+	})
+
+	huma.Register(admin, huma.Operation{
+		OperationID: "decidePerkRequest", Method: http.MethodPut, Path: "/perk-requests/{requestId}/decision",
+		Summary:     "Approve or decline a pending perk request",
+		Description: "The requester is emailed the decision and the note after it is kept.",
+	}, func(ctx context.Context, in *struct {
+		RequestID uuid.UUID `path:"requestId"`
+		Body      struct {
+			Status string `json:"status"         enum:"approved,declined"`
+			Note   string `json:"note,omitempty" maxLength:"500" doc:"For the requester"`
+		}
+	},
+	) (*struct{ Body perkRequestBody }, error) {
+		r, err := s.Decide(ctx, in.RequestID, in.Body.Status, in.Body.Note)
+		if err != nil {
+			return nil, err
+		}
+
+		return &struct{ Body perkRequestBody }{Body: perkRequestBodyOf(r, true)}, nil
+	})
+}

@@ -18,6 +18,8 @@ import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminAuditRouteImport } from './routes/admin/audit'
 import { Route as AdminChallengesRouteImport } from './routes/admin/challenges'
 import { Route as AdminIdeasRouteImport } from './routes/admin/ideas'
+import { Route as AdminPerkRequestsRouteImport } from './routes/admin/perk-requests'
+import { Route as AdminPerksRouteImport } from './routes/admin/perks'
 import { Route as AdminReportsRouteImport } from './routes/admin/reports'
 import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
 import { Route as PortalChallengesIndexRouteImport } from './routes/_portal/challenges.index'
@@ -68,6 +70,16 @@ const AdminIdeasRoute = AdminIdeasRouteImport.update({
   path: '/ideas',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminPerkRequestsRoute = AdminPerkRequestsRouteImport.update({
+  id: '/perk-requests',
+  path: '/perk-requests',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminPerksRoute = AdminPerksRouteImport.update({
+  id: '/perks',
+  path: '/perks',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminReportsRoute = AdminReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
@@ -102,6 +114,8 @@ export interface FileRoutesByFullPath {
   '/admin/audit': typeof AdminAuditRoute
   '/admin/challenges': typeof AdminChallengesRoute
   '/admin/ideas': typeof AdminIdeasRoute
+  '/admin/perk-requests': typeof AdminPerkRequestsRoute
+  '/admin/perks': typeof AdminPerksRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/': typeof AdminIndexRoute
@@ -115,6 +129,8 @@ export interface FileRoutesByTo {
   '/admin/audit': typeof AdminAuditRoute
   '/admin/challenges': typeof AdminChallengesRoute
   '/admin/ideas': typeof AdminIdeasRoute
+  '/admin/perk-requests': typeof AdminPerkRequestsRoute
+  '/admin/perks': typeof AdminPerksRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/': typeof PortalIndexRoute
@@ -132,6 +148,8 @@ export interface FileRoutesById {
   '/admin/audit': typeof AdminAuditRoute
   '/admin/challenges': typeof AdminChallengesRoute
   '/admin/ideas': typeof AdminIdeasRoute
+  '/admin/perk-requests': typeof AdminPerkRequestsRoute
+  '/admin/perks': typeof AdminPerksRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/_portal/': typeof PortalIndexRoute
@@ -150,6 +168,8 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/challenges'
     | '/admin/ideas'
+    | '/admin/perk-requests'
+    | '/admin/perks'
     | '/admin/reports'
     | '/admin/settings'
     | '/admin/'
@@ -163,6 +183,8 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/challenges'
     | '/admin/ideas'
+    | '/admin/perk-requests'
+    | '/admin/perks'
     | '/admin/reports'
     | '/admin/settings'
     | '/'
@@ -179,6 +201,8 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/challenges'
     | '/admin/ideas'
+    | '/admin/perk-requests'
+    | '/admin/perks'
     | '/admin/reports'
     | '/admin/settings'
     | '/_portal/'
@@ -259,6 +283,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminIdeasRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/perk-requests': {
+      id: '/admin/perk-requests'
+      path: '/perk-requests'
+      fullPath: '/admin/perk-requests'
+      preLoaderRoute: typeof AdminPerkRequestsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/perks': {
+      id: '/admin/perks'
+      path: '/perks'
+      fullPath: '/admin/perks'
+      preLoaderRoute: typeof AdminPerksRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/reports': {
       id: '/admin/reports'
       path: '/reports'
@@ -320,6 +358,8 @@ interface AdminRouteChildren {
   AdminAuditRoute: typeof AdminAuditRoute
   AdminChallengesRoute: typeof AdminChallengesRoute
   AdminIdeasRoute: typeof AdminIdeasRoute
+  AdminPerkRequestsRoute: typeof AdminPerkRequestsRoute
+  AdminPerksRoute: typeof AdminPerksRoute
   AdminReportsRoute: typeof AdminReportsRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminIndexRoute: typeof AdminIndexRoute
@@ -329,6 +369,8 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminAuditRoute: AdminAuditRoute,
   AdminChallengesRoute: AdminChallengesRoute,
   AdminIdeasRoute: AdminIdeasRoute,
+  AdminPerkRequestsRoute: AdminPerkRequestsRoute,
+  AdminPerksRoute: AdminPerksRoute,
   AdminReportsRoute: AdminReportsRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminIndexRoute: AdminIndexRoute,

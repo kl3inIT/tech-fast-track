@@ -1,0 +1,103 @@
+import { CheckIcon, ClockIcon, XIcon } from "lucide-react"
+
+import type { PerkBody, PerkRequestBody } from "@/api/generated"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardFooter } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
+import { cn } from "@/lib/utils"
+
+import { requestStatusLabels } from "./meta"
+import { PerkLogo } from "./perk-logo"
+
+// A perk in the grid, laid out as the prototype's perk card (docs/prototype.html:163-168, 463-490): logo, name, the
+// offer in large type, one line of description, the category, then the action. The hover is Upvora's post card
+// (public/pages/Home/components/PostsContainer.scss:124-145 @cf85aef, AGPL-3.0), as the challenge card has it.
+export function PerkCard({
+  perk,
+  request,
+  onOpen,
+}: {
+  perk: PerkBody
+  request?: PerkRequestBody
+  onOpen: (perk: PerkBody) => void
+}) {
+  return (
+    <Card
+      data-testid="perk-card"
+      className="group/perk h-full gap-0 transition-[box-shadow,transform] duration-160 ease-out hover:-translate-y-px hover:shadow-[0_14px_34px_-22px_rgba(0,0,0,.35)] hover:ring-brand/40 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+    >
+      <CardContent className="flex flex-1 flex-col gap-3">
+        <div className="flex items-start justify-between gap-3">
+          <PerkLogo perk={perk} />
+          {perk.category && <Badge variant="secondary">{perk.category}</Badge>}
+        </div>
+        <div className="flex flex-col gap-1">
+          <h2 className="line-clamp-1 font-medium transition-colors group-hover/perk:text-brand-ink">{perk.name}</h2>
+          {perk.offer && (
+            <p className="font-heading text-lg leading-snug font-semibold tracking-tight text-balance">{perk.offer}</p>
+          )}
+          {perk.description && <p className="line-clamp-1 text-muted-foreground">{perk.description}</p>}
+        </div>
+      </CardContent>
+      <CardFooter className="mt-4 border-t py-3">
+        <PerkAction perk={perk} request={request} onOpen={onOpen} className="w-full" />
+      </CardFooter>
+    </Card>
+  )
+}
+
+const statusIcons = { pending: ClockIcon, approved: CheckIcon, declined: XIcon } as const
+
+export const statusText: Record<PerkRequestBody["status"], string> = {
+  pending: "text-warning-foreground",
+  approved: "text-success-foreground",
+  declined: "text-muted-foreground",
+}
+
+// "Xin perk", or the state of the caller's latest request for the perk; either opens the perk's dialog.
+export function PerkAction({
+  perk,
+  request,
+  onOpen,
+  className,
+}: {
+  perk: PerkBody
+  request?: PerkRequestBody
+  onOpen: (perk: PerkBody) => void
+  className?: string
+}) {
+  if (!request)
+    return (
+      <Button className={cn("h-10 sm:h-8", className)} onClick={() => onOpen(perk)}>
+        Xin perk
+      </Button>
+    )
+  const Icon = statusIcons[request.status]
+  return (
+    <Button
+      variant="outline"
+      className={cn("h-10 sm:h-8", statusText[request.status], className)}
+      onClick={() => onOpen(perk)}
+    >
+      <Icon data-icon="inline-start" />
+      {requestStatusLabels[request.status]}
+    </Button>
+  )
+}
+
+export function PerkCardSkeleton() {
+  return (
+    <Card className="gap-0">
+      <CardContent className="flex flex-col gap-3">
+        <Skeleton className="size-11 rounded-[10px]" />
+        <Skeleton className="h-4 w-32" />
+        <Skeleton className="h-6 w-44" />
+        <Skeleton className="h-4 w-full" />
+      </CardContent>
+      <CardFooter className="mt-4 border-t py-3">
+        <Skeleton className="h-8 w-full" />
+      </CardFooter>
+    </Card>
+  )
+}

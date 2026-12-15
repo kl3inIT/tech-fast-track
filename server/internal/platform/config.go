@@ -36,6 +36,8 @@ type Limits struct {
 	CommentsPerHour int
 	VotesPerHour    int
 	ReportsPerHour  int
+	// PerkRequestsPerHour bounds the perk requests of one network.
+	PerkRequestsPerHour int
 }
 
 // DatabaseConfig configures the PostgreSQL pool. The password is a secret and
@@ -141,6 +143,7 @@ func parseLimits(getenv func(string) string) (Limits, error) {
 		{"FASTTRACK_LIMIT_COMMENTS_PER_HOUR", &limits.CommentsPerHour, 300},
 		{"FASTTRACK_LIMIT_VOTES_PER_HOUR", &limits.VotesPerHour, 1000},
 		{"FASTTRACK_LIMIT_REPORTS_PER_HOUR", &limits.ReportsPerHour, 100},
+		{"FASTTRACK_LIMIT_PERK_REQUESTS_PER_HOUR", &limits.PerkRequestsPerHour, 60},
 	} {
 		*l.value = l.def
 

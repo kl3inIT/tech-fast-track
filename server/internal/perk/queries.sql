@@ -1,0 +1,77 @@
+-- name: ListPerks :many
+-- The featured perk first, then by the admins' order and name.
+SELECT p.id, p.name, p.description, p.offer, p.category, p.steps, p.featured, p.status, p.sort_order, p.created_at,
+       l.updated_at AS logo_updated_at,
+       (SELECT count(*) FROM perk_requests r WHERE r.perk_id = p.id AND r.status = 'pending')::integer AS pending_requests
+FROM perk_perks p LEFT JOIN perk_logos l ON l.perk_id = p.id
+WHERE (NOT @active_only::boolean OR p.status = 'active')
+ORDER BY p.featured DESC, p.sort_order, p.name, p.id;
+
+-- name: GetPerk :one
+SELECT p.id, p.name, p.description, p.offer, p.category, p.steps, p.featured, p.status, p.sort_order, p.created_at,
+       l.updated_at AS logo_updated_at,
+       (SELECT count(*) FROM perk_requests r WHERE r.perk_id = p.id AND r.status = 'pending')::integer AS pending_requests
+FROM perk_perks p LEFT JOIN perk_logos l ON l.perk_id = p.id
+WHERE p.id = @id;
+
+-- name: GetPerksByIDs :many
+SELECT p.id, p.name, p.offer, p.category, l.updated_at AS logo_updated_at
+FROM perk_perks p LEFT JOIN perk_logos l ON l.perk_id = p.id
+WHERE p.id = ANY(@ids::uuid[]);
+
+-- name: UnfeatureOthers :exec
+UPDATE perk_perks SET featured = false, updated_at = now() WHERE featured AND id <> @id;
+
+-- name: InsertPerk :one
+INSERT INTO perk_perks (name, description, offer, category, steps, featured, status, sort_order)
+VALUES (@name, @description, @offer, @category, @steps, @featured, @status, @sort_order)
+RETURNING id;
+
+-- name: UpdatePerk :execrows
+UPDATE perk_perks
+SET name = @name, description = @description, offer = @offer, category = @category, steps = @steps,
+    featured = @featured, status = @status, sort_order = @sort_order, updated_at = now()
+WHERE id = @id;
+
+-- name: DeletePerk :execrows
+DELETE FROM perk_perks p WHERE p.id = @id AND NOT EXISTS (SELECT 1 FROM perk_requests r WHERE r.perk_id = p.id);
+
+-- name: CountRequestsOfPerk :one
+SELECT count(*)::integer FROM perk_requests WHERE perk_id = @perk_id;
+
+-- name: UpsertLogo :execrows
+INSERT INTO perk_logos (perk_id, content_type, data)
+SELECT id, @content_type, @data FROM perk_perks WHERE id = @perk_id
+ON CONFLICT (perk_id) DO UPDATE SET content_type = EXCLUDED.content_type, data = EXCLUDED.data, updated_at = now();
+
+-- name: GetLogo :one
+SELECT content_type, data FROM perk_logos WHERE perk_id = @perk_id;
+
+-- name: InsertRequest :one
+INSERT INTO perk_requests (perk_id, account_id, idea_id, purpose)
+VALUES (@perk_id, @account_id, @idea_id, @purpose)
+RETURNING id;
+
+-- name: GetRequest :one
+SELECT id, perk_id, account_id, idea_id, purpose, status, admin_note, decided_by, decided_at, created_at
+FROM perk_requests WHERE id = @id;
+
+-- name: ListRequestsOfAccount :many
+SELECT id, perk_id, account_id, idea_id, purpose, status, admin_note, decided_by, decided_at, created_at
+FROM perk_requests WHERE account_id = @account_id
+ORDER BY created_at DESC, id DESC
+LIMIT 200;
+
+-- name: ListRequests :many
+-- The pending first, then the latest.
+SELECT id, perk_id, account_id, idea_id, purpose, status, admin_note, decided_by, decided_at, created_at
+FROM perk_requests
+WHERE (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)
+  AND (sqlc.narg(perk_id)::uuid IS NULL OR perk_id = sqlc.narg(perk_id)::uuid)
+ORDER BY status <> 'pending', created_at DESC, id DESC
+LIMIT 500;
+
+-- name: DecideRequest :execrows
+UPDATE perk_requests
+SET status = @status, admin_note = @admin_note, decided_by = @decided_by, decided_at = now()
+WHERE id = @id AND status = 'pending';

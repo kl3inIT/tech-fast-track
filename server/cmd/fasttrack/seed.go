@@ -77,12 +77,75 @@ var sampleIdeas = []sampleIdea{
 	},
 }
 
-// seed adds the neutral sample challenges and ideas, for local development
-// and screenshots; deploy never runs it. It does nothing when they are
-// there already.
+// samplePerk is a neutral perk; none names a company or a program.
+type samplePerk struct {
+	name, description, offer, category string
+	steps                              []string
+	featured                           bool
+}
+
+var samplePerks = []samplePerk{
+	{
+		"Credit máy chủ đám mây", "Chạy thử dịch vụ và mô hình trên máy chủ đám mây mà không phải xin ngân sách.",
+		"Credit dùng trong 3 tháng", "Cloud & AI",
+		[]string{"Gửi yêu cầu kèm ý tưởng bạn đang làm", "Quản trị viên duyệt trong vài ngày làm việc", "Nhận mã credit qua email và nạp vào tài khoản"},
+		true,
+	},
+	{
+		"Gói công cụ thiết kế giao diện", "Vẽ màn hình, làm bản mẫu bấm thử và chia sẻ với người dùng.",
+		"Miễn phí 3 tháng", "Thiết kế",
+		[]string{"Gửi yêu cầu", "Nhận lời mời vào nhóm thiết kế qua email"},
+		false,
+	},
+	{
+		"Bộ dữ liệu thử đã ẩn danh", "Dữ liệu mẫu đã bỏ thông tin cá nhân, đủ để dựng và đo bản làm thử.",
+		"Truy cập 6 tuần", "Dữ liệu",
+		[]string{"Ghi rõ bạn cần dữ liệu gì", "Ký cam kết dùng dữ liệu", "Nhận quyền đọc kho dữ liệu thử"},
+		false,
+	},
+	{
+		"Giờ tư vấn kỹ thuật", "Ngồi với người có kinh nghiệm để chọn hướng làm và tránh vấp sớm.",
+		"2 giờ tư vấn", "Tư vấn",
+		[]string{"Gửi yêu cầu kèm câu hỏi bạn đang vướng", "Chọn giờ hẹn trong lịch được gửi qua email"},
+		false,
+	},
+	{
+		"Công cụ quản lý mã nguồn", "Kho mã riêng, chạy kiểm thử tự động và theo dõi công việc cho nhóm nhỏ.",
+		"Gói nhóm 5 người", "Công cụ",
+		[]string{"Gửi yêu cầu", "Nhận lời mời vào không gian làm việc"},
+		false,
+	},
+}
+
+// seedPerks adds the sample perks when there are none, so a database
+// seeded before perks existed gains them too.
+func seedPerks(ctx context.Context, tx pgx.Tx) (int, error) {
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM perk_perks)`).Scan(&exists); err != nil {
+		return 0, err
+	}
+
+	if exists {
+		return 0, nil
+	}
+
+	for i, p := range samplePerks {
+		if _, err := tx.Exec(ctx, `INSERT INTO perk_perks (name, description, offer, category, steps, featured, sort_order)
+			VALUES ($1, $2, $3, $4, $5, $6 AND NOT EXISTS (SELECT 1 FROM perk_perks WHERE featured), $7)`,
+			p.name, p.description, p.offer, p.category, p.steps, p.featured, i); err != nil {
+			return 0, fmt.Errorf("adding perk %q: %w", p.name, err)
+		}
+	}
+
+	return len(samplePerks), nil
+}
+
+// seed adds the neutral sample challenges, ideas and perks, for local
+// development and screenshots; deploy never runs it. It does nothing when
+// they are there already.
 func seed(ctx context.Context, pool *pgxpool.Pool, args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("seed", flag.ContinueOnError)
-	sample := fs.Bool("sample", false, "add the neutral sample challenges and ideas")
+	sample := fs.Bool("sample", false, "add the neutral sample challenges, ideas and perks")
 
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -92,35 +155,25 @@ func seed(ctx context.Context, pool *pgxpool.Pool, args []string, stdout io.Writ
 		return errUsage
 	}
 
-	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		var exists bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM challenge_challenges WHERE slug = $1)`,
-			sampleChallenges[0].slug).Scan(&exists); err != nil {
-			return err
-		}
+	var perks int
 
-		if exists {
-			return errAlreadySeeded
-		}
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		var err error
 
-		for _, c := range sampleChallenges {
-			if _, err := tx.Exec(ctx, `INSERT INTO challenge_challenges (slug, title, description, set_by, offered, deadline, status)
-				VALUES ($1, $2, $3, $4, $5, now() + make_interval(days => $6), $7)`,
-				c.slug, c.title, c.description, c.setBy, c.offered, c.days, c.status); err != nil {
-				return fmt.Errorf("adding challenge %s: %w", c.slug, err)
-			}
-		}
+		perks, err = seedPerks(ctx, tx)
 
-		for _, i := range sampleIdeas {
-			if err := seedIdea(ctx, tx, i); err != nil {
-				return err
-			}
-		}
+		return err
+	}); err != nil {
+		return err
+	}
 
-		return nil
-	})
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return seedIdeas(ctx, tx) })
 
 	switch {
+	case errors.Is(err, errAlreadySeeded) && perks > 0:
+		_, err = fmt.Fprintf(stdout, "added %d perks\n", perks)
+
+		return err
 	case errors.Is(err, errAlreadySeeded):
 		_, err = fmt.Fprintln(stdout, "the sample data is there already")
 
@@ -129,12 +182,42 @@ func seed(ctx context.Context, pool *pgxpool.Pool, args []string, stdout io.Writ
 		return err
 	}
 
-	_, err = fmt.Fprintf(stdout, "added %d challenges and %d ideas\n", len(sampleChallenges), len(sampleIdeas))
+	_, err = fmt.Fprintf(stdout, "added %d challenges, %d ideas and %d perks\n", len(sampleChallenges), len(sampleIdeas), perks)
 
 	return err
 }
 
 var errAlreadySeeded = errors.New("already seeded")
+
+// seedIdeas adds the sample challenges and their ideas, or answers
+// errAlreadySeeded.
+func seedIdeas(ctx context.Context, tx pgx.Tx) error {
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM challenge_challenges WHERE slug = $1)`,
+		sampleChallenges[0].slug).Scan(&exists); err != nil {
+		return err
+	}
+
+	if exists {
+		return errAlreadySeeded
+	}
+
+	for _, c := range sampleChallenges {
+		if _, err := tx.Exec(ctx, `INSERT INTO challenge_challenges (slug, title, description, set_by, offered, deadline, status)
+			VALUES ($1, $2, $3, $4, $5, now() + make_interval(days => $6), $7)`,
+			c.slug, c.title, c.description, c.setBy, c.offered, c.days, c.status); err != nil {
+			return fmt.Errorf("adding challenge %s: %w", c.slug, err)
+		}
+	}
+
+	for _, i := range sampleIdeas {
+		if err := seedIdea(ctx, tx, i); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
 
 func seedIdea(ctx context.Context, tx pgx.Tx, i sampleIdea) error {
 	var guestID, ideaID string

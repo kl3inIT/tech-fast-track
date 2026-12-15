@@ -3,8 +3,8 @@
 import { type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { createChallenge, createComment, createIdea, deleteChallenge, dismissReports, ensureGuest, getChallenge, getChallengeCover, getEmailSettings, getGuest, getIdea, getIdeaStats, getMyAccount, getSiteSettings, joinIdea, leaveIdea, listAdminIdeas, listAuditEvents, listChallenges, listComments, listIdeas, listReports, listSimilarIdeas, type Options, reportComment, reportIdea, requestSignInCode, rerollGuest, revealCommentAuthor, revealIdeaAuthor, saveEmailSettings, saveSiteSettings, sendTestEmail, setChallengeCover, setCommentHidden, setIdeaHidden, setIdeaStatus, setMyProfile, signIn, signOut, unvoteIdea, updateChallenge, voteIdea } from '../sdk.gen';
-import type { CreateChallengeData, CreateChallengeError, CreateChallengeResponse, CreateCommentData, CreateCommentError, CreateCommentResponse, CreateIdeaData, CreateIdeaError, CreateIdeaResponse, DeleteChallengeData, DeleteChallengeError, DeleteChallengeResponse, DismissReportsData, DismissReportsError, DismissReportsResponse, EnsureGuestData, EnsureGuestError, EnsureGuestResponse, GetChallengeCoverData, GetChallengeCoverError, GetChallengeData, GetChallengeError, GetChallengeResponse, GetEmailSettingsData, GetEmailSettingsError, GetEmailSettingsResponse, GetGuestData, GetGuestError, GetGuestResponse, GetIdeaData, GetIdeaError, GetIdeaResponse, GetIdeaStatsData, GetIdeaStatsError, GetIdeaStatsResponse2, GetMyAccountData, GetMyAccountError, GetMyAccountResponse, GetSiteSettingsData, GetSiteSettingsError, GetSiteSettingsResponse, JoinIdeaData, JoinIdeaError, JoinIdeaResponse, LeaveIdeaData, LeaveIdeaError, LeaveIdeaResponse, ListAdminIdeasData, ListAdminIdeasError, ListAdminIdeasResponse, ListAuditEventsData, ListAuditEventsError, ListAuditEventsResponse, ListChallengesData, ListChallengesError, ListChallengesResponse2, ListCommentsData, ListCommentsError, ListCommentsResponse2, ListIdeasData, ListIdeasError, ListIdeasResponse, ListReportsData, ListReportsError, ListReportsResponse2, ListSimilarIdeasData, ListSimilarIdeasError, ListSimilarIdeasResponse2, ReportCommentData, ReportCommentError, ReportCommentResponse, ReportIdeaData, ReportIdeaError, ReportIdeaResponse, RequestSignInCodeData, RequestSignInCodeError, RequestSignInCodeResponse, RerollGuestData, RerollGuestError, RerollGuestResponse, RevealCommentAuthorData, RevealCommentAuthorError, RevealCommentAuthorResponse, RevealIdeaAuthorData, RevealIdeaAuthorError, RevealIdeaAuthorResponse, SaveEmailSettingsData, SaveEmailSettingsError, SaveEmailSettingsResponse, SaveSiteSettingsData, SaveSiteSettingsError, SaveSiteSettingsResponse, SendTestEmailData, SendTestEmailError, SendTestEmailResponse, SetChallengeCoverData, SetChallengeCoverError, SetChallengeCoverResponse, SetCommentHiddenData, SetCommentHiddenError, SetCommentHiddenResponse, SetIdeaHiddenData, SetIdeaHiddenError, SetIdeaHiddenResponse, SetIdeaStatusData, SetIdeaStatusError, SetIdeaStatusResponse, SetMyProfileData, SetMyProfileError, SetMyProfileResponse, SignInData, SignInError, SignInResponse, SignOutData, SignOutError, SignOutResponse, UnvoteIdeaData, UnvoteIdeaError, UnvoteIdeaResponse, UpdateChallengeData, UpdateChallengeError, UpdateChallengeResponse, VoteIdeaData, VoteIdeaError, VoteIdeaResponse } from '../types.gen';
+import { createChallenge, createComment, createIdea, createPerk, decidePerkRequest, deleteChallenge, deletePerk, dismissReports, ensureGuest, getChallenge, getChallengeCover, getEmailSettings, getGuest, getIdea, getIdeaStats, getMyAccount, getPerkLogo, getSiteSettings, joinIdea, leaveIdea, listAdminIdeas, listAdminPerks, listAuditEvents, listChallenges, listComments, listIdeas, listMyPerkRequests, listPerkRequests, listPerks, listReports, listSimilarIdeas, type Options, reportComment, reportIdea, requestPerk, requestSignInCode, rerollGuest, revealCommentAuthor, revealIdeaAuthor, saveEmailSettings, saveSiteSettings, sendTestEmail, setChallengeCover, setCommentHidden, setIdeaHidden, setIdeaStatus, setMyProfile, setPerkLogo, signIn, signOut, unvoteIdea, updateChallenge, updatePerk, voteIdea } from '../sdk.gen';
+import type { CreateChallengeData, CreateChallengeError, CreateChallengeResponse, CreateCommentData, CreateCommentError, CreateCommentResponse, CreateIdeaData, CreateIdeaError, CreateIdeaResponse, CreatePerkData, CreatePerkError, CreatePerkResponse, DecidePerkRequestData, DecidePerkRequestError, DecidePerkRequestResponse, DeleteChallengeData, DeleteChallengeError, DeleteChallengeResponse, DeletePerkData, DeletePerkError, DeletePerkResponse, DismissReportsData, DismissReportsError, DismissReportsResponse, EnsureGuestData, EnsureGuestError, EnsureGuestResponse, GetChallengeCoverData, GetChallengeCoverError, GetChallengeData, GetChallengeError, GetChallengeResponse, GetEmailSettingsData, GetEmailSettingsError, GetEmailSettingsResponse, GetGuestData, GetGuestError, GetGuestResponse, GetIdeaData, GetIdeaError, GetIdeaResponse, GetIdeaStatsData, GetIdeaStatsError, GetIdeaStatsResponse2, GetMyAccountData, GetMyAccountError, GetMyAccountResponse, GetPerkLogoData, GetPerkLogoError, GetSiteSettingsData, GetSiteSettingsError, GetSiteSettingsResponse, JoinIdeaData, JoinIdeaError, JoinIdeaResponse, LeaveIdeaData, LeaveIdeaError, LeaveIdeaResponse, ListAdminIdeasData, ListAdminIdeasError, ListAdminIdeasResponse, ListAdminPerksData, ListAdminPerksError, ListAdminPerksResponse, ListAuditEventsData, ListAuditEventsError, ListAuditEventsResponse, ListChallengesData, ListChallengesError, ListChallengesResponse2, ListCommentsData, ListCommentsError, ListCommentsResponse2, ListIdeasData, ListIdeasError, ListIdeasResponse, ListMyPerkRequestsData, ListMyPerkRequestsError, ListMyPerkRequestsResponse, ListPerkRequestsData, ListPerkRequestsError, ListPerkRequestsResponse, ListPerksData, ListPerksError, ListPerksResponse, ListReportsData, ListReportsError, ListReportsResponse2, ListSimilarIdeasData, ListSimilarIdeasError, ListSimilarIdeasResponse2, ReportCommentData, ReportCommentError, ReportCommentResponse, ReportIdeaData, ReportIdeaError, ReportIdeaResponse, RequestPerkData, RequestPerkError, RequestPerkResponse, RequestSignInCodeData, RequestSignInCodeError, RequestSignInCodeResponse, RerollGuestData, RerollGuestError, RerollGuestResponse, RevealCommentAuthorData, RevealCommentAuthorError, RevealCommentAuthorResponse, RevealIdeaAuthorData, RevealIdeaAuthorError, RevealIdeaAuthorResponse, SaveEmailSettingsData, SaveEmailSettingsError, SaveEmailSettingsResponse, SaveSiteSettingsData, SaveSiteSettingsError, SaveSiteSettingsResponse, SendTestEmailData, SendTestEmailError, SendTestEmailResponse, SetChallengeCoverData, SetChallengeCoverError, SetChallengeCoverResponse, SetCommentHiddenData, SetCommentHiddenError, SetCommentHiddenResponse, SetIdeaHiddenData, SetIdeaHiddenError, SetIdeaHiddenResponse, SetIdeaStatusData, SetIdeaStatusError, SetIdeaStatusResponse, SetMyProfileData, SetMyProfileError, SetMyProfileResponse, SetPerkLogoData, SetPerkLogoError, SetPerkLogoResponse, SignInData, SignInError, SignInResponse, SignOutData, SignOutError, SignOutResponse, UnvoteIdeaData, UnvoteIdeaError, UnvoteIdeaResponse, UpdateChallengeData, UpdateChallengeError, UpdateChallengeResponse, UpdatePerkData, UpdatePerkError, UpdatePerkResponse, VoteIdeaData, VoteIdeaError, VoteIdeaResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
   Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -404,6 +404,131 @@ export const revealIdeaAuthorMutation = (options?: Partial<Options<RevealIdeaAut
   const mutationOptions: UseMutationOptions<RevealIdeaAuthorResponse, RevealIdeaAuthorError, Options<RevealIdeaAuthorData>> = {
     mutationFn: async (fnOptions) => {
       const { data } = await revealIdeaAuthor({
+        ...options,
+        ...fnOptions,
+        throwOnError: true
+      });
+      return data;
+    }
+  };
+  return mutationOptions;
+};
+
+export const listPerkRequestsQueryKey = (options?: Options<ListPerkRequestsData>) => createQueryKey('listPerkRequests', options);
+
+/**
+ * Perk requests, the pending first, then the latest; at most 500
+ */
+export const listPerkRequestsOptions = (options?: Options<ListPerkRequestsData>) => queryOptions<ListPerkRequestsResponse, ListPerkRequestsError, ListPerkRequestsResponse, ReturnType<typeof listPerkRequestsQueryKey>>({
+  queryFn: async ({ queryKey, signal }) => {
+    const { data } = await listPerkRequests({
+      ...options,
+      ...queryKey[0],
+      signal,
+      throwOnError: true
+    });
+    return data;
+  },
+  queryKey: listPerkRequestsQueryKey(options)
+});
+
+/**
+ * Approve or decline a pending perk request
+ *
+ * The requester is emailed the decision and the note after it is kept.
+ */
+export const decidePerkRequestMutation = (options?: Partial<Options<DecidePerkRequestData>>): UseMutationOptions<DecidePerkRequestResponse, DecidePerkRequestError, Options<DecidePerkRequestData>> => {
+  const mutationOptions: UseMutationOptions<DecidePerkRequestResponse, DecidePerkRequestError, Options<DecidePerkRequestData>> = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await decidePerkRequest({
+        ...options,
+        ...fnOptions,
+        throwOnError: true
+      });
+      return data;
+    }
+  };
+  return mutationOptions;
+};
+
+export const listAdminPerksQueryKey = (options?: Options<ListAdminPerksData>) => createQueryKey('listAdminPerks', options);
+
+/**
+ * Every perk, archived ones included
+ */
+export const listAdminPerksOptions = (options?: Options<ListAdminPerksData>) => queryOptions<ListAdminPerksResponse, ListAdminPerksError, ListAdminPerksResponse, ReturnType<typeof listAdminPerksQueryKey>>({
+  queryFn: async ({ queryKey, signal }) => {
+    const { data } = await listAdminPerks({
+      ...options,
+      ...queryKey[0],
+      signal,
+      throwOnError: true
+    });
+    return data;
+  },
+  queryKey: listAdminPerksQueryKey(options)
+});
+
+/**
+ * Add a perk
+ */
+export const createPerkMutation = (options?: Partial<Options<CreatePerkData>>): UseMutationOptions<CreatePerkResponse, CreatePerkError, Options<CreatePerkData>> => {
+  const mutationOptions: UseMutationOptions<CreatePerkResponse, CreatePerkError, Options<CreatePerkData>> = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await createPerk({
+        ...options,
+        ...fnOptions,
+        throwOnError: true
+      });
+      return data;
+    }
+  };
+  return mutationOptions;
+};
+
+/**
+ * Delete a perk no one requested
+ */
+export const deletePerkMutation = (options?: Partial<Options<DeletePerkData>>): UseMutationOptions<DeletePerkResponse, DeletePerkError, Options<DeletePerkData>> => {
+  const mutationOptions: UseMutationOptions<DeletePerkResponse, DeletePerkError, Options<DeletePerkData>> = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await deletePerk({
+        ...options,
+        ...fnOptions,
+        throwOnError: true
+      });
+      return data;
+    }
+  };
+  return mutationOptions;
+};
+
+/**
+ * Change, feature or archive a perk
+ */
+export const updatePerkMutation = (options?: Partial<Options<UpdatePerkData>>): UseMutationOptions<UpdatePerkResponse, UpdatePerkError, Options<UpdatePerkData>> => {
+  const mutationOptions: UseMutationOptions<UpdatePerkResponse, UpdatePerkError, Options<UpdatePerkData>> = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await updatePerk({
+        ...options,
+        ...fnOptions,
+        throwOnError: true
+      });
+      return data;
+    }
+  };
+  return mutationOptions;
+};
+
+/**
+ * Replace a perk's logo
+ *
+ * The body is the image itself: JPEG, PNG or WebP, at most 1 MB. SVG is refused.
+ */
+export const setPerkLogoMutation = (options?: Partial<Options<SetPerkLogoData>>): UseMutationOptions<SetPerkLogoResponse, SetPerkLogoError, Options<SetPerkLogoData>> => {
+  const mutationOptions: UseMutationOptions<SetPerkLogoResponse, SetPerkLogoError, Options<SetPerkLogoData>> = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await setPerkLogo({
         ...options,
         ...fnOptions,
         throwOnError: true
@@ -921,6 +1046,79 @@ export const reportIdeaMutation = (options?: Partial<Options<ReportIdeaData>>): 
   const mutationOptions: UseMutationOptions<ReportIdeaResponse, ReportIdeaError, Options<ReportIdeaData>> = {
     mutationFn: async (fnOptions) => {
       const { data } = await reportIdea({
+        ...options,
+        ...fnOptions,
+        throwOnError: true
+      });
+      return data;
+    }
+  };
+  return mutationOptions;
+};
+
+export const listPerksQueryKey = (options?: Options<ListPerksData>) => createQueryKey('listPerks', options);
+
+/**
+ * The active perks, the featured one first, with their categories
+ */
+export const listPerksOptions = (options?: Options<ListPerksData>) => queryOptions<ListPerksResponse, ListPerksError, ListPerksResponse, ReturnType<typeof listPerksQueryKey>>({
+  queryFn: async ({ queryKey, signal }) => {
+    const { data } = await listPerks({
+      ...options,
+      ...queryKey[0],
+      signal,
+      throwOnError: true
+    });
+    return data;
+  },
+  queryKey: listPerksQueryKey(options)
+});
+
+export const listMyPerkRequestsQueryKey = (options?: Options<ListMyPerkRequestsData>) => createQueryKey('listMyPerkRequests', options);
+
+/**
+ * The caller's perk requests, the latest first ("Yêu cầu của tôi")
+ */
+export const listMyPerkRequestsOptions = (options?: Options<ListMyPerkRequestsData>) => queryOptions<ListMyPerkRequestsResponse, ListMyPerkRequestsError, ListMyPerkRequestsResponse, ReturnType<typeof listMyPerkRequestsQueryKey>>({
+  queryFn: async ({ queryKey, signal }) => {
+    const { data } = await listMyPerkRequests({
+      ...options,
+      ...queryKey[0],
+      signal,
+      throwOnError: true
+    });
+    return data;
+  },
+  queryKey: listMyPerkRequestsQueryKey(options)
+});
+
+export const getPerkLogoQueryKey = (options: Options<GetPerkLogoData>) => createQueryKey('getPerkLogo', options);
+
+/**
+ * A perk's logo
+ */
+export const getPerkLogoOptions = (options: Options<GetPerkLogoData>) => queryOptions<unknown, GetPerkLogoError, unknown, ReturnType<typeof getPerkLogoQueryKey>>({
+  queryFn: async ({ queryKey, signal }) => {
+    const { data } = await getPerkLogo({
+      ...options,
+      ...queryKey[0],
+      signal,
+      throwOnError: true
+    });
+    return data;
+  },
+  queryKey: getPerkLogoQueryKey(options)
+});
+
+/**
+ * Request a perk ("Xin perk")
+ *
+ * One pending request per account and perk. The idea, when named, is any visible idea. The purpose may hold no blocked word, phone number, email address or ID number.
+ */
+export const requestPerkMutation = (options?: Partial<Options<RequestPerkData>>): UseMutationOptions<RequestPerkResponse, RequestPerkError, Options<RequestPerkData>> => {
+  const mutationOptions: UseMutationOptions<RequestPerkResponse, RequestPerkError, Options<RequestPerkData>> = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await requestPerk({
         ...options,
         ...fnOptions,
         throwOnError: true
