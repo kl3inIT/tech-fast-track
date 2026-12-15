@@ -57,8 +57,28 @@ jobs:
           IMAGE: ghcr.io/kl3init/tech-fast-track-server@${{ steps.build.outputs.digest }}
         run: |
           docker network create smoke
-          docker run -d --name smoke-postgres --network smoke -e POSTGRES_DB=fasttrack -e POSTGRES_USER=fasttrack \
-            -e POSTGRES_PASSWORD=smoke postgres:18.4-alpine
+          docker run -d --name smoke-postgres --network smoke \
+            -e POSTGRES_DB=fasttrack -e POSTGRES_USER=fasttrack -e POSTGRES_PASSWORD=smoke \
+            --health-cmd 'pg_isready -h 127.0.0.1 -U fasttrack -d fasttrack' \
+            --health-interval 5s --health-timeout 5s --health-retries 12 \
+            postgres:18.4-alpine
+          pg_status=""
+          for _ in $(seq 30); do
+            pg_status=$(docker inspect --format '{{.State.Health.Status}}' smoke-postgres)
+            if [ "$pg_status" = "healthy" ]; then
+              break
+            fi
+            if [ "$pg_status" = "unhealthy" ] || [ "$(docker inspect --format '{{.State.Running}}' smoke-postgres)" != "true" ]; then
+              docker logs smoke-postgres || true
+              exit 1
+            fi
+            sleep 2
+          done
+          if [ "$pg_status" != "healthy" ]; then
+            echo "smoke-postgres did not become healthy (status: ${pg_status:-unknown})" >&2
+            docker logs smoke-postgres || true
+            exit 1
+          fi
           docker run -d --name smoke-server --network smoke -p 127.0.0.1:8080:8080 \
             -e FASTTRACK_DATABASE_URL='postgres://fasttrack@smoke-postgres:5432/fasttrack?sslmode=disable' \
             -e FASTTRACK_DATABASE_PASSWORD=smoke \
@@ -67,6 +87,11 @@ jobs:
             "$IMAGE"
           for _ in $(seq 60); do
             curl -fsS -o /dev/null http://127.0.0.1:8080/readyz && break
+            if [ "$(docker inspect --format '{{.State.Running}}' smoke-server)" != "true" ]; then
+              echo "smoke-server exited before becoming ready" >&2
+              docker logs smoke-server || true
+              exit 1
+            fi
             sleep 2
           done
           curl -fsS -o /dev/null http://127.0.0.1:8080/readyz
