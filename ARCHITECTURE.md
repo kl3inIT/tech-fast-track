@@ -15,8 +15,9 @@ first issue of this repository; how to run and deploy it is in [README.md](READM
   Base UI). It calls the API at the same origin through the client generated from `api/openapi.yaml`. `pnpm build`
   writes `web/dist`, which the image copies into `server/internal/webui/dist` before `go build`: no Node runs in
   production.
-- **Deployment:** one image (`server/Dockerfile`) pushed to GHCR on every push to `main`, run with Docker Compose
-  beside PostgreSQL on one host behind its reverse proxy ([deploy runbook](docs/runbooks/deploy.md)).
+- **Deployment:** one image (`server/Dockerfile`) pushed to GHCR on every push to `main`, deployed to production by
+  the Deploy workflow after each successful release, and run with Docker Compose beside PostgreSQL on one host behind
+  its reverse proxy ([deploy runbook](docs/runbooks/deploy.md)).
 
 ## Code and capability boundaries
 
@@ -50,7 +51,7 @@ not listed may use none. `internal/platform` depends on no module, and every mod
 | `server/` | Go service (`cmd/fasttrack`, `internal/`, `migrations/`) — [backend guideline](docs/guidelines/backend.md) |
 | `web/` | Vite SPA (`src/routes`, `src/components/ui` from shadcn, generated API client, Playwright tests in `web/tests`) |
 | `api/` | `openapi.yaml`, generated from the backend's operations and checked by a test |
-| `infrastructure/` | Release Compose files, `deploy.sh`, `.env.production.example` |
+| `infrastructure/` | Release Compose files, `deploy.sh`, `rollout.sh`, `.env.production.example`, the deployment test in `test/` |
 | `compose.yaml` | Local PostgreSQL, Mailpit and the server image |
-| `.github/workflows/` | Backend, web and release workflows |
+| `.github/workflows/` | Backend, web, deployment-test, release and deploy workflows |
 | `docs/` | Guidelines, runbooks and the clickable prototype |

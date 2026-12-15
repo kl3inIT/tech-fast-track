@@ -6,7 +6,7 @@ What this repository learned or copied from others. The dependencies are listed 
 
 | Source | License | Where it is used |
 | --- | --- | --- |
-| [second-bite](https://github.com/kl3inIT/second-bite), same owner, commit `bc645da9` | the owner's own code | `server/` platform, `identity`, `notification`, `audit`, migrations setup and tests. Also `server/Dockerfile`, `server/Makefile`, `.golangci.yml`, `infrastructure/deployment/`, `.github/workflows/`, `docs/runbooks/deploy.md`, `AGENTS.md` |
+| [second-bite](https://github.com/kl3inIT/second-bite), same owner, commit `bc645da9` | the owner's own code | `server/` platform, `identity`, `notification`, `audit`, migrations setup and tests. Also `server/Dockerfile`, `server/Makefile`, `.golangci.yml`, `infrastructure/deployment/`, `infrastructure/test/`, `.github/workflows/`, `docs/runbooks/deploy.md`, `AGENTS.md` |
 | [shadcn/ui](https://github.com/shadcn-ui/ui), registry style `base-nova` | MIT | `web/src/components/ui/*` as shipped by `shadcn add`. Blocks `login-03` (`web/src/routes/sign-in.tsx`, `web/src/components/login-form.tsx`) and `sidebar-07` (`web/src/routes/admin.tsx`, `app-sidebar.tsx`, `nav-main.tsx`, `nav-user.tsx`); a changed file says so in its first line |
 | [Magic UI](https://github.com/magicuidesign/magicui) | MIT | the `@magicui` registry entry in `web/components.json`; no component added yet |
 | [PocketBase](https://github.com/pocketbase/pocketbase), `apis/base.go` Static with `indexFallback`, commit `7f2773e` | MIT | the SPA fallback of `server/internal/webui/webui.go` (learned, rewritten) |
