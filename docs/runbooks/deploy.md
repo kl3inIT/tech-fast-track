@@ -18,7 +18,7 @@ Technology Fast Track runs as one container, `fasttrack-production-server`. It h
 | --- | --- | --- |
 | `/apps/fasttrack-production` | root, `0755` | the root |
 | `.env.production` | root, `0600` | the variables of `infrastructure/deployment/.env.production.example` |
-| `secrets/` | root, `0700` | `database-password`, `email-settings-key`, `sign-in-code-key`, each owned by uid 65532 (the server's distroless `nonroot` user) with mode `0400` |
+| `secrets/` | root, `0700` | `database-password`, `email-settings-key`, `sign-in-code-key`, `guest-key`, `network-key`, each owned by uid 65532 (the server's distroless `nonroot` user) with mode `0400` |
 | `deployments/` | root, `0700` | `current.env`, the deployed image, and the deployment lock |
 | `backups/` | root, `0700` | the five newest pre-deployment dumps |
 
@@ -35,8 +35,10 @@ cd "$root/secrets"
 sudo sh -c 'umask 077; openssl rand -hex 32 > database-password'
 sudo sh -c 'umask 077; openssl rand -base64 32 > email-settings-key'
 sudo sh -c 'umask 077; openssl rand -base64 32 > sign-in-code-key'
-sudo chown 65532:65532 database-password email-settings-key sign-in-code-key
-sudo chmod 0400 database-password email-settings-key sign-in-code-key
+sudo sh -c 'umask 077; openssl rand -base64 32 > guest-key'
+sudo sh -c 'umask 077; openssl rand -base64 32 > network-key'
+sudo chown 65532:65532 database-password email-settings-key sign-in-code-key guest-key network-key
+sudo chmod 0400 database-password email-settings-key sign-in-code-key guest-key network-key
 
 sudo install -o root -g root -m 0600 /dev/null "$root/.env.production"   # empty for now, see .env.production.example
 ```
@@ -45,6 +47,8 @@ Rules for the secrets:
 - Never print a secret.
 - A new `email-settings-key` cannot read the provider key sealed under the old one.
 - A new `sign-in-code-key` voids the codes that are waiting.
+- A new `guest-key` makes every guest browser a new guest: it loses its nickname and its upvotes count again.
+- A new `network-key` only restarts the limits per network.
 - `database-password` is read only when PostgreSQL's data volume is created.
 
 ### Deploy a release

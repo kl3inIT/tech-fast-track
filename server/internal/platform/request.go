@@ -24,7 +24,8 @@ type requestInfo struct {
 	language  Language
 	errorCode string
 	logger    *slog.Logger
-	// client is the caller's address, for the limits per address.
+	// client is the keyed hash of the caller's address, for the limits per
+	// network; the address itself is not kept.
 	client string
 }
 
@@ -94,7 +95,7 @@ func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter 
 // logged as request_id; recovers a panic into a 500 problem; and logs one
 // access record when the request ends. An identifier sent by the caller is
 // kept when it is well formed, so a proxy's identifier follows the request.
-func withRequest(logger *slog.Logger, next http.Handler) http.Handler {
+func withRequest(logger *slog.Logger, network NetworkConfig, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 
@@ -105,7 +106,7 @@ func withRequest(logger *slog.Logger, next http.Handler) http.Handler {
 
 		info := &requestInfo{
 			id: id, language: languageOfHeader(r.Header.Get("Accept-Language")), logger: logger,
-			client: ClientAddressOf(r.Header.Get("X-Forwarded-For"), r.RemoteAddr),
+			client: network.keyOf(ClientAddressOf(r.Header.Get("X-Forwarded-For"), r.RemoteAddr, network.TrustedProxies)),
 		}
 		r = r.WithContext(context.WithValue(r.Context(), requestKey{}, info))
 

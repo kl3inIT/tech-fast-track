@@ -6,6 +6,7 @@
 //	fasttrack admin revoke EMAIL             make the admin EMAIL a member again
 //	fasttrack email configure [flags]        choose who delivers email
 //	fasttrack auth issue-code -email EMAIL   print a one-time sign-in code for EMAIL
+//	fasttrack seed -sample                   add neutral sample challenges and ideas, for development
 //	fasttrack health                         exit 0 when the local server is ready
 //
 // Granting an admin, configuring email and issuing a code are the
@@ -30,9 +31,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kl3inIT/tech-fast-track/server/internal/audit"
+	challenges "github.com/kl3inIT/tech-fast-track/server/internal/challenge"
+	"github.com/kl3inIT/tech-fast-track/server/internal/guest"
+	"github.com/kl3inIT/tech-fast-track/server/internal/idea"
 	"github.com/kl3inIT/tech-fast-track/server/internal/identity"
+	"github.com/kl3inIT/tech-fast-track/server/internal/moderation"
 	"github.com/kl3inIT/tech-fast-track/server/internal/notification"
 	"github.com/kl3inIT/tech-fast-track/server/internal/platform"
+	"github.com/kl3inIT/tech-fast-track/server/internal/site"
 	"github.com/kl3inIT/tech-fast-track/server/internal/webui"
 	"github.com/kl3inIT/tech-fast-track/server/migrations"
 )
@@ -43,6 +49,7 @@ const usage = `usage:
   fasttrack admin revoke EMAIL
   fasttrack email configure [flags]   (fasttrack email configure -h lists them)
   fasttrack auth issue-code -email EMAIL
+  fasttrack seed -sample
   fasttrack health`
 
 var errUsage = errors.New(usage)
@@ -110,6 +117,8 @@ func (a *app) dispatch(ctx context.Context, args []string, stdin io.Reader, stdo
 		}
 
 		return issueCode(ctx, a.identity, rest[1:], stdout)
+	case "seed":
+		return seed(ctx, a.pool, rest, stdout)
 	default:
 		return errUsage
 	}
@@ -124,6 +133,12 @@ type app struct {
 	audit        *audit.Service
 	notification *notification.Service
 	identity     *identity.Service
+	guest        *guest.Service
+	challenge    *challenges.Service
+	idea         *idea.Service
+	moderation   *moderation.Service
+	site         *site.Service
+	network      platform.NetworkConfig
 }
 
 // assemble reads the configuration, opens and migrates the database, and
@@ -174,8 +189,21 @@ func assemble(ctx context.Context, getenv func(string) string, logs io.Writer) (
 		// serve.
 		identity.RegisterSchedules(events, identities)
 
+		guests, err := guest.NewService(pool, k.guest, logger)
+		if err != nil {
+			return nil, fmt.Errorf("configuration: %w", err)
+		}
+
+		challengeService := challenges.NewService(pool, trail, logger)
+		ideas := idea.NewService(pool, guests, identities, challengeService, trail, idea.Config{Limits: cfg.Limits}, logger)
+		challengeService.CountIdeasWith(ideas.CountByChallenge)
+
 		return &app{
 			cfg: cfg, logger: logger, pool: pool, events: events, audit: trail, notification: notifications, identity: identities,
+			guest: guests, challenge: challengeService, idea: ideas,
+			moderation: moderation.NewService(pool, guests, ideas, cfg.Limits, logger),
+			site:       site.NewService(pool, trail, logger),
+			network:    platform.NetworkConfig{Key: k.network, TrustedProxies: cfg.TrustedProxies},
 		}, nil
 	}()
 	if err != nil {
@@ -189,7 +217,7 @@ func assemble(ctx context.Context, getenv func(string) string, logs io.Writer) (
 
 // keys are the secrets the modules derive values from.
 type keys struct {
-	settings, signInCode []byte
+	settings, signInCode, guest, network []byte
 }
 
 func readKeys(getenv func(string) string) (keys, error) {
@@ -201,6 +229,8 @@ func readKeys(getenv func(string) string) (keys, error) {
 	}{
 		{"FASTTRACK_EMAIL_SETTINGS_KEY", &k.settings},
 		{"FASTTRACK_SIGN_IN_CODE_KEY", &k.signInCode},
+		{"FASTTRACK_GUEST_KEY", &k.guest},
+		{"FASTTRACK_NETWORK_KEY", &k.network},
 	} {
 		value, err := platform.ReadKey(getenv, each.name)
 		if err != nil {
@@ -229,7 +259,7 @@ func (a *app) serve(ctx context.Context) error {
 		return err
 	}
 
-	api := platform.NewHandler(mux, a.logger, a.identity.Authenticate)
+	api := platform.NewHandler(mux, a.logger, a.network, a.identity.Authenticate, a.guest.Identify)
 	pages := webui.Handler(webui.Dist())
 
 	serveErr := platform.Serve(ctx, ln, routes(api, pages), a.logger)
@@ -264,11 +294,20 @@ const eventsStopTimeout = 10 * time.Second
 // OpenAPI document in api/openapi.yaml is generated from what it registers.
 func registerOperations(api huma.API, a *app) {
 	identity.RegisterOperations(api, a.identity)
+	guest.RegisterOperations(api, a.guest)
+	site.RegisterOperations(api, a.site)
+	challenges.RegisterOperations(api, a.challenge)
+	idea.RegisterOperations(api, a.idea)
+	moderation.RegisterOperations(api, a.moderation)
 
 	// Every admin operation is registered on one group, so the contract test
 	// finds them all under its prefix.
 	admin := platform.NewAdminGroup(api)
 	notification.RegisterAdminOperations(admin, a.notification)
+	site.RegisterAdminOperations(admin, a.site)
+	challenges.RegisterAdminOperations(admin, a.challenge)
+	idea.RegisterAdminOperations(admin, a.idea)
+	moderation.RegisterAdminOperations(admin, a.moderation)
 }
 
 // health asks the server on this host's FASTTRACK_HTTP_ADDR whether it is

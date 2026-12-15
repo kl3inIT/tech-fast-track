@@ -147,6 +147,16 @@ var adminChanges = map[string]adminChange{
 
 		return resp, func() {}
 	}},
+	"createChallenge":     {call: callCreateChallenge},
+	"updateChallenge":     {call: callUpdateChallenge},
+	"deleteChallenge":     {call: callDeleteChallenge},
+	"setChallengeCover":   {call: callSetChallengeCover},
+	"setIdeaStatus":       {call: callSetIdeaStatus},
+	"setIdeaHidden":       {call: callSetIdeaHidden},
+	"setCommentHidden":    {call: callSetCommentHidden},
+	"revealIdeaAuthor":    {call: callRevealIdeaAuthor},
+	"revealCommentAuthor": {call: callRevealCommentAuthor},
+	"saveSiteSettings":    {call: callSaveSiteSettings},
 }
 
 func checkAdminChangesAreAudited(t *testing.T, svc service) {

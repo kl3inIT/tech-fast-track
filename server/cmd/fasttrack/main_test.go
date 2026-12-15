@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -27,6 +28,10 @@ import (
 )
 
 const adminEmail = "admin@example.com"
+
+// ideasPerHourInTests is the service's limit of ideas per network in the
+// tests, low enough to reach.
+const ideasPerHourInTests = 5
 
 // service is one run of the assembled service against its database and
 // Mailpit, which catches every email it sends.
@@ -69,6 +74,20 @@ func TestService(t *testing.T) {
 		"a person sets their name and team":                        checkProfile,
 		"an operator issues a code and its owner signs in with it": checkIssuedCode,
 		"one address asking too often is refused with a wait":      checkLimitsPerAddress,
+		"a guest upvotes once, and so does an account":             checkGuestVotesOnce,
+		"the filter refuses phone numbers, emails, IDs and abuse":  checkContentFilter,
+		"an anonymous author is hidden; a reveal is audited":       checkAnonymousAuthor,
+		"hidden ideas and comments are read by admins only":        checkHiddenContent,
+		"the feed sorts, searches, filters and pages":              checkFeed,
+		"a draft title finds similar ideas":                        checkSimilarIdeas,
+		"comments thread one level deep":                           checkComments,
+		"a signed-in person joins an idea":                         checkJoin,
+		"admins set challenges with covers that ideas answer":      checkChallenges,
+		"reports are kept once per browser and listed to admins":   checkReports,
+		"a guest rerolls its nickname":                             checkGuestReroll,
+		"one network posting too many ideas is refused":            checkIdeaLimitPerNetwork,
+		"the site's words are read with their defaults":            checkSiteSettings,
+		"the sample seed adds neutral data once":                   checkSeed,
 	}
 
 	// The checks run in parallel with one another; this group returns when
@@ -110,6 +129,7 @@ func startService(t *testing.T) (service, func() error) {
 
 	addr := freeAddr(t)
 	env["FASTTRACK_HTTP_ADDR"] = addr
+	env["FASTTRACK_LIMIT_IDEAS_PER_HOUR"] = strconv.Itoa(ideasPerHourInTests)
 	getenv := func(k string) string { return env[k] }
 
 	smtpHost, smtpPort, err := net.SplitHostPort(smtpAddr)
@@ -191,6 +211,8 @@ func startPostgres(t *testing.T) (string, map[string]string) {
 	writeSecret(t, secrets, "FASTTRACK_DATABASE_PASSWORD", "test-only")
 	writeSecret(t, secrets, "FASTTRACK_EMAIL_SETTINGS_KEY", randomKey(t))
 	writeSecret(t, secrets, "FASTTRACK_SIGN_IN_CODE_KEY", randomKey(t))
+	writeSecret(t, secrets, "FASTTRACK_GUEST_KEY", randomKey(t))
+	writeSecret(t, secrets, "FASTTRACK_NETWORK_KEY", randomKey(t))
 
 	return dsn, map[string]string{
 		"FASTTRACK_DATABASE_URL": "postgres://fasttrack@" + net.JoinHostPort(host, port.Port()) + "/fasttrack?sslmode=disable",

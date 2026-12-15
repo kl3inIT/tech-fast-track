@@ -66,7 +66,7 @@ func checkWebApp(t *testing.T, svc service) {
 		}
 	}
 
-	if p := send(t, http.MethodGet, svc.api+"/ideas", nil, nil).problem(t, http.StatusNotFound); p.Code != "PLATFORM_ROUTE_NOT_FOUND" {
+	if p := send(t, http.MethodGet, svc.api+"/no-such-route", nil, nil).problem(t, http.StatusNotFound); p.Code != "PLATFORM_ROUTE_NOT_FOUND" {
 		t.Errorf("an unknown API path: %q", p.Code)
 	}
 }

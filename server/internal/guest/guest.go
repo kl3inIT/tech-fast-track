@@ -1,0 +1,167 @@
+// Package guest gives every browser that writes an identity of its own: a row
+// named by a signed, httpOnly cookie, and the animal nickname it writes under
+// when it is not signed in, or chose to post anonymously. Quackback lets
+// people vote without signing up the same way, with an anonymous user behind a
+// cookie (apps/web/src/lib/server/auth/index.ts, the anonymous plugin).
+package guest
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/kl3inIT/tech-fast-track/server/internal/guest/internal/db"
+	"github.com/kl3inIT/tech-fast-track/server/internal/platform"
+)
+
+// CookieName is the cookie that names the browser's guest.
+const CookieName = "fasttrack_guest"
+
+// cookieLifetime is the most browsers keep a cookie (RFC 6265bis), as the
+// session cookie's.
+const cookieLifetime = 400 * 24 * time.Hour
+
+// Guest is the identity of one browser.
+type Guest struct {
+	ID       uuid.UUID
+	Nickname string
+}
+
+// Service is the module's published API.
+type Service struct {
+	queries *db.Queries
+	key     []byte
+	logger  *slog.Logger
+	// crossOrigin refuses changes made with the cookie from other origins,
+	// as identity does for the session cookie.
+	crossOrigin *http.CrossOriginProtection
+}
+
+// NewService assembles the module; key signs the cookie and is 32 bytes.
+func NewService(pool *pgxpool.Pool, key []byte, logger *slog.Logger) (*Service, error) {
+	if len(key) != 32 {
+		return nil, errors.New("the guest key must be 32 bytes")
+	}
+
+	return &Service{queries: db.New(pool), key: key, logger: logger, crossOrigin: http.NewCrossOriginProtection()}, nil
+}
+
+type guestKey struct{}
+
+// Identify puts the guest a request's cookie names in its context, when the
+// cookie's signature holds; a request without one goes on without a guest.
+func (s *Service) Identify(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if c, err := r.Cookie(CookieName); err == nil {
+			if err := s.crossOrigin.Check(r); err != nil {
+				platform.WriteFailure(w, r, platform.ErrCrossOriginRefused)
+
+				return
+			}
+
+			if id, ok := s.verify(c.Value); ok {
+				r = r.WithContext(context.WithValue(r.Context(), guestKey{}, id))
+			}
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}
+
+// Current returns the guest of ctx's cookie, if the browser has one.
+func (s *Service) Current(ctx context.Context) (Guest, bool, error) {
+	id, ok := ctx.Value(guestKey{}).(uuid.UUID)
+	if !ok {
+		return Guest{}, false, nil
+	}
+
+	row, err := s.queries.GetGuest(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Guest{}, false, nil
+	}
+
+	if err != nil {
+		return Guest{}, false, fmt.Errorf("reading the guest: %w", err)
+	}
+
+	return Guest(row), true, nil
+}
+
+// Ensure returns the guest of ctx's cookie, or makes one with a new nickname;
+// a new guest comes with the cookie the response sets.
+func (s *Service) Ensure(ctx context.Context) (Guest, []http.Cookie, error) {
+	g, ok, err := s.Current(ctx)
+	if err != nil || ok {
+		return g, nil, err
+	}
+
+	row, err := s.queries.InsertGuest(ctx, newNickname(""))
+	if err != nil {
+		return Guest{}, nil, fmt.Errorf("making a guest: %w", err)
+	}
+
+	s.logger.InfoContext(ctx, "guest created",
+		slog.String("event", "guest.guest.created"),
+		slog.String("guest_id", row.ID.String()),
+	)
+
+	return Guest(row), []http.Cookie{s.cookie(row.ID)}, nil
+}
+
+// Reroll gives the browser's guest another nickname, making the guest first
+// when it has none. Posts written before keep the nickname they were written
+// under.
+func (s *Service) Reroll(ctx context.Context) (Guest, []http.Cookie, error) {
+	g, cookies, err := s.Ensure(ctx)
+	if err != nil {
+		return Guest{}, nil, err
+	}
+
+	row, err := s.queries.SetNickname(ctx, db.SetNicknameParams{ID: g.ID, Nickname: newNickname(g.Nickname)})
+	if err != nil {
+		return Guest{}, nil, fmt.Errorf("rerolling the nickname: %w", err)
+	}
+
+	return Guest(row), cookies, nil
+}
+
+// cookie carries the guest's id and its HMAC: the page's script cannot read
+// it, and it travels only over HTTPS, as the session cookie.
+func (s *Service) cookie(id uuid.UUID) http.Cookie {
+	return http.Cookie{
+		Name: CookieName, Value: id.String() + "." + s.sign(id), Path: "/", MaxAge: int(cookieLifetime / time.Second),
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
+	}
+}
+
+func (s *Service) sign(id uuid.UUID) string {
+	mac := hmac.New(sha256.New, s.key)
+	mac.Write(id[:])
+
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+func (s *Service) verify(value string) (uuid.UUID, bool) {
+	raw, sig, found := strings.Cut(value, ".")
+	if !found {
+		return uuid.UUID{}, false
+	}
+
+	id, err := uuid.Parse(raw)
+	if err != nil {
+		return uuid.UUID{}, false
+	}
+
+	return id, hmac.Equal([]byte(sig), []byte(s.sign(id)))
+}

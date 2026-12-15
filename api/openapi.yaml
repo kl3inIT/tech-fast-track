@@ -25,6 +25,193 @@ components:
         - displayName
         - team
       type: object
+    AuthorBody:
+      additionalProperties: false
+      properties:
+        kind:
+          description: "member: an account by name and team; nickname: an animal nickname"
+          enum:
+            - member
+            - nickname
+          type: string
+        name:
+          type: string
+        team:
+          description: A member's team; empty for a nickname
+          type: string
+      required:
+        - kind
+        - name
+        - team
+      type: object
+    ChallengeBody:
+      additionalProperties: false
+      properties:
+        coverUrl:
+          description: The cover image, versioned so it is cached for ever; none without a cover
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        deadline:
+          description: Ideas are taken until then; none without a deadline
+          format: date-time
+          type: string
+        description:
+          type: string
+        id:
+          type: string
+        ideaCount:
+          description: Its visible ideas
+          format: int64
+          type: integer
+        offered:
+          description: What the challenge offers
+          type: string
+        setBy:
+          description: Who set the challenge, as the admin wrote it
+          type: string
+        slug:
+          type: string
+        status:
+          enum:
+            - open
+            - closed
+          type: string
+        title:
+          type: string
+      required:
+        - id
+        - slug
+        - title
+        - description
+        - setBy
+        - offered
+        - status
+        - ideaCount
+        - createdAt
+      type: object
+    ChallengeInputBody:
+      additionalProperties: false
+      properties:
+        deadline:
+          format: date-time
+          type: string
+        description:
+          maxLength: 5000
+          type: string
+        offered:
+          maxLength: 2000
+          type: string
+        setBy:
+          maxLength: 200
+          type: string
+        slug:
+          description: Written from the title when empty
+          maxLength: 80
+          type: string
+        status:
+          default: open
+          enum:
+            - open
+            - closed
+          type: string
+        title:
+          maxLength: 200
+          minLength: 1
+          type: string
+      required:
+        - title
+      type: object
+    ChallengeRef:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        slug:
+          type: string
+        title:
+          type: string
+      required:
+        - id
+        - slug
+        - title
+      type: object
+    CommentBody:
+      additionalProperties: false
+      properties:
+        anonymous:
+          type: boolean
+        author:
+          $ref: "#/components/schemas/AuthorBody"
+        body:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        hidden:
+          description: Hidden from everyone but admins; only admins read it
+          type: boolean
+        id:
+          type: string
+        parentId:
+          type: string
+        replies:
+          description: The replies of a top-level comment, the oldest first
+          items:
+            $ref: "#/components/schemas/CommentBody"
+          type:
+            - array
+            - "null"
+      required:
+        - id
+        - body
+        - author
+        - anonymous
+        - hidden
+        - createdAt
+      type: object
+    CreateCommentRequest:
+      additionalProperties: false
+      properties:
+        anonymous:
+          type: boolean
+        body:
+          maxLength: 2000
+          minLength: 1
+          type: string
+        parentId:
+          description: The comment it answers
+          type: string
+      required:
+        - body
+      type: object
+    CreateIdeaRequest:
+      additionalProperties: false
+      properties:
+        anonymous:
+          description: Show the nickname instead of the account's name
+          type: boolean
+        challengeId:
+          description: None for "Đề tự do"
+          type: string
+        description:
+          maxLength: 5000
+          type: string
+        needs:
+          items:
+            $ref: "#/components/schemas/NeedBody"
+          maxItems: 10
+          type:
+            - array
+            - "null"
+        title:
+          maxLength: 200
+          minLength: 1
+          type: string
+      required:
+        - title
+      type: object
     EmailSettingsBody:
       additionalProperties: false
       properties:
@@ -78,6 +265,307 @@ components:
         - brevoApiKeySet
         - updatedAt
       type: object
+    GetIdeaStatsResponse:
+      additionalProperties: false
+      properties:
+        ideas:
+          format: int64
+          type: integer
+        joined:
+          description: People who want to join at least one idea
+          format: int64
+          type: integer
+        upvotes:
+          format: int64
+          type: integer
+      required:
+        - ideas
+        - upvotes
+        - joined
+      type: object
+    GuestBody:
+      additionalProperties: false
+      properties:
+        exists:
+          description: Whether this browser has written yet; false until its first write
+          type: boolean
+        nickname:
+          description: The animal nickname it writes under, such as "🦊 Cáo Xám"; empty until it exists
+          type: string
+      required:
+        - exists
+        - nickname
+      type: object
+    HiddenInput:
+      additionalProperties: false
+      properties:
+        hidden:
+          description: true hides it from everyone but admins; false shows it again
+          type: boolean
+      required:
+        - hidden
+      type: object
+    IdeaBody:
+      additionalProperties: false
+      properties:
+        anonymous:
+          description: Shown by nickname; only an admin may reveal the account
+          type: boolean
+        author:
+          $ref: "#/components/schemas/AuthorBody"
+        challenge:
+          $ref: "#/components/schemas/ChallengeRef"
+          description: None for "Đề tự do"
+        commentCount:
+          format: int64
+          type: integer
+        createdAt:
+          format: date-time
+          type: string
+        description:
+          type: string
+        hidden:
+          description: Hidden from everyone but admins; only admins read it
+          type: boolean
+        id:
+          type: string
+        joinCount:
+          format: int64
+          type: integer
+        needs:
+          items:
+            $ref: "#/components/schemas/NeedBody"
+          type:
+            - array
+            - "null"
+        status:
+          enum:
+            - new
+            - under_review
+            - planned
+            - in_progress
+            - done
+          type: string
+        title:
+          type: string
+        voteCount:
+          format: int64
+          type: integer
+        voted:
+          description: Whether the viewer upvoted it
+          type: boolean
+      required:
+        - id
+        - title
+        - description
+        - needs
+        - status
+        - author
+        - anonymous
+        - voteCount
+        - commentCount
+        - joinCount
+        - voted
+        - hidden
+        - createdAt
+      type: object
+    IdeaDetailBody:
+      additionalProperties: false
+      properties:
+        anonymous:
+          description: Shown by nickname; only an admin may reveal the account
+          type: boolean
+        author:
+          $ref: "#/components/schemas/AuthorBody"
+        challenge:
+          $ref: "#/components/schemas/ChallengeRef"
+          description: None for "Đề tự do"
+        commentCount:
+          format: int64
+          type: integer
+        createdAt:
+          format: date-time
+          type: string
+        description:
+          type: string
+        hidden:
+          description: Hidden from everyone but admins; only admins read it
+          type: boolean
+        id:
+          type: string
+        joinCount:
+          format: int64
+          type: integer
+        joined:
+          description: Whether the signed-in viewer is among them
+          type: boolean
+        members:
+          description: Who wants to join, the first first
+          items:
+            $ref: "#/components/schemas/MemberBody"
+          type:
+            - array
+            - "null"
+        needs:
+          items:
+            $ref: "#/components/schemas/NeedBody"
+          type:
+            - array
+            - "null"
+        status:
+          enum:
+            - new
+            - under_review
+            - planned
+            - in_progress
+            - done
+          type: string
+        title:
+          type: string
+        voteCount:
+          format: int64
+          type: integer
+        voted:
+          description: Whether the viewer upvoted it
+          type: boolean
+      required:
+        - id
+        - title
+        - description
+        - needs
+        - status
+        - author
+        - anonymous
+        - voteCount
+        - commentCount
+        - joinCount
+        - voted
+        - hidden
+        - createdAt
+        - members
+        - joined
+      type: object
+    ListChallengesResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/ChallengeBody"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
+    ListCommentsResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/CommentBody"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
+    ListReportsResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/ReportBody"
+          type:
+            - array
+            - "null"
+        nextCursor:
+          type: string
+      required:
+        - items
+      type: object
+    ListSimilarIdeasResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/SimilarBody"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
+    MemberBody:
+      additionalProperties: false
+      properties:
+        accountId:
+          type: string
+        joinedAt:
+          format: date-time
+          type: string
+        name:
+          description: Empty until the person sets it
+          type: string
+        team:
+          type: string
+      required:
+        - accountId
+        - name
+        - team
+        - joinedAt
+      type: object
+    MembersBody:
+      additionalProperties: false
+      properties:
+        joined:
+          description: Whether the signed-in viewer is among them
+          type: boolean
+        members:
+          description: Who wants to join, the first first
+          items:
+            $ref: "#/components/schemas/MemberBody"
+          type:
+            - array
+            - "null"
+      required:
+        - members
+        - joined
+      type: object
+    NeedBody:
+      additionalProperties: false
+      properties:
+        kind:
+          enum:
+            - data
+            - api
+            - people
+            - budget
+            - tools
+            - other
+          type: string
+        text:
+          maxLength: 200
+          minLength: 1
+          type: string
+      required:
+        - kind
+        - text
+      type: object
+    PageBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/IdeaBody"
+          type:
+            - array
+            - "null"
+        nextCursor:
+          description: Send it as cursor for the next page; none on the last
+          type: string
+      required:
+        - items
+      type: object
     Problem:
       additionalProperties: false
       properties:
@@ -110,6 +598,95 @@ components:
         - status
         - code
       type: object
+    ReportBody:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        ideaId:
+          description: The reported idea, or the idea of the reported comment; nil when gone
+          type: string
+        note:
+          type: string
+        reason:
+          enum:
+            - abuse
+            - personal_info
+            - spam
+            - other
+          type: string
+        signedIn:
+          description: Whether the reporter was signed in
+          type: boolean
+        targetGone:
+          type: boolean
+        targetHidden:
+          type: boolean
+        targetId:
+          type: string
+        targetReports:
+          description: How many reports the target has in all
+          format: int64
+          type: integer
+        targetText:
+          description: The idea's title or the comment's words
+          type: string
+        targetType:
+          enum:
+            - idea
+            - comment
+          type: string
+      required:
+        - id
+        - targetType
+        - targetId
+        - ideaId
+        - targetText
+        - targetHidden
+        - targetGone
+        - targetReports
+        - reason
+        - note
+        - signedIn
+        - createdAt
+      type: object
+    ReportCommentRequest:
+      additionalProperties: false
+      properties:
+        note:
+          maxLength: 500
+          type: string
+        reason:
+          description: "abuse: \"Công kích, xúc phạm\"; personal_info: \"Lộ thông tin cá nhân\"; spam; other: \"Lý do khác\""
+          enum:
+            - abuse
+            - personal_info
+            - spam
+            - other
+          type: string
+      required:
+        - reason
+      type: object
+    ReportIdeaRequest:
+      additionalProperties: false
+      properties:
+        note:
+          maxLength: 500
+          type: string
+        reason:
+          description: "abuse: \"Công kích, xúc phạm\"; personal_info: \"Lộ thông tin cá nhân\"; spam; other: \"Lý do khác\""
+          enum:
+            - abuse
+            - personal_info
+            - spam
+            - other
+          type: string
+      required:
+        - reason
+      type: object
     RequestCodeInputBody:
       additionalProperties: false
       properties:
@@ -133,6 +710,38 @@ components:
       required:
         - challengeId
         - expiresAt
+      type: object
+    RevealInput:
+      additionalProperties: false
+      properties:
+        reason:
+          description: Why the admin looks ("Lý do xem?"); kept in the audit trail
+          maxLength: 500
+          minLength: 1
+          type: string
+      required:
+        - reason
+      type: object
+    RevealedBody:
+      additionalProperties: false
+      properties:
+        accountId:
+          type: string
+        displayName:
+          type: string
+        email:
+          type: string
+        revealedAt:
+          format: date-time
+          type: string
+        team:
+          type: string
+      required:
+        - accountId
+        - email
+        - displayName
+        - team
+        - revealedAt
       type: object
     SaveEmailSettingsInputBody:
       additionalProperties: false
@@ -180,6 +789,29 @@ components:
         - senderAddress
         - senderName
       type: object
+    SaveSiteSettingsRequest:
+      additionalProperties: false
+      properties:
+        heroEyebrow:
+          maxLength: 100
+          type: string
+        heroSubtitle:
+          maxLength: 500
+          type: string
+        heroTitle:
+          maxLength: 200
+          minLength: 1
+          type: string
+        productName:
+          maxLength: 100
+          minLength: 1
+          type: string
+      required:
+        - productName
+        - heroEyebrow
+        - heroTitle
+        - heroSubtitle
+      type: object
     SendTestEmailInputBody:
       additionalProperties: false
       properties:
@@ -205,6 +837,20 @@ components:
         - expiresAt
         - account
       type: object
+    SetIdeaStatusRequest:
+      additionalProperties: false
+      properties:
+        status:
+          enum:
+            - new
+            - under_review
+            - planned
+            - in_progress
+            - done
+          type: string
+      required:
+        - status
+      type: object
     SetProfileInputBody:
       additionalProperties: false
       properties:
@@ -219,6 +865,27 @@ components:
       required:
         - displayName
         - team
+      type: object
+    SettingsBody:
+      additionalProperties: false
+      properties:
+        heroEyebrow:
+          type: string
+        heroSubtitle:
+          type: string
+        heroTitle:
+          type: string
+        productName:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+        - productName
+        - heroEyebrow
+        - heroTitle
+        - heroSubtitle
+        - updatedAt
       type: object
     SignInInputBody:
       additionalProperties: false
@@ -244,6 +911,30 @@ components:
       required:
         - code
       type: object
+    SimilarBody:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        status:
+          enum:
+            - new
+            - under_review
+            - planned
+            - in_progress
+            - done
+          type: string
+        title:
+          type: string
+        voteCount:
+          format: int64
+          type: integer
+      required:
+        - id
+        - title
+        - status
+        - voteCount
+      type: object
     Violation:
       additionalProperties: false
       properties:
@@ -260,6 +951,18 @@ components:
       required:
         - detail
         - code
+      type: object
+    VoteOutputBody:
+      additionalProperties: false
+      properties:
+        voteCount:
+          format: int64
+          type: integer
+        voted:
+          type: boolean
+      required:
+        - voteCount
+        - voted
       type: object
   securitySchemes:
     bearer:
@@ -327,6 +1030,193 @@ paths:
       summary: Set the signed-in account's display name and team
       tags:
         - Accounts
+  /admin/challenges:
+    post:
+      operationId: createChallenge
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChallengeInputBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChallengeBody"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Add a challenge
+      tags:
+        - Admin
+  /admin/challenges/{challengeId}:
+    delete:
+      operationId: deleteChallenge
+      parameters:
+        - in: path
+          name: challengeId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Delete a challenge no idea answers
+      tags:
+        - Admin
+    put:
+      operationId: updateChallenge
+      parameters:
+        - in: path
+          name: challengeId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChallengeInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChallengeBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Change a challenge
+      tags:
+        - Admin
+  /admin/challenges/{challengeId}/cover:
+    put:
+      description: "The body is the image itself: JPEG, PNG or WebP, at most 5 MB."
+      operationId: setChallengeCover
+      parameters:
+        - in: path
+          name: challengeId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          image/*:
+            schema:
+              contentMediaType: application/octet-stream
+              format: binary
+              type: string
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChallengeBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Replace a challenge's cover image
+      tags:
+        - Admin
+  /admin/comments/{commentId}/hidden:
+    put:
+      operationId: setCommentHidden
+      parameters:
+        - in: path
+          name: commentId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HiddenInput"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Hide a comment from everyone but admins, or show it again
+      tags:
+        - Admin
+  /admin/comments/{postId}/author-reveals:
+    post:
+      description: Each look is written to the audit trail with the admin, the time, the post and the reason.
+      operationId: revealCommentAuthor
+      parameters:
+        - in: path
+          name: postId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevealInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RevealedBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Show the account behind an anonymous comment
+      tags:
+        - Admin
   /admin/email-settings:
     get:
       operationId: getEmailSettings
@@ -414,6 +1304,209 @@ paths:
       summary: Send one email through the settings saved, to an address or to oneself
       tags:
         - Admin
+  /admin/ideas:
+    get:
+      operationId: listAdminIdeas
+      parameters:
+        - description: Only the hidden ideas
+          explode: false
+          in: query
+          name: hidden
+          schema:
+            description: Only the hidden ideas
+            type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: One page of every idea, hidden ones included
+      tags:
+        - Admin
+  /admin/ideas/{ideaId}/hidden:
+    put:
+      operationId: setIdeaHidden
+      parameters:
+        - in: path
+          name: ideaId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HiddenInput"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Hide an idea from everyone but admins, or show it again
+      tags:
+        - Admin
+  /admin/ideas/{ideaId}/status:
+    put:
+      operationId: setIdeaStatus
+      parameters:
+        - in: path
+          name: ideaId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetIdeaStatusRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdeaBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Move an idea to another status
+      tags:
+        - Admin
+  /admin/ideas/{postId}/author-reveals:
+    post:
+      description: Each look is written to the audit trail with the admin, the time, the post and the reason.
+      operationId: revealIdeaAuthor
+      parameters:
+        - in: path
+          name: postId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevealInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RevealedBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Show the account behind an anonymous idea ("Xem người đăng")
+      tags:
+        - Admin
+  /admin/reports:
+    get:
+      operationId: listReports
+      parameters:
+        - explode: false
+          in: query
+          name: targetType
+          schema:
+            enum:
+              - idea
+              - comment
+            type: string
+        - explode: false
+          in: query
+          name: cursor
+          schema:
+            maxLength: 40
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            format: int64
+            maximum: 100
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListReportsResponse"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: One page of reports, the latest first, with what each reports
+      tags:
+        - Admin
+  /admin/site-settings:
+    put:
+      operationId: saveSiteSettings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveSiteSettingsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Replace the site's own words ("Cài đặt trang")
+      tags:
+        - Admin
   /auth/sessions:
     post:
       description: Creates the account on its first sign-in. The web asks for the session in a cookie.
@@ -494,5 +1587,648 @@ paths:
       summary: Email a six-digit sign-in code
       tags:
         - Sign-in
+  /challenges:
+    get:
+      operationId: listChallenges
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListChallengesResponse"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: Every challenge, the open ones first
+      tags:
+        - Challenges
+  /challenges/{challengeId}/cover:
+    get:
+      operationId: getChallengeCover
+      parameters:
+        - in: path
+          name: challengeId
+          required: true
+          schema:
+            type: string
+        - description: The version in coverUrl
+          explode: false
+          in: query
+          name: v
+          schema:
+            description: The version in coverUrl
+            type: string
+      responses:
+        "200":
+          content:
+            image/jpeg: {}
+            image/png: {}
+            image/webp: {}
+          description: The image
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Content-Security-Policy:
+              schema:
+                type: string
+            Content-Type:
+              schema:
+                type: string
+            X-Content-Type-Options:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: A challenge's cover image
+      tags:
+        - Challenges
+  /challenges/{slug}:
+    get:
+      description: Its ideas are listed by listIdeas with challengeId.
+      operationId: getChallenge
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            maxLength: 80
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChallengeBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: One challenge
+      tags:
+        - Challenges
+  /comments/{targetId}/reports:
+    post:
+      description: A second report of the same post from the same browser changes nothing.
+      operationId: reportComment
+      parameters:
+        - in: path
+          name: targetId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportCommentRequest"
+        required: true
+      responses:
+        "204":
+          description: No Content
+          headers:
+            Set-Cookie:
+              schema:
+                description: The guest cookie, when this report made the guest
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - {}
+        - bearer: []
+        - cookie: []
+      summary: Report a comment ("Báo cáo")
+      tags:
+        - Moderation
+  /guest:
+    get:
+      operationId: getGuest
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestBody"
+          description: OK
+          headers:
+            Set-Cookie:
+              schema:
+                description: The guest cookie, when this call made the guest
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: This browser's guest nickname, if it has one
+      tags:
+        - Guests
+    post:
+      description: Sets the signed, httpOnly guest cookie on the first call. Every write makes the guest the same way.
+      operationId: ensureGuest
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestBody"
+          description: OK
+          headers:
+            Set-Cookie:
+              schema:
+                description: The guest cookie, when this call made the guest
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: Give this browser a guest nickname, or return the one it has
+      tags:
+        - Guests
+  /guest/reroll:
+    post:
+      description: Posts written before keep the nickname they were written under.
+      operationId: rerollGuest
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestBody"
+          description: OK
+          headers:
+            Set-Cookie:
+              schema:
+                description: The guest cookie, when this call made the guest
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: Give this browser another nickname
+      tags:
+        - Guests
+  /ideas:
+    get:
+      operationId: listIdeas
+      parameters:
+        - description: "trending: upvotes over age in days; top: most upvotes; new: newest"
+          explode: false
+          in: query
+          name: sort
+          schema:
+            default: trending
+            description: "trending: upvotes over age in days; top: most upvotes; new: newest"
+            enum:
+              - trending
+              - top
+              - new
+            type: string
+        - description: Full-text and trigram search of titles and descriptions
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Full-text and trigram search of titles and descriptions
+            maxLength: 200
+            type: string
+        - description: Only the ideas of this challenge
+          explode: false
+          in: query
+          name: challengeId
+          schema:
+            description: Only the ideas of this challenge
+            type: string
+        - description: Only the ideas of no challenge ("Đề tự do")
+          explode: false
+          in: query
+          name: free
+          schema:
+            description: Only the ideas of no challenge ("Đề tự do")
+            type: boolean
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - new
+              - under_review
+              - planned
+              - in_progress
+              - done
+            type: string
+        - description: nextCursor of the page before
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: nextCursor of the page before
+            maxLength: 40
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 20
+            format: int64
+            maximum: 50
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - {}
+        - bearer: []
+        - cookie: []
+      summary: One page of the feed
+      tags:
+        - Ideas
+    post:
+      description: Signed in, it is shown by the account's name and team unless anonymous; as a guest, by the browser's nickname. The text may hold no blocked word, phone number, email address or ID number.
+      operationId: createIdea
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateIdeaRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdeaBody"
+          description: Created
+          headers:
+            Set-Cookie:
+              schema:
+                description: The guest cookie, when this post made the guest
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - {}
+        - bearer: []
+        - cookie: []
+      summary: Post an idea
+      tags:
+        - Ideas
+  /ideas/similar:
+    get:
+      description: A title shorter than five characters finds none.
+      operationId: listSimilarIdeas
+      parameters:
+        - explode: false
+          in: query
+          name: title
+          schema:
+            maxLength: 200
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListSimilarIdeasResponse"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: Up to five ideas whose title is close to a draft's
+      tags:
+        - Ideas
+  /ideas/stats:
+    get:
+      operationId: getIdeaStats
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetIdeaStatsResponse"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: "The headline numbers: ideas, upvotes, people who joined one"
+      tags:
+        - Ideas
+  /ideas/{ideaId}:
+    get:
+      operationId: getIdea
+      parameters:
+        - in: path
+          name: ideaId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdeaDetailBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - {}
+        - bearer: []
+        - cookie: []
+      summary: One idea with who wants to join it
+      tags:
+        - Ideas
+  /ideas/{ideaId}/comments:
+    get:
+      operationId: listComments
+      parameters:
+        - in: path
+          name: ideaId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListCommentsResponse"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - {}
+        - bearer: []
+        - cookie: []
+      summary: The comments of an idea, each top-level one with its replies
+      tags:
+        - Ideas
+    post:
+      description: "A reply to a reply answers its top-level comment: threads are one level deep. The same author rules and filter as an idea."
+      operationId: createComment
+      parameters:
+        - in: path
+          name: ideaId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCommentRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommentBody"
+          description: Created
+          headers:
+            Set-Cookie:
+              schema:
+                description: The guest cookie, when this comment made the guest
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - {}
+        - bearer: []
+        - cookie: []
+      summary: Comment on an idea, or reply to a comment
+      tags:
+        - Ideas
+  /ideas/{ideaId}/join:
+    delete:
+      operationId: leaveIdea
+      parameters:
+        - in: path
+          name: ideaId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MembersBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Take back wanting to join an idea
+      tags:
+        - Ideas
+    put:
+      operationId: joinIdea
+      parameters:
+        - in: path
+          name: ideaId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MembersBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Say the signed-in person wants to join an idea ("Tôi muốn tham gia")
+      tags:
+        - Ideas
+  /ideas/{ideaId}/vote:
+    delete:
+      operationId: unvoteIdea
+      parameters:
+        - in: path
+          name: ideaId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VoteOutputBody"
+          description: OK
+          headers:
+            Set-Cookie:
+              schema:
+                description: The guest cookie, when this vote made the guest
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - {}
+        - bearer: []
+        - cookie: []
+      summary: Take an upvote back
+      tags:
+        - Ideas
+    put:
+      operationId: voteIdea
+      parameters:
+        - in: path
+          name: ideaId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VoteOutputBody"
+          description: OK
+          headers:
+            Set-Cookie:
+              schema:
+                description: The guest cookie, when this vote made the guest
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - {}
+        - bearer: []
+        - cookie: []
+      summary: Upvote an idea, once per account or browser
+      tags:
+        - Ideas
+  /ideas/{targetId}/reports:
+    post:
+      description: A second report of the same post from the same browser changes nothing.
+      operationId: reportIdea
+      parameters:
+        - in: path
+          name: targetId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportIdeaRequest"
+        required: true
+      responses:
+        "204":
+          description: No Content
+          headers:
+            Set-Cookie:
+              schema:
+                description: The guest cookie, when this report made the guest
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - {}
+        - bearer: []
+        - cookie: []
+      summary: Report an idea ("Báo cáo")
+      tags:
+        - Moderation
+  /site-settings:
+    get:
+      operationId: getSiteSettings
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: "The site's own words: the product's name and the hero's"
+      tags:
+        - Site
 servers:
   - url: /api

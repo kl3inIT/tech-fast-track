@@ -1,0 +1,63 @@
+package guest
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+)
+
+type guestBody struct {
+	Exists   bool   `json:"exists"   doc:"Whether this browser has written yet; false until its first write"`
+	Nickname string `json:"nickname" doc:"The animal nickname it writes under, such as \"🦊 Cáo Xám\"; empty until it exists"`
+}
+
+type guestOutput struct {
+	SetCookie []http.Cookie `header:"Set-Cookie" doc:"The guest cookie, when this call made the guest"`
+	Body      guestBody
+}
+
+// RegisterOperations adds the module's operations to api.
+func RegisterOperations(api huma.API, s *Service) {
+	tags := []string{"Guests"}
+
+	huma.Register(api, huma.Operation{
+		OperationID: "getGuest", Method: http.MethodGet, Path: "/guest",
+		Summary: "This browser's guest nickname, if it has one", Tags: tags,
+	}, func(ctx context.Context, _ *struct{}) (*guestOutput, error) {
+		g, ok, err := s.Current(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		return &guestOutput{Body: guestBody{Exists: ok, Nickname: g.Nickname}}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "ensureGuest", Method: http.MethodPost, Path: "/guest",
+		Summary:     "Give this browser a guest nickname, or return the one it has",
+		Description: "Sets the signed, httpOnly guest cookie on the first call. Every write makes the guest the same way.",
+		Tags:        tags,
+	}, func(ctx context.Context, _ *struct{}) (*guestOutput, error) {
+		g, cookies, err := s.Ensure(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		return &guestOutput{SetCookie: cookies, Body: guestBody{Exists: true, Nickname: g.Nickname}}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "rerollGuest", Method: http.MethodPost, Path: "/guest/reroll",
+		Summary:     "Give this browser another nickname",
+		Description: "Posts written before keep the nickname they were written under.",
+		Tags:        tags,
+	}, func(ctx context.Context, _ *struct{}) (*guestOutput, error) {
+		g, cookies, err := s.Reroll(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		return &guestOutput{SetCookie: cookies, Body: guestBody{Exists: true, Nickname: g.Nickname}}, nil
+	})
+}
