@@ -829,6 +829,14 @@ func checkHiddenIdea(t *testing.T, svc service, admin http.Header, idea ideaResp
 		t.Errorf("the admin list of hidden ideas: %+v", adminPage.Items)
 	}
 
+	var firstPage ideaPage
+
+	send(t, http.MethodGet, svc.api+"/admin/ideas?limit=1&sort=new", admin, nil).decode(t, http.StatusOK, &firstPage)
+
+	if len(firstPage.Items) != 1 || firstPage.NextCursor == "" {
+		t.Errorf("the admin list by one: %d items, cursor %q", len(firstPage.Items), firstPage.NextCursor)
+	}
+
 	hide("/admin/ideas/"+idea.ID+"/hidden", false)
 	hide("/admin/comments/"+c.ID+"/hidden", false)
 
