@@ -12,10 +12,17 @@ import (
 //go:embed blocked_words.txt
 var blockedWordsFile string
 
-// blockedWords holds each blocked word or phrase between spaces, so it
-// matches whole words of a text written the same way.
-var blockedWords = func() []string {
-	var out []string
+// blockedWord matches one entry of the list as whole words, each letter
+// repeated once or more. An entry whose only non-ASCII letter is đ is matched
+// against the folded text too; one with other diacritics only as written,
+// since folded it would hit common words (lồn/lớn, buồi/buổi, cặc/các).
+type blockedWord struct {
+	pattern *regexp.Regexp
+	folded  bool
+}
+
+var blockedWords = func() []blockedWord {
+	var out []blockedWord
 
 	for line := range strings.SplitSeq(blockedWordsFile, "\n") {
 		line = strings.TrimSpace(line)
@@ -23,39 +30,72 @@ var blockedWords = func() []string {
 			continue
 		}
 
-		out = append(out, " "+strings.Join(words(line), " ")+" ")
+		line = strings.ToLower(norm.NFC.String(line))
+		folded := !strings.ContainsFunc(line, func(r rune) bool { return r > unicode.MaxASCII && r != 'đ' })
+
+		var parts []string
+
+		for word := range strings.FieldsSeq(line) {
+			if folded {
+				word = fold(word)
+			}
+
+			var b strings.Builder
+			for _, r := range word {
+				b.WriteString(regexp.QuoteMeta(string(r)) + "+")
+			}
+
+			parts = append(parts, b.String())
+		}
+
+		out = append(out, blockedWord{
+			pattern: regexp.MustCompile(" " + strings.Join(parts, " ") + " "),
+			folded:  folded,
+		})
 	}
 
 	return out
 }()
 
+const octet = `(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)`
+
 var (
 	emailPattern = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}`)
-	// A Vietnamese phone number: 0 or +84 and nine digits, spaces, dots or
-	// hyphens allowed between them, not inside a longer number.
-	phonePattern = regexp.MustCompile(`(^|[^\d])(\+?84|0)([ .\-]?\d){9}([^\d]|$)`)
-	// An identity card number: 9 digits (CMND) or 12 (CCCD) on their own.
-	idNumberPattern = regexp.MustCompile(`(^|[^\d])(\d{12}|\d{9})([^\d]|$)`)
+	// A run of digits with spaces, dots, dashes, brackets, slashes or "+"
+	// between them, read as one number: libphonenumber's VALID_PUNCTUATION.
+	digitRunPattern = regexp.MustCompile(`\d(?:[\s.\-()/+]*\d)*`)
+	// A date or an IPv4 address; it is not read as a number, nor joined to
+	// one next to it ("16/12/2026 9 giờ").
+	dateOrIPPattern = regexp.MustCompile(`(^|[^\d.])(\d{1,2}[/.\-]\d{1,2}[/.\-]\d{4}|` + octet + `(\.` + octet + `){3})([^\d]|$)`)
+	// An amount with dots between thousands, such as 100.000.000.
+	amountPattern = regexp.MustCompile(`^[1-9]\d{0,2}(\.\d{3})+$`)
+	// A Vietnamese number with 0 or 84 before it: a mobile number has nine
+	// digits after that, a landline ten starting with 2 (libphonenumber VN).
+	phonePattern = regexp.MustCompile(`^(84|0)([35789]\d{8}|2\d{9})`)
+	// An identity card number: 9 digits (CMND) or 12 (CCCD).
+	idNumberPattern = regexp.MustCompile(`^(\d{12}|\d{9})$`)
+	nonDigit        = regexp.MustCompile(`\D`)
 )
 
 // checkContent refuses text with a blocked word, a phone number, an email
 // address or an identity card number.
 func checkContent(texts ...string) error {
 	for _, text := range texts {
-		text = norm.NFC.String(text)
+		text = norm.NFKC.String(text)
 
-		switch {
-		case emailPattern.MatchString(text):
+		if emailPattern.MatchString(text) {
 			return ErrEmail
-		case phonePattern.MatchString(text):
-			return ErrPhone
-		case idNumberPattern.MatchString(text):
-			return ErrIDNumber
+		}
+
+		if err := checkNumbers(text); err != nil {
+			return err
 		}
 
 		joined := " " + strings.Join(words(text), " ") + " "
+		folded := fold(joined)
+
 		for _, w := range blockedWords {
-			if strings.Contains(joined, w) {
+			if w.pattern.MatchString(joined) || (w.folded && w.pattern.MatchString(folded)) {
 				return ErrProfanity
 			}
 		}
@@ -64,12 +104,87 @@ func checkContent(texts ...string) error {
 	return nil
 }
 
-// words splits text into its words in lower case; a "*" stays in a word, so
-// a masked spelling on the list matches.
+func checkNumbers(text string) error {
+	text = dateOrIPPattern.ReplaceAllString(text, "$1 , $5")
+
+	for _, run := range digitRunPattern.FindAllString(text, -1) {
+		if amountPattern.MatchString(run) {
+			continue
+		}
+
+		digits := nonDigit.ReplaceAllString(run, "")
+
+		switch {
+		case phonePattern.MatchString(digits):
+			return ErrPhone
+		case idNumberPattern.MatchString(digits):
+			return ErrIDNumber
+		}
+	}
+
+	return nil
+}
+
+// leet reads digits and symbols written for letters, from obscenity's
+// resolve-leetspeak dictionary.
+var leet = map[rune]rune{
+	'4': 'a', '@': 'a', '3': 'e', '6': 'g', '1': 'i', '0': 'o',
+	'5': 's', '$': 's', '7': 't', '2': 'z',
+}
+
+// words splits text into its words in lower case. A "*" stays in a word, so
+// a masked spelling on the list matches; in a word with a letter, leetspeak
+// is read as letters; letters written one by one ("v.c.l", "đ m") are joined.
 func words(text string) []string {
-	return strings.FieldsFunc(strings.ToLower(norm.NFC.String(text)), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.Is(unicode.Mn, r) && r != '*'
+	fields := strings.FieldsFunc(strings.ToLower(norm.NFC.String(text)), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.Is(unicode.Mn, r) && r != '*' && r != '@' && r != '$'
 	})
+
+	var (
+		out    []string
+		single bool
+	)
+
+	for _, f := range fields {
+		if strings.ContainsFunc(f, unicode.IsLetter) {
+			f = strings.Map(func(r rune) rune {
+				if l, ok := leet[r]; ok {
+					return l
+				}
+
+				return r
+			}, f)
+		}
+
+		one := len([]rune(f)) == 1 && strings.ContainsFunc(f, unicode.IsLetter)
+		if one && single {
+			out[len(out)-1] += f
+			continue
+		}
+
+		single = one
+
+		out = append(out, f)
+	}
+
+	return out
+}
+
+// fold removes Vietnamese diacritics and writes đ as d.
+func fold(text string) string {
+	var b strings.Builder
+
+	for _, r := range norm.NFD.String(text) {
+		switch {
+		case unicode.Is(unicode.Mn, r):
+		case r == 'đ':
+			b.WriteRune('d')
+		default:
+			b.WriteRune(r)
+		}
+	}
+
+	return norm.NFC.String(b.String())
 }
 
 // CheckContent refuses text the filter of ideas and comments refuses, for

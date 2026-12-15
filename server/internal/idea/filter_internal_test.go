@@ -78,6 +78,7 @@ func TestCheckContent(t *testing.T) {
 		{"Vốn 1,5 tỷ", nil},
 		{"100 người trong 3 tháng", nil},
 		{"Phiên bản v1.2.3", nil},
+		{"Máy chủ 203.0.113.40 và 192.168.100.200 chạy chậm.", nil},
 		{"Bản 2.10.15 ra ngày 03/04", nil},
 		{"Mã ABC123, OTP 123456, phòng 302", nil},
 		{"Mạng 4G, 5G, B2B, Q1/2026, H2O", nil},
