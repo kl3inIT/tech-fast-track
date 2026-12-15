@@ -28,6 +28,10 @@ var (
 		VI: "Bạn đã xin perk này rồi. Yêu cầu đang được xử lý.",
 		EN: "You already have a pending request for this perk.",
 	})
+	ErrAlreadyApproved = platform.NewFailure("PERK_REQUEST_APPROVED", platform.CategoryConflict, platform.Words{
+		VI: "Perk này đã được duyệt cho bạn rồi.",
+		EN: "The perk was approved for you already.",
+	})
 	ErrRequestNotFound = platform.NewFailure("PERK_REQUEST_NOT_FOUND", platform.CategoryNotFound, platform.Words{
 		VI: "Không tìm thấy yêu cầu này.",
 		EN: "The request does not exist.",

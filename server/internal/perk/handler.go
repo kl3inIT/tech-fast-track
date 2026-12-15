@@ -15,20 +15,27 @@ import (
 // tags groups the module's operations in the contract.
 var tags = []string{"Perks"}
 
-// perkBody is a perk as the API answers it.
-type perkBody struct {
-	ID              uuid.UUID `json:"id"`
-	Name            string    `json:"name"`
-	Description     string    `json:"description"`
-	Offer           string    `json:"offer"           doc:"The offer in a few words, such as \"Miễn phí 3 tháng\""`
-	Category        string    `json:"category"        doc:"Free text; the web picks an icon by it"`
-	Steps           []string  `json:"steps"           doc:"How to claim it, in order"`
-	Featured        bool      `json:"featured"`
-	Status          string    `json:"status"          enum:"active,archived"`
-	SortOrder       int       `json:"sortOrder"`
-	LogoURL         string    `json:"logoUrl,omitempty" doc:"The logo, versioned so it is cached for ever; none without a logo"`
-	PendingRequests int       `json:"pendingRequests" doc:"Requests waiting for an admin"`
-	CreatedAt       time.Time `json:"createdAt"`
+// PerkBody is a perk as the public API answers it; exported so the admin body
+// embeds its fields in the contract.
+type PerkBody struct {
+	ID          uuid.UUID `json:"id"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	Offer       string    `json:"offer"           doc:"The offer in a few words, such as \"Miễn phí 3 tháng\""`
+	Category    string    `json:"category"        doc:"Free text; the web picks an icon by it"`
+	Steps       []string  `json:"steps"           doc:"How to claim it, in order"`
+	Featured    bool      `json:"featured"`
+	Status      string    `json:"status"          enum:"active,archived"`
+	SortOrder   int       `json:"sortOrder"`
+	LogoURL     string    `json:"logoUrl,omitempty" doc:"The logo, versioned so it is cached for ever; none without a logo"`
+	CreatedAt   time.Time `json:"createdAt"`
+}
+
+// adminPerkBody is a perk as admins read it.
+type adminPerkBody struct {
+	PerkBody
+
+	PendingRequests int `json:"pendingRequests" doc:"Requests waiting for an admin"`
 }
 
 func logoURL(id uuid.UUID, updated *time.Time) string {
@@ -39,27 +46,45 @@ func logoURL(id uuid.UUID, updated *time.Time) string {
 	return "/api/perks/" + id.String() + "/logo?v=" + strconv.FormatInt(updated.UnixMilli(), 36)
 }
 
-func bodyOf(p Perk) perkBody {
-	return perkBody{
+func bodyOf(p Perk) PerkBody {
+	return PerkBody{
 		ID: p.ID, Name: p.Name, Description: p.Description, Offer: p.Offer, Category: p.Category, Steps: p.Steps,
 		Featured: p.Featured, Status: p.Status, SortOrder: p.SortOrder, LogoURL: logoURL(p.ID, p.LogoUpdatedAt),
-		PendingRequests: p.PendingRequests, CreatedAt: p.CreatedAt,
+		CreatedAt: p.CreatedAt,
 	}
 }
 
+func adminBodyOf(p Perk) adminPerkBody {
+	return adminPerkBody{PerkBody: bodyOf(p), PendingRequests: p.PendingRequests}
+}
+
 type perkOutput struct {
-	Body perkBody
+	Body adminPerkBody
 }
 
 type perksBody struct {
-	Items      []perkBody `json:"items"`
+	Items      []PerkBody `json:"items"`
 	Categories []string   `json:"categories" doc:"The categories of the perks listed, in their order"`
 }
 
 func perksOf(list []Perk) perksBody {
-	out := perksBody{Items: make([]perkBody, 0, len(list)), Categories: Categories(list)}
+	out := perksBody{Items: make([]PerkBody, 0, len(list)), Categories: Categories(list)}
 	for _, p := range list {
 		out.Items = append(out.Items, bodyOf(p))
+	}
+
+	return out
+}
+
+type adminPerksBody struct {
+	Items      []adminPerkBody `json:"items"`
+	Categories []string        `json:"categories" doc:"The categories of the perks listed, in their order"`
+}
+
+func adminPerksOf(list []Perk) adminPerksBody {
+	out := adminPerksBody{Items: make([]adminPerkBody, 0, len(list)), Categories: Categories(list)}
+	for _, p := range list {
+		out.Items = append(out.Items, adminBodyOf(p))
 	}
 
 	return out
@@ -238,13 +263,13 @@ func RegisterAdminOperations(admin huma.API, s *Service) {
 	huma.Register(admin, huma.Operation{
 		OperationID: "listAdminPerks", Method: http.MethodGet, Path: "/perks",
 		Summary: "Every perk, archived ones included",
-	}, func(ctx context.Context, _ *struct{}) (*struct{ Body perksBody }, error) {
+	}, func(ctx context.Context, _ *struct{}) (*struct{ Body adminPerksBody }, error) {
 		list, err := s.ListAll(ctx)
 		if err != nil {
 			return nil, err
 		}
 
-		return &struct{ Body perksBody }{Body: perksOf(list)}, nil
+		return &struct{ Body adminPerksBody }{Body: adminPerksOf(list)}, nil
 	})
 
 	huma.Register(admin, huma.Operation{
@@ -256,7 +281,7 @@ func RegisterAdminOperations(admin huma.API, s *Service) {
 			return nil, err
 		}
 
-		return &perkOutput{Body: bodyOf(p)}, nil
+		return &perkOutput{Body: adminBodyOf(p)}, nil
 	})
 
 	huma.Register(admin, huma.Operation{
@@ -272,7 +297,7 @@ func RegisterAdminOperations(admin huma.API, s *Service) {
 			return nil, err
 		}
 
-		return &perkOutput{Body: bodyOf(p)}, nil
+		return &perkOutput{Body: adminBodyOf(p)}, nil
 	})
 
 	huma.Register(admin, huma.Operation{
@@ -300,7 +325,7 @@ func RegisterAdminOperations(admin huma.API, s *Service) {
 			return nil, err
 		}
 
-		return &perkOutput{Body: bodyOf(p)}, nil
+		return &perkOutput{Body: adminBodyOf(p)}, nil
 	})
 
 	huma.Register(admin, huma.Operation{

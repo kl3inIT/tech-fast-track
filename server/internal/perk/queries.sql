@@ -19,6 +19,11 @@ SELECT p.id, p.name, p.offer, p.category, l.updated_at AS logo_updated_at
 FROM perk_perks p LEFT JOIN perk_logos l ON l.perk_id = p.id
 WHERE p.id = ANY(@ids::uuid[]);
 
+-- name: LockFeatured :exec
+-- Serializes featuring until the transaction ends, so two admins featuring
+-- at once end with the later one featured, not a unique violation.
+SELECT pg_advisory_xact_lock(hashtextextended('perk:featured', 0));
+
 -- name: UnfeatureOthers :exec
 UPDATE perk_perks SET featured = false, updated_at = now() WHERE featured AND id <> @id;
 
@@ -32,6 +37,14 @@ UPDATE perk_perks
 SET name = @name, description = @description, offer = @offer, category = @category, steps = @steps,
     featured = @featured, status = @status, sort_order = @sort_order, updated_at = now()
 WHERE id = @id;
+
+-- name: LockPerk :one
+-- Holds the perk until the transaction ends, so it is not archived or
+-- deleted while a request for it is kept.
+SELECT name, status FROM perk_perks WHERE id = @id FOR SHARE;
+
+-- name: LockPerkForDelete :one
+SELECT name FROM perk_perks WHERE id = @id FOR UPDATE;
 
 -- name: DeletePerk :execrows
 DELETE FROM perk_perks p WHERE p.id = @id AND NOT EXISTS (SELECT 1 FROM perk_requests r WHERE r.perk_id = p.id);
@@ -51,6 +64,11 @@ SELECT content_type, data FROM perk_logos WHERE perk_id = @perk_id;
 INSERT INTO perk_requests (perk_id, account_id, idea_id, purpose)
 VALUES (@perk_id, @account_id, @idea_id, @purpose)
 RETURNING id;
+
+-- name: HasApprovedRequest :one
+SELECT EXISTS (
+    SELECT 1 FROM perk_requests WHERE perk_id = @perk_id AND account_id = @account_id AND status = 'approved'
+);
 
 -- name: GetRequest :one
 SELECT id, perk_id, account_id, idea_id, purpose, status, admin_note, decided_by, decided_at, created_at

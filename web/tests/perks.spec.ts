@@ -237,7 +237,9 @@ test("an admin whose logo the server refuses fixes it and saves the same perk, n
   await page.getByRole("button", { name: "Thêm perk" }).click()
   await page.getByLabel("Tên perk").fill(perkName)
   // Typed as PNG, so only the server's sniffing refuses it, after the perk is created.
-  await page.getByLabel("Logo").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from("not a png") })
+  await page
+    .getByLabel("Logo")
+    .setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from("not a png") })
   await page.getByRole("button", { name: "Lưu perk" }).click()
   await expect(page.getByText("Logo phải là ảnh JPEG, PNG hoặc WebP, tối đa 1 MB.")).toBeVisible()
 

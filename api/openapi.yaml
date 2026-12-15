@@ -25,6 +25,81 @@ components:
         - displayName
         - team
       type: object
+    AdminPerkBody:
+      additionalProperties: false
+      properties:
+        category:
+          description: Free text; the web picks an icon by it
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        description:
+          type: string
+        featured:
+          type: boolean
+        id:
+          type: string
+        logoUrl:
+          description: The logo, versioned so it is cached for ever; none without a logo
+          type: string
+        name:
+          type: string
+        offer:
+          description: The offer in a few words, such as "Miễn phí 3 tháng"
+          type: string
+        pendingRequests:
+          description: Requests waiting for an admin
+          format: int64
+          type: integer
+        sortOrder:
+          format: int64
+          type: integer
+        status:
+          enum:
+            - active
+            - archived
+          type: string
+        steps:
+          description: How to claim it, in order
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+      required:
+        - pendingRequests
+        - id
+        - name
+        - description
+        - offer
+        - category
+        - steps
+        - featured
+        - status
+        - sortOrder
+        - createdAt
+      type: object
+    AdminPerksBody:
+      additionalProperties: false
+      properties:
+        categories:
+          description: The categories of the perks listed, in their order
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        items:
+          items:
+            $ref: "#/components/schemas/AdminPerkBody"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+        - categories
+      type: object
     AuthorBody:
       additionalProperties: false
       properties:
@@ -667,10 +742,6 @@ components:
         offer:
           description: The offer in a few words, such as "Miễn phí 3 tháng"
           type: string
-        pendingRequests:
-          description: Requests waiting for an admin
-          format: int64
-          type: integer
         sortOrder:
           format: int64
           type: integer
@@ -696,7 +767,6 @@ components:
         - featured
         - status
         - sortOrder
-        - pendingRequests
         - createdAt
       type: object
     PerkIdeaBody:
@@ -1914,7 +1984,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PerksBody"
+                $ref: "#/components/schemas/AdminPerksBody"
           description: OK
         default:
           content:
@@ -1941,7 +2011,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PerkBody"
+                $ref: "#/components/schemas/AdminPerkBody"
           description: Created
         default:
           content:
@@ -1998,7 +2068,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PerkBody"
+                $ref: "#/components/schemas/AdminPerkBody"
           description: OK
         default:
           content:
@@ -2035,7 +2105,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PerkBody"
+                $ref: "#/components/schemas/AdminPerkBody"
           description: OK
         default:
           content:

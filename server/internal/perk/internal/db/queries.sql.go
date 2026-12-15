@@ -184,6 +184,24 @@ func (q *Queries) GetRequest(ctx context.Context, id uuid.UUID) (PerkRequest, er
 	return i, err
 }
 
+const hasApprovedRequest = `-- name: HasApprovedRequest :one
+SELECT EXISTS (
+    SELECT 1 FROM perk_requests WHERE perk_id = $1 AND account_id = $2 AND status = 'approved'
+)
+`
+
+type HasApprovedRequestParams struct {
+	PerkID    uuid.UUID
+	AccountID uuid.UUID
+}
+
+func (q *Queries) HasApprovedRequest(ctx context.Context, arg HasApprovedRequestParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasApprovedRequest, arg.PerkID, arg.AccountID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertPerk = `-- name: InsertPerk :one
 INSERT INTO perk_perks (name, description, offer, category, steps, featured, status, sort_order)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -382,6 +400,46 @@ func (q *Queries) ListRequestsOfAccount(ctx context.Context, accountID uuid.UUID
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockFeatured = `-- name: LockFeatured :exec
+SELECT pg_advisory_xact_lock(hashtextextended('perk:featured', 0))
+`
+
+// Serializes featuring until the transaction ends, so two admins featuring
+// at once end with the later one featured, not a unique violation.
+func (q *Queries) LockFeatured(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockFeatured)
+	return err
+}
+
+const lockPerk = `-- name: LockPerk :one
+SELECT name, status FROM perk_perks WHERE id = $1 FOR SHARE
+`
+
+type LockPerkRow struct {
+	Name   string
+	Status string
+}
+
+// Holds the perk until the transaction ends, so it is not archived or
+// deleted while a request for it is kept.
+func (q *Queries) LockPerk(ctx context.Context, id uuid.UUID) (LockPerkRow, error) {
+	row := q.db.QueryRow(ctx, lockPerk, id)
+	var i LockPerkRow
+	err := row.Scan(&i.Name, &i.Status)
+	return i, err
+}
+
+const lockPerkForDelete = `-- name: LockPerkForDelete :one
+SELECT name FROM perk_perks WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockPerkForDelete(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, lockPerkForDelete, id)
+	var name string
+	err := row.Scan(&name)
+	return name, err
 }
 
 const unfeatureOthers = `-- name: UnfeatureOthers :exec

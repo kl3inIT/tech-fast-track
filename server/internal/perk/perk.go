@@ -245,8 +245,8 @@ func (s *Service) Create(ctx context.Context, in Input) (Perk, error) {
 
 	err = s.inTx(ctx, func(q *db.Queries, tx pgx.Tx) error {
 		if p.Featured {
-			if err := q.UnfeatureOthers(ctx, uuid.Nil); err != nil {
-				return fmt.Errorf("unfeaturing: %w", err)
+			if err := unfeatureOthers(ctx, q, uuid.Nil); err != nil {
+				return err
 			}
 		}
 
@@ -277,8 +277,8 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, in Input) (Perk, err
 
 	err = s.inTx(ctx, func(q *db.Queries, tx pgx.Tx) error {
 		if p.Featured {
-			if err := q.UnfeatureOthers(ctx, id); err != nil {
-				return fmt.Errorf("unfeaturing: %w", err)
+			if err := unfeatureOthers(ctx, q, id); err != nil {
+				return err
 			}
 		}
 
@@ -310,12 +310,16 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 		return err
 	}
 
-	p, err := s.byID(ctx, id)
-	if err != nil {
-		return err
-	}
-
 	return s.inTx(ctx, func(q *db.Queries, tx pgx.Tx) error {
+		name, err := q.LockPerkForDelete(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrPerkNotFound
+		}
+
+		if err != nil {
+			return fmt.Errorf("reading the perk: %w", err)
+		}
+
 		n, err := q.DeletePerk(ctx, id)
 		if err != nil {
 			return fmt.Errorf("deleting the perk: %w", err)
@@ -325,8 +329,21 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 			return ErrHasRequests
 		}
 
-		return s.trail.Record(ctx, tx, resource(id, p.Name), audit.PerkDeleted{})
+		return s.trail.Record(ctx, tx, resource(id, name), audit.PerkDeleted{})
 	})
+}
+
+// unfeatureOthers unfeatures every perk but id, one featuring at a time.
+func unfeatureOthers(ctx context.Context, q *db.Queries, id uuid.UUID) error {
+	if err := q.LockFeatured(ctx); err != nil {
+		return fmt.Errorf("locking the featured perk: %w", err)
+	}
+
+	if err := q.UnfeatureOthers(ctx, id); err != nil {
+		return fmt.Errorf("unfeaturing: %w", err)
+	}
+
+	return nil
 }
 
 // SetLogo replaces a perk's logo, for an admin: a JPEG, PNG or WebP image of
@@ -375,7 +392,8 @@ type Draft struct {
 }
 
 // RequestPerk asks for an active perk for the signed-in caller. An account
-// has one pending request per perk at most.
+// has one pending request per perk at most; once one is approved the perk is
+// granted and is not requested again, while a declined one may be.
 func (s *Service) RequestPerk(ctx context.Context, perkID uuid.UUID, d Draft) (Request, error) {
 	caller, err := platform.RequireCaller(ctx)
 	if err != nil {
@@ -383,15 +401,7 @@ func (s *Service) RequestPerk(ctx context.Context, perkID uuid.UUID, d Draft) (R
 	}
 
 	d.Purpose = strings.TrimSpace(d.Purpose)
-	if err := s.checkDraft(ctx, perkID, d); err != nil {
-		return Request{}, err
-	}
-
-	if err := s.byNetwork.TakeFor(ctx); err != nil {
-		return Request{}, err
-	}
-
-	if err := s.byAccount.Take(caller.AccountID.String()); err != nil {
+	if err := s.checkDraft(ctx, d); err != nil {
 		return Request{}, err
 	}
 
@@ -400,15 +410,52 @@ func (s *Service) RequestPerk(ctx context.Context, perkID uuid.UUID, d Draft) (R
 		ideaID = uuid.NullUUID{UUID: *d.IdeaID, Valid: true}
 	}
 
-	id, err := s.queries.InsertRequest(ctx, db.InsertRequestParams{
-		PerkID: perkID, AccountID: caller.AccountID, IdeaID: ideaID, Purpose: d.Purpose,
-	})
-	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" {
-		return Request{}, ErrAlreadyPending
-	}
+	var id uuid.UUID
 
+	err = s.inTx(ctx, func(q *db.Queries, _ pgx.Tx) error {
+		p, err := q.LockPerk(ctx, perkID)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && p.Status != StatusActive) {
+			return ErrPerkNotFound
+		}
+
+		if err != nil {
+			return fmt.Errorf("reading the perk: %w", err)
+		}
+
+		if err := s.byNetwork.TakeFor(ctx); err != nil {
+			return err
+		}
+
+		if err := s.byAccount.Take(caller.AccountID.String()); err != nil {
+			return err
+		}
+
+		id, err = q.InsertRequest(ctx, db.InsertRequestParams{
+			PerkID: perkID, AccountID: caller.AccountID, IdeaID: ideaID, Purpose: d.Purpose,
+		})
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" {
+			return ErrAlreadyPending
+		}
+
+		if err != nil {
+			return fmt.Errorf("keeping the request: %w", err)
+		}
+
+		// Read after the insert, which waits for a decision being kept on the
+		// pending request, so an approval committed meanwhile is seen here.
+		approved, err := q.HasApprovedRequest(ctx, db.HasApprovedRequestParams{PerkID: perkID, AccountID: caller.AccountID})
+		if err != nil {
+			return fmt.Errorf("reading the requests: %w", err)
+		}
+
+		if approved {
+			return ErrAlreadyApproved
+		}
+
+		return nil
+	})
 	if err != nil {
-		return Request{}, fmt.Errorf("keeping the request: %w", err)
+		return Request{}, err
 	}
 
 	s.logger.InfoContext(ctx, "perk requested",
@@ -430,24 +477,15 @@ func (s *Service) RequestPerk(ctx context.Context, perkID uuid.UUID, d Draft) (R
 	return out[0], nil
 }
 
-// checkDraft tells whether d may be sent for perkID: its purpose passes the
-// filter, the perk is active and the idea, when named, is visible.
-func (s *Service) checkDraft(ctx context.Context, perkID uuid.UUID, d Draft) error {
+// checkDraft tells whether d may be sent: its purpose passes the filter and
+// the idea, when named, is visible.
+func (s *Service) checkDraft(ctx context.Context, d Draft) error {
 	if d.Purpose == "" || utf8.RuneCountInString(d.Purpose) > maxPurposeRunes {
 		return ErrRequestInvalid
 	}
 
 	if err := idea.CheckContent(d.Purpose); err != nil {
 		return err
-	}
-
-	p, err := s.byID(ctx, perkID)
-	if err != nil {
-		return err
-	}
-
-	if p.Status != StatusActive {
-		return ErrPerkNotFound
 	}
 
 	if d.IdeaID == nil {

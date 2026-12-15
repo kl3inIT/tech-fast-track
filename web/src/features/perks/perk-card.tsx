@@ -55,7 +55,8 @@ export const statusText: Record<PerkRequestBody["status"], string> = {
   declined: "text-muted-foreground",
 }
 
-// "Xin perk", or the state of the caller's latest request for the perk; either opens the perk's dialog.
+// "Xin perk", or the state of the caller's latest request for the perk; either opens the perk's dialog. An approved
+// perk is granted, so it is not asked for again; a declined one is, with "Xin lại".
 export function PerkAction({
   perk,
   request,
@@ -74,6 +75,18 @@ export function PerkAction({
       </Button>
     )
   const Icon = statusIcons[request.status]
+  if (request.status === "declined")
+    return (
+      <div className={cn("flex items-center justify-between gap-3", className)}>
+        <span className={cn("inline-flex items-center gap-1.5", statusText.declined)}>
+          <Icon className="size-4" />
+          {requestStatusLabels.declined}
+        </span>
+        <Button className="h-10 sm:h-8" onClick={() => onOpen(perk)}>
+          Xin lại
+        </Button>
+      </div>
+    )
   return (
     <Button
       variant="outline"
