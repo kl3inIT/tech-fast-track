@@ -1409,6 +1409,68 @@ paths:
     get:
       operationId: listAdminIdeas
       parameters:
+        - description: "trending: upvotes over age in days; top: most upvotes; new: newest"
+          explode: false
+          in: query
+          name: sort
+          schema:
+            default: trending
+            description: "trending: upvotes over age in days; top: most upvotes; new: newest"
+            enum:
+              - trending
+              - top
+              - new
+            type: string
+        - description: Full-text and trigram search of titles and descriptions
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Full-text and trigram search of titles and descriptions
+            maxLength: 200
+            type: string
+        - description: Only the ideas of this challenge
+          explode: false
+          in: query
+          name: challengeId
+          schema:
+            description: Only the ideas of this challenge
+            type: string
+        - description: Only the ideas of no challenge ("Đề tự do")
+          explode: false
+          in: query
+          name: free
+          schema:
+            description: Only the ideas of no challenge ("Đề tự do")
+            type: boolean
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - new
+              - under_review
+              - planned
+              - in_progress
+              - done
+            type: string
+        - description: nextCursor of the page before
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: nextCursor of the page before
+            maxLength: 40
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 20
+            format: int64
+            maximum: 50
+            minimum: 1
+            type: integer
         - description: Only the hidden ideas
           explode: false
           in: query

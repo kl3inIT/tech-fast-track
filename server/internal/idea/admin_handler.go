@@ -31,7 +31,7 @@ func RegisterAdminOperations(admin huma.API, s *Service) {
 		OperationID: "listAdminIdeas", Method: http.MethodGet, Path: "/ideas",
 		Summary: "One page of every idea, hidden ones included",
 	}, func(ctx context.Context, in *struct {
-		listInput
+		ListQuery
 
 		HiddenOnly bool `query:"hidden" doc:"Only the hidden ideas"`
 	},
