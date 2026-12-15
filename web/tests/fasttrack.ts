@@ -41,6 +41,12 @@ export function build() {
   execFileSync("go", ["build", "-o", binary, "./cmd/fasttrack"], { cwd: server, stdio: "inherit" })
 }
 
+// seedSample adds the neutral sample challenges and ideas the feed's tests read, as a developer does with
+// `fasttrack seed -sample`; on a database that has them it does nothing.
+export function seedSample() {
+  execFileSync(binary, ["seed", "-sample"], { env, stdio: "inherit" })
+}
+
 // issueCode prints a sign-in code for email, as an operator does with `docker exec`.
 export function issueCode(email: string): string {
   return execFileSync(binary, ["auth", "issue-code", "-email", email], { env, encoding: "utf8" }).trim()

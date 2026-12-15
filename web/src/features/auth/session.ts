@@ -28,9 +28,11 @@ export function displayNameOf(account: AccountBody): string {
 }
 
 export function initialsOf(account: AccountBody): string {
-  const words = displayNameOf(account)
-    .split(/[\s@.]+/)
-    .filter(Boolean)
+  return initialsFor(displayNameOf(account))
+}
+
+export function initialsFor(name: string): string {
+  const words = name.split(/[\s@.]+/).filter(Boolean)
   const first = words[0]?.[0] ?? "?"
   const last = words.length > 1 ? (words[words.length - 1]?.[0] ?? "") : ""
   return (first + last).toUpperCase()
@@ -45,8 +47,12 @@ const avatarTones = [
 
 // The colour of a person's initials, chosen from their id so it never changes (second-bite DESIGN.md:350).
 export function avatarToneOf(account: AccountBody): string {
+  return avatarToneFor(account.id)
+}
+
+export function avatarToneFor(key: string): string {
   let sum = 0
-  for (const char of account.id) sum = (sum * 31 + char.charCodeAt(0)) >>> 0
+  for (const char of key) sum = (sum * 31 + char.charCodeAt(0)) >>> 0
   return avatarTones[sum % avatarTones.length]!
 }
 

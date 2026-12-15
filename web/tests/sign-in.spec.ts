@@ -27,12 +27,13 @@ test("a guest reads the portal and sees the sign-in button", async ({ page }, in
   await page.goto("/")
   await expect(page).toHaveURL(/\/$/)
   await expect(page.getByRole("heading", { name: "Có ý tưởng công nghệ? Đưa nó đi nhanh hơn." })).toBeVisible()
-  await expect(page.getByText("Chưa có ý tưởng nào. Bạn đăng ý tưởng đầu tiên nhé.")).toBeVisible()
-  for (const tab of ["Ý tưởng", "Đề bài", "Perk"]) await expect(page.getByRole("link", { name: tab })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Hỏi đáp quy trình bằng tiếng Việt" })).toBeVisible()
+  for (const tab of ["Ý tưởng", "Đề bài", "Perk"])
+    await expect(page.getByRole("link", { name: tab, exact: true })).toBeVisible()
   await shot(page, info, "portal-guest")
 
-  await page.getByRole("link", { name: "Đề bài" }).click()
-  await expect(page.getByRole("heading", { name: "Đề bài" })).toBeVisible()
+  await page.getByRole("link", { name: "Đề bài", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "Đề bài", exact: true })).toBeVisible()
   await expect(page.getByText("Chưa có đề bài nào")).toBeVisible()
   await shot(page, info, "portal-challenges")
 
