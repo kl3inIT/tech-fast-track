@@ -84,8 +84,7 @@ var (
 	// dot/comma-joined atom.
 	atomPattern = regexp.MustCompile(`\d+(?:\.\d+)+|\d+,\d+`)
 	// A thousand-grouped amount such as 500.000 or 50.000.000.
-	amountPattern          = regexp.MustCompile(`^[1-9]\d{0,2}(\.\d{3})+$`)
-	vnCountryPrefixPattern = regexp.MustCompile(`(?:\(\+?|\+)?84\)?[ \t\x{a0}\-/]+$`)
+	amountPattern = regexp.MustCompile(`^[1-9]\d{0,2}(\.\d{3})+$`)
 	// A run of digits with spaces, dots, dashes, brackets, slashes or "+"
 	// between them, within one line: libphonenumber's VALID_PUNCTUATION.
 	digitRunPattern = regexp.MustCompile(`(?:\(\+?|\+)?\d(?:[ \t\x{a0}.\-()/+]*\d)*\)?`)
@@ -151,15 +150,20 @@ func checkNumbers(text string) error {
 	text = maskAtoms(text)
 
 	for _, loc := range digitRunPattern.FindAllStringIndex(text, -1) {
+		run := text[loc[0]:loc[1]]
 		// Skip runs immediately preceded by a letter (version strings like
-		// "v1.12.345678", codes like "ABC123"), per PhoneNumberMatcher.java.
+		// "v1.12.345678", codes like "ABC123"), per PhoneNumberMatcher.java,
+		// unless the run itself is an exact Vietnamese phone or 12-digit CCCD.
 		if loc[0] > 0 && isDigit(text[loc[0]]) {
 			if r, _ := utf8.DecodeLastRuneInString(text[:loc[0]]); unicode.IsLetter(r) {
-				continue
+				d := digitsOnly(run)
+				if !phonePattern.MatchString(d) && len(d) != 12 {
+					continue
+				}
 			}
 		}
 
-		for _, part := range splitParts(text[loc[0]:loc[1]]) {
+		for _, part := range splitParts(run) {
 			err := checkPart(part)
 			if errors.Is(err, ErrPhone) {
 				return err
@@ -233,7 +237,18 @@ func isDottedVNPhone(atom, before string) bool {
 		return true
 	}
 
-	return vnCountryPrefixPattern.MatchString(before) && phonePattern.MatchString("84"+digits)
+	return phonePattern.MatchString("84"+digits) && hasVNCountryPrefix(before)
+}
+
+func hasVNCountryPrefix(before string) bool {
+	trimmed := strings.TrimRight(before, " \t\u00a0-/")
+	if len(trimmed) == len(before) {
+		return false
+	}
+
+	trimmed = strings.TrimSuffix(trimmed, ")")
+
+	return strings.HasSuffix(trimmed, "84")
 }
 
 // splitParts splits a digit run on operator/range breaks and parenthesis
