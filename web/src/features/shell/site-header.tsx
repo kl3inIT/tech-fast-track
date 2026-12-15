@@ -28,7 +28,7 @@ import { displayNameOf, initialsOf, meQuery, useMe } from "@/features/auth/sessi
 
 const tabs = [
   { to: "/", label: "Ý tưởng", exact: true },
-  { to: "/challenges", label: "Thử thách", exact: false },
+  { to: "/challenges", label: "Đề bài", exact: false },
 ] as const
 
 // The portal's top bar, learned from Quackback's components/public/portal-header.tsx: one sticky row with the logo,

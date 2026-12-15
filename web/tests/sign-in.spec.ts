@@ -4,7 +4,11 @@ import { adminEmails, grantAdmin, issueCode } from "./fasttrack.ts"
 
 // Screenshots for the pull request, one per screen and state, named by the project (desktop or phone).
 async function shot(page: Page, info: TestInfo, name: string) {
-  await page.screenshot({ path: `test-results/screens/${info.project.name}-${name}.png`, fullPage: true })
+  await page.screenshot({
+    path: `test-results/screens/${info.project.name}-${name}.png`,
+    fullPage: true,
+    animations: "disabled",
+  })
 }
 
 function uniqueEmail(info: TestInfo, who: string) {
@@ -12,18 +16,30 @@ function uniqueEmail(info: TestInfo, who: string) {
 }
 
 async function enterCode(page: Page, email: string) {
-  await page.getByLabel("Email").fill(email)
+  await page.getByLabel("Email của bạn").fill(email)
   await page.getByRole("button", { name: "Gửi mã" }).click()
   // No email provider in the tests: the page asks for a code an operator issued.
-  await expect(page.getByText(`Nhập mã 6 số quản trị viên cấp cho ${email}`)).toBeVisible()
+  await expect(page.getByText(`Nhập mã 6 số quản trị viên đưa cho ${email}`)).toBeVisible()
   return issueCode(email)
 }
 
 test("a guest reads the portal and sees the sign-in button", async ({ page }, info) => {
   await page.goto("/")
-  await expect(page.getByRole("main").getByText("Ý tưởng", { exact: true })).toBeVisible()
-  await expect(page.getByRole("link", { name: "Thử thách" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Có ý tưởng công nghệ? Đưa nó đi nhanh hơn." })).toBeVisible()
+  await expect(page.getByText("Chưa có ý tưởng nào. Bạn đăng ý tưởng đầu tiên nhé.")).toBeVisible()
+  await expect(page.getByRole("link", { name: "Đề bài" })).toBeVisible()
   await shot(page, info, "portal-guest")
+
+  await page.getByRole("link", { name: "Đề bài" }).click()
+  await expect(page.getByRole("heading", { name: "Đề bài" })).toBeVisible()
+  await expect(page.getByText("Chưa có đề bài nào")).toBeVisible()
+  await shot(page, info, "portal-challenges")
+
+  await page.goto("/ideas/1")
+  await expect(page.getByText("Không tìm thấy ý tưởng này")).toBeVisible()
+  await page.getByRole("link", { name: "Tất cả ý tưởng" }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await page.goto("/")
 
   await page.getByRole("button", { name: "Đăng nhập" }).click()
   await expect(page).toHaveURL(/\/sign-in$/)
@@ -33,7 +49,7 @@ test("a member signs in with an issued code, sets their profile and signs out", 
   const email = uniqueEmail(info, "member")
 
   await page.goto("/sign-in")
-  await expect(page.getByText("Nhập email công việc")).toBeVisible()
+  await expect(page.getByText("Đăng nhập không bắt buộc.")).toBeVisible()
   await shot(page, info, "sign-in-email")
 
   const code = await enterCode(page, email)
@@ -77,19 +93,20 @@ test("an admin granted on the command line signs in and reaches the admin shell"
   const code = await enterCode(page, email)
   await page.getByRole("textbox", { name: "Mã đăng nhập" }).fill(code)
   // A first sign-in asks for the profile; a database kept from an earlier local run goes straight on.
-  await expect(page.getByText("Giới thiệu bạn một chút").or(page.getByText("Trạng thái ý tưởng"))).toBeVisible()
+  await expect(page.getByText("Giới thiệu bạn một chút").or(page.getByText("Trang này đang được làm."))).toBeVisible()
 
   if (await page.getByText("Giới thiệu bạn một chút").isVisible()) {
     await page.getByLabel("Tên hiển thị").fill("Quản trị viên")
     await page.getByRole("button", { name: "Bắt đầu" }).click()
   }
 
-  await expect(page).toHaveURL(/\/admin$/)
-  await expect(page.getByRole("main").getByText("Trạng thái ý tưởng")).toBeVisible()
+  await expect(page).toHaveURL(/\/admin\/ideas$/)
+  await expect(page.getByRole("main").getByText("Trang này đang được làm.")).toBeVisible()
   await shot(page, info, "admin-shell")
 
   // On a phone the sidebar is a sheet the trigger opens.
   if (info.project.name === "phone") await page.getByRole("button", { name: "Toggle Sidebar" }).click()
-  await expect(page.getByRole("link", { name: "Tổng quan" })).toBeVisible()
+  for (const item of ["Ý tưởng", "Báo cáo", "Đề bài", "Cài đặt trang"])
+    await expect(page.getByRole("link", { name: item, exact: true })).toBeVisible()
   await shot(page, info, "admin-shell-menu")
 })

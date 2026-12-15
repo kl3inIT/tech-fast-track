@@ -17,11 +17,11 @@ var (
 		EN: "Too many codes were asked for this address. Wait before asking again.",
 	})
 	ErrChallengeGone = platform.NewFailure("IDENTITY_CHALLENGE_GONE", platform.CategoryGone, platform.Words{
-		VI: "Mã này đã hết hạn hoặc đã dùng. Gửi lại mã mới.",
+		VI: "Mã này đã hết hạn hoặc đã dùng. Bấm Gửi lại mã để nhận mã mới.",
 		EN: "This code has expired or was already used. Ask for a new code.",
 	})
 	ErrCodeAttemptsExhausted = platform.NewFailure("IDENTITY_CODE_ATTEMPTS_EXHAUSTED", platform.CategoryGone, platform.Words{
-		VI: "Bạn đã nhập sai quá nhiều lần. Gửi lại mã mới.",
+		VI: "Bạn đã nhập sai quá nhiều lần. Bấm Gửi lại mã để nhận mã mới.",
 		EN: "Too many wrong codes. Ask for a new code.",
 	})
 	ErrCodeIncorrect = platform.NewFailure("IDENTITY_CODE_INCORRECT", platform.CategoryValidation, platform.Words{

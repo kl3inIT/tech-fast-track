@@ -26,7 +26,7 @@ export function ProfileDialog({
             submitLabel="Lưu"
             onSaved={() => {
               onOpenChange(false)
-              toast.success("Đã lưu hồ sơ.")
+              toast.success("Đã lưu hồ sơ")
             }}
           />
         )}

@@ -26,7 +26,7 @@ import (
 // Limits of sign-in, taken from second-bite's identity module, which took
 // them from Ory Kratos's defaults (five guesses per code).
 const (
-	codeLifetime       = 15 * time.Minute
+	codeLifetime       = 10 * time.Minute
 	codeAttempts       = 5
 	codeCooldown       = time.Minute
 	codesPerHour       = 10

@@ -378,8 +378,8 @@ func signInCodeEmail(to, code string) notification.Email {
 		To:      to,
 		Subject: "Mã đăng nhập Technology Fast Track",
 		Text: fmt.Sprintf("Mã đăng nhập của bạn: %[1]s\n"+
-			"Mã dùng được trong %[2]d phút. Nếu bạn không yêu cầu mã này, hãy bỏ qua email.\n", code, minutes),
+			"Mã có hiệu lực %[2]d phút. Nếu bạn không xin mã này thì bỏ qua email này.\n", code, minutes),
 		HTML: fmt.Sprintf(`<p>Mã đăng nhập của bạn:</p><p style="font-size:28px;font-weight:bold;letter-spacing:4px">%[1]s</p>`+
-			`<p>Mã dùng được trong %[2]d phút. Nếu bạn không yêu cầu mã này, hãy bỏ qua email.</p>`, html.EscapeString(code), minutes),
+			`<p>Mã có hiệu lực %[2]d phút. Nếu bạn không xin mã này thì bỏ qua email này.</p>`, html.EscapeString(code), minutes),
 	}
 }

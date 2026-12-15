@@ -1,9 +1,16 @@
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, Link } from "@tanstack/react-router"
+import { ArrowLeftIcon, LightbulbIcon } from "lucide-react"
 
 import { Placeholder } from "@/features/shell/placeholder"
 
 export const Route = createFileRoute("/_portal/ideas/$id")({
   component: () => (
-    <Placeholder title="Chi tiết ý tưởng" description="Nội dung, bình luận và những người muốn tham gia." />
+    <div className="flex flex-col gap-4">
+      <Link to="/" className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeftIcon className="size-4" />
+        Tất cả ý tưởng
+      </Link>
+      <Placeholder icon={<LightbulbIcon />} title="Không tìm thấy ý tưởng này" />
+    </div>
   ),
 })

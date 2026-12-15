@@ -1,11 +1,12 @@
 // Changed from shadcn: login-03's form became the email-code sign-in (email, then the six digits with input-otp, then
 // the profile on a first sign-in); the Apple and Google buttons, the password field and the sign-up link are gone and
-// the words are Vietnamese.
+// the words are the owner's Vietnamese.
 import { useForm } from "@tanstack/react-form"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { cn } from "cn"
 import { REGEXP_ONLY_DIGITS } from "input-otp"
 import { useState } from "react"
+import { toast } from "sonner"
 
 import { messageOf, problemOf } from "@/api/client"
 import { requestSignInCode, signIn, type AccountBody } from "@/api/generated"
@@ -42,6 +43,7 @@ export function LoginForm({
           <CodeStep
             step={step}
             onBack={() => setStep({ kind: "email" })}
+            onResent={(challengeId) => setStep({ ...step, challengeId, issued: false })}
             onSignedIn={(account) => (account.displayName ? onSignedIn() : setStep({ kind: "profile", account }))}
           />
         )}
@@ -59,10 +61,6 @@ export function LoginForm({
           </>
         )}
       </Card>
-      <FieldDescription className="px-6 text-center">
-        Không cần đăng nhập để đọc, bình chọn hay đăng ý tưởng ẩn danh. Đăng nhập để đăng bằng tên của bạn và tham gia ý
-        tưởng.
-      </FieldDescription>
     </div>
   )
 }
@@ -96,7 +94,9 @@ function EmailStep({
     <>
       <CardHeader className="text-center">
         <CardTitle className="text-xl">Đăng nhập</CardTitle>
-        <CardDescription>Nhập email công việc, chúng tôi gửi bạn mã 6 số.</CardDescription>
+        <CardDescription>
+          Đăng nhập không bắt buộc. Đăng nhập để đăng bằng tên thật, tham gia ý tưởng và xin perk.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <form
@@ -118,7 +118,7 @@ function EmailStep({
             >
               {(field) => (
                 <Field data-invalid={field.state.meta.errors.length > 0 || undefined}>
-                  <FieldLabel htmlFor="email">Email</FieldLabel>
+                  <FieldLabel htmlFor="email">Email của bạn</FieldLabel>
                   <Input
                     id="email"
                     type="email"
@@ -151,14 +151,26 @@ function EmailStep({
 function CodeStep({
   step,
   onBack,
+  onResent,
   onSignedIn,
 }: {
   step: Extract<Step, { kind: "code" }>
   onBack: () => void
+  onResent: (challengeId: string) => void
   onSignedIn: (account: AccountBody) => void
 }) {
   const queryClient = useQueryClient()
   const [code, setCode] = useState("")
+
+  const resend = useMutation({
+    mutationFn: async () => (await requestSignInCode({ body: { email: step.email } })).data,
+    onSuccess: (sent) => {
+      setCode("")
+      verify.reset()
+      onResent(sent.challengeId)
+      toast.success("Đã gửi mã mới")
+    },
+  })
 
   const verify = useMutation({
     mutationFn: async (digits: string) =>
@@ -185,9 +197,9 @@ function CodeStep({
         <CardTitle className="text-xl">Nhập mã đăng nhập</CardTitle>
         <CardDescription>
           {step.issued ? (
-            <>Chưa gửi được email lúc này. Nhập mã 6 số quản trị viên cấp cho {step.email}.</>
+            <>Chưa gửi được email lúc này. Nhập mã 6 số quản trị viên đưa cho {step.email}.</>
           ) : (
-            <>Chúng tôi đã gửi mã 6 số đến {step.email}. Mã dùng được trong 15 phút.</>
+            <>Mã gồm 6 số đã gửi tới {step.email}. Mã có hiệu lực 10 phút.</>
           )}
         </CardDescription>
       </CardHeader>
@@ -227,15 +239,25 @@ function CodeStep({
                 </InputOTPGroup>
               </InputOTP>
               {verify.isError && <FieldError className="text-center">{messageOf(verify.error)}</FieldError>}
+              {resend.isError && <FieldError className="text-center">{messageOf(resend.error)}</FieldError>}
             </Field>
             <Field>
               <Button type="submit" disabled={code.length !== 6 || verify.isPending}>
                 Đăng nhập
               </Button>
-              <FieldDescription className="text-center">
-                Sai email?{" "}
+              <FieldDescription className="flex justify-center gap-4">
+                {!step.issued && (
+                  <button
+                    type="button"
+                    className="underline underline-offset-4"
+                    disabled={resend.isPending}
+                    onClick={() => resend.mutate()}
+                  >
+                    Gửi lại mã
+                  </button>
+                )}
                 <button type="button" className="underline underline-offset-4" onClick={onBack}>
-                  Nhập lại email
+                  Đổi email
                 </button>
               </FieldDescription>
             </Field>

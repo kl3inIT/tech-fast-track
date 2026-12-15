@@ -14,6 +14,10 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as PortalIndexRouteImport } from './routes/_portal/index'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
+import { Route as AdminChallengesRouteImport } from './routes/admin/challenges'
+import { Route as AdminIdeasRouteImport } from './routes/admin/ideas'
+import { Route as AdminReportsRouteImport } from './routes/admin/reports'
+import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
 import { Route as PortalChallengesIndexRouteImport } from './routes/_portal/challenges.index'
 import { Route as PortalChallengesIdRouteImport } from './routes/_portal/challenges.$id'
 import { Route as PortalIdeasIdRouteImport } from './routes/_portal/ideas.$id'
@@ -42,6 +46,26 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminChallengesRoute = AdminChallengesRouteImport.update({
+  id: '/challenges',
+  path: '/challenges',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminIdeasRoute = AdminIdeasRouteImport.update({
+  id: '/ideas',
+  path: '/ideas',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminReportsRoute = AdminReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSettingsRoute = AdminSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AdminRoute,
+} as any)
 const PortalChallengesIndexRoute = PortalChallengesIndexRouteImport.update({
   id: '/challenges/',
   path: '/challenges/',
@@ -62,6 +86,10 @@ export interface FileRoutesByFullPath {
   '/': typeof PortalIndexRoute
   '/admin': typeof AdminRouteWithChildren
   '/sign-in': typeof SignInRoute
+  '/admin/challenges': typeof AdminChallengesRoute
+  '/admin/ideas': typeof AdminIdeasRoute
+  '/admin/reports': typeof AdminReportsRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/admin/': typeof AdminIndexRoute
   '/challenges/$id': typeof PortalChallengesIdRoute
   '/ideas/$id': typeof PortalIdeasIdRoute
@@ -69,6 +97,10 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
+  '/admin/challenges': typeof AdminChallengesRoute
+  '/admin/ideas': typeof AdminIdeasRoute
+  '/admin/reports': typeof AdminReportsRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/': typeof PortalIndexRoute
   '/admin': typeof AdminIndexRoute
   '/challenges/$id': typeof PortalChallengesIdRoute
@@ -80,6 +112,10 @@ export interface FileRoutesById {
   '/_portal': typeof PortalRouteWithChildren
   '/admin': typeof AdminRouteWithChildren
   '/sign-in': typeof SignInRoute
+  '/admin/challenges': typeof AdminChallengesRoute
+  '/admin/ideas': typeof AdminIdeasRoute
+  '/admin/reports': typeof AdminReportsRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/_portal/': typeof PortalIndexRoute
   '/admin/': typeof AdminIndexRoute
   '/_portal/challenges/$id': typeof PortalChallengesIdRoute
@@ -92,6 +128,10 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/sign-in'
+    | '/admin/challenges'
+    | '/admin/ideas'
+    | '/admin/reports'
+    | '/admin/settings'
     | '/admin/'
     | '/challenges/$id'
     | '/ideas/$id'
@@ -99,6 +139,10 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/sign-in'
+    | '/admin/challenges'
+    | '/admin/ideas'
+    | '/admin/reports'
+    | '/admin/settings'
     | '/'
     | '/admin'
     | '/challenges/$id'
@@ -109,6 +153,10 @@ export interface FileRouteTypes {
     | '/_portal'
     | '/admin'
     | '/sign-in'
+    | '/admin/challenges'
+    | '/admin/ideas'
+    | '/admin/reports'
+    | '/admin/settings'
     | '/_portal/'
     | '/admin/'
     | '/_portal/challenges/$id'
@@ -159,6 +207,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/challenges': {
+      id: '/admin/challenges'
+      path: '/challenges'
+      fullPath: '/admin/challenges'
+      preLoaderRoute: typeof AdminChallengesRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/ideas': {
+      id: '/admin/ideas'
+      path: '/ideas'
+      fullPath: '/admin/ideas'
+      preLoaderRoute: typeof AdminIdeasRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/reports': {
+      id: '/admin/reports'
+      path: '/reports'
+      fullPath: '/admin/reports'
+      preLoaderRoute: typeof AdminReportsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/settings': {
+      id: '/admin/settings'
+      path: '/settings'
+      fullPath: '/admin/settings'
+      preLoaderRoute: typeof AdminSettingsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/_portal/challenges/': {
       id: '/_portal/challenges/'
       path: '/challenges'
@@ -201,10 +277,18 @@ const PortalRouteWithChildren =
   PortalRoute._addFileChildren(PortalRouteChildren)
 
 interface AdminRouteChildren {
+  AdminChallengesRoute: typeof AdminChallengesRoute
+  AdminIdeasRoute: typeof AdminIdeasRoute
+  AdminReportsRoute: typeof AdminReportsRoute
+  AdminSettingsRoute: typeof AdminSettingsRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
+  AdminChallengesRoute: AdminChallengesRoute,
+  AdminIdeasRoute: AdminIdeasRoute,
+  AdminReportsRoute: AdminReportsRoute,
+  AdminSettingsRoute: AdminSettingsRoute,
   AdminIndexRoute: AdminIndexRoute,
 }
 
