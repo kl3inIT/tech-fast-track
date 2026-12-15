@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -33,7 +34,7 @@ var blockedWords = func() []blockedWord {
 		}
 
 		line = strings.ToLower(norm.NFC.String(line))
-		folded := !strings.ContainsFunc(line, func(r rune) bool { return r > unicode.MaxASCII && r != 'đ' })
+		folded := !strings.ContainsRune(line, '*') && !strings.ContainsFunc(line, func(r rune) bool { return r > unicode.MaxASCII && r != 'đ' })
 
 		var parts []string
 
@@ -45,12 +46,7 @@ var blockedWords = func() []blockedWord {
 			var b strings.Builder
 
 			for _, r := range word {
-				switch r {
-				case 'i', 'l':
-					b.WriteString("[" + string(r) + "1]+")
-				default:
-					b.WriteString(regexp.QuoteMeta(string(r)) + "+")
-				}
+				b.WriteString(regexp.QuoteMeta(string(r)) + "+")
 			}
 
 			parts = append(parts, b.String())
@@ -95,9 +91,11 @@ var (
 	// between them, within one line: libphonenumber's VALID_PUNCTUATION.
 	digitRunPattern = regexp.MustCompile(`(?:\(\+?|\+)?\d(?:[ \t\x{a0}.\-()/+]*\d)*\)?`)
 	// Breaks between separate numbers, from libphonenumber's INNER_MATCHES:
-	// hyphens, slashes or "+" with space beside them, wide hyphens, or a full
-	// stop followed by space ("1. 0912 345 678").
-	partBreakPattern = regexp.MustCompile(`[ \t\x{a0}]+[\-–/]|[\-+–/][ \t\x{a0}]+|[\x{2012}-\x{2015}\x{ff0d}]|\.[ \t\x{a0}]+`)
+	// hyphens, slashes or "+" with space beside them, or wide hyphens.
+	partBreakPattern = regexp.MustCompile(`[ \t\x{a0}]+[\-–/]|[\-+–/][ \t\x{a0}]+|[\x{2012}-\x{2015}\x{ff0d}]`)
+	// A full stop followed by space ("1. 0912 345 678"), split only after
+	// checking whether the segment itself is a dot-space phone ("0912. 345. 678").
+	dotSpacePattern = regexp.MustCompile(`\.[ \t\x{a0}]+`)
 	// Vietnamese mobile (9 digits after 0/84) and fixed-line (10 digits after
 	// 0/84) prefixes, from libphonenumber resources/PhoneNumberMetadata.xml.
 	phonePattern = regexp.MustCompile(`^(?:84|0)(?:` +
@@ -182,15 +180,18 @@ func checkNumbers(text string) error {
 		// PhoneNumberMatcher.java:402-419, unless the preceding word is a
 		// contact or ID word (e.g. "sđt0912345678", "CCCD0010.92.00.1234").
 		// Anything after the first break in the run is checked as usual.
+		idPrefixed := hasIDPrefix(text[:loc[0]])
 		if isLetterCodePrefix(text[:loc[0]], run) {
 			run = trimLetterCode(run)
 			if run == "" {
 				continue
 			}
+
+			idPrefixed = false
 		}
 
 		for _, part := range splitParts(run) {
-			err := checkPart(part)
+			err := checkSegment(part, idPrefixed)
 			if errors.Is(err, ErrPhone) {
 				return err
 			}
@@ -245,7 +246,9 @@ func isNonNumberAtom(atom, before string) bool {
 	// (e.g. coordinates 21.028511 or 99.95).
 	if strings.Count(atom, ".") == 1 {
 		i := strings.IndexByte(atom, '.')
-		if len(atom)-i-1 != 3 && !phonePattern.MatchString(atom[:i]+atom[i+1:]) {
+		digits := atom[:i] + atom[i+1:]
+
+		if len(atom)-i-1 != 3 && !phonePattern.MatchString(digits) && !hasSpacePhonePrefix(before, digits) {
 			return true
 		}
 	}
@@ -259,11 +262,15 @@ func isDottedVNPhone(atom, before string) bool {
 	}
 
 	digits := strings.ReplaceAll(atom, ".", "")
-	if strings.HasSuffix(before, "+") && phonePattern.MatchString(digits) {
+	if phonePattern.MatchString(digits) {
 		return true
 	}
 
-	return phonePattern.MatchString("84"+digits) && hasVNCountryPrefix(before)
+	if phonePattern.MatchString("84"+digits) && hasVNCountryPrefix(before) {
+		return true
+	}
+
+	return hasSpacePhonePrefix(before, digits)
 }
 
 func hasVNCountryPrefix(before string) bool {
@@ -280,8 +287,40 @@ func hasVNCountryPrefix(before string) bool {
 	}
 
 	trimmed = strings.TrimSuffix(trimmed, ")")
+	if strings.HasSuffix(trimmed, "+84") {
+		return true
+	}
 
-	return strings.HasSuffix(trimmed, "+84")
+	if !strings.HasSuffix(trimmed, "84") {
+		return false
+	}
+
+	prefix := trimmed[:len(trimmed)-2]
+
+	return prefix == "" || !isDigit(prefix[len(prefix)-1])
+}
+
+func hasSpacePhonePrefix(before, digits string) bool {
+	trimmed := strings.TrimRight(before, " \t\u00a0")
+	if len(trimmed) == len(before) || trimmed == "" {
+		return false
+	}
+
+	trimmed = strings.TrimSuffix(trimmed, ")")
+
+	end := len(trimmed)
+	start := end
+
+	for start > 0 && isDigit(trimmed[start-1]) {
+		start--
+	}
+
+	prefix := trimmed[start:end]
+	if len(prefix) < 2 || len(prefix) > 4 || prefix[0] != '0' {
+		return false
+	}
+
+	return phonePattern.MatchString(prefix + digits)
 }
 
 func trailingWord(s string) (string, string) {
@@ -318,6 +357,26 @@ func hasContactPrefix(before string) bool {
 	return false
 }
 
+func hasIDPrefix(before string) bool {
+	trimmed := strings.TrimRight(before, " \t\u00a0:")
+
+	word, rest := trailingWord(trimmed)
+	if word == "" {
+		return false
+	}
+
+	switch fold(strings.ToLower(word)) {
+	case "cccd", "cmnd", "cmt", "cancuoc":
+		return true
+	case "cuoc":
+		prev, _ := trailingWord(strings.TrimRight(rest, " \t\u00a0"))
+
+		return fold(strings.ToLower(prev)) == "can"
+	default:
+		return false
+	}
+}
+
 func isLetterCodePrefix(before, run string) bool {
 	if before == "" || !isDigit(run[0]) {
 		return false
@@ -329,15 +388,15 @@ func isLetterCodePrefix(before, run string) bool {
 }
 
 // trimLetterCode drops the leading code token stuck to a letter prefix
-// (digits with optional internal dots or hyphens) and returns the remainder
-// from the first space, slash, bracket or "+" break.
+// (digits with optional internal dots) and returns the remainder from the
+// first space, hyphen, slash, bracket or "+" break.
 func trimLetterCode(run string) string {
 	for i, r := range run {
-		if (r >= '0' && r <= '9') || r == '.' || r == '-' {
+		if (r >= '0' && r <= '9') || r == '.' {
 			continue
 		}
 
-		if r == '/' {
+		if r == '/' || r == '-' {
 			return run[i+1:]
 		}
 
@@ -399,10 +458,53 @@ func splitParts(run string) []string {
 	return parts
 }
 
+// checkSegment checks a bracket/operator-delimited segment. If it contains a
+// full stop followed by space, it first tests whether the whole segment is a
+// dot-space phone ("0912. 345. 678") before splitting on ". " as INNER_MATCHES
+// does for list markers ("1. 0912 345 678").
+func checkSegment(seg string, hasIDPrefix bool) error {
+	if dotSpacePattern.MatchString(seg) {
+		if isDotSpacePhone(seg) {
+			return ErrPhone
+		}
+
+		id := false
+
+		for i, sub := range dotSpacePattern.Split(seg, -1) {
+			err := checkPart(sub, hasIDPrefix && i == 0)
+			if errors.Is(err, ErrPhone) {
+				return err
+			}
+
+			id = id || err != nil
+		}
+
+		if id {
+			return ErrIDNumber
+		}
+
+		return nil
+	}
+
+	return checkPart(seg, hasIDPrefix)
+}
+
+func isDotSpacePhone(seg string) bool {
+	groups := digitGroups(seg)
+	if len(groups) < 2 || groups[0] < 2 {
+		return false
+	}
+
+	digits := digitsOnly(seg)
+
+	return phonePattern.MatchString(digits) && isPhoneGrouping(digits, groups)
+}
+
 // checkPart checks spans of whitespace-separated tokens for a Vietnamese phone
-// number, and the whole part (or a standalone pure-digit token) for an ID
-// number so segmented 13+ digit codes are never sliced into a 9- or 12-digit ID.
-func checkPart(part string) error {
+// number (with phone-shaped grouping), splits compact "/" or "-" joined pairs
+// of phones, and checks the whole part (or a standalone pure-digit token) for
+// an ID number in an ID-like grouping.
+func checkPart(part string, hasIDPrefix bool) error {
 	rawTokens := strings.Fields(part)
 	if len(rawTokens) == 0 {
 		return nil
@@ -410,8 +512,12 @@ func checkPart(part string) error {
 
 	tokens := make([]string, 0, len(rawTokens))
 	pureDigits := make([]bool, 0, len(rawTokens))
+	tokenGroups := make([][]int, 0, len(rawTokens))
 
-	var all strings.Builder
+	var (
+		all       strings.Builder
+		allGroups []int
+	)
 
 	for _, raw := range rawTokens {
 		d := digitsOnly(raw)
@@ -419,28 +525,22 @@ func checkPart(part string) error {
 			continue
 		}
 
+		g := digitGroups(raw)
+
 		tokens = append(tokens, d)
 		pureDigits = append(pureDigits, len(d) == len(raw))
+		tokenGroups = append(tokenGroups, g)
+
 		all.WriteString(d)
+
+		allGroups = append(allGroups, g...)
 	}
 
-	for i := range tokens {
-		var digits strings.Builder
-
-		for _, tok := range tokens[i:] {
-			digits.WriteString(tok)
-
-			if digits.Len() > 12 {
-				break
-			}
-
-			if phonePattern.MatchString(digits.String()) {
-				return ErrPhone
-			}
-		}
+	if hasPhoneSpan(tokens, tokenGroups) || hasJoinedPhoneToken(rawTokens) {
+		return ErrPhone
 	}
 
-	if idNumberPattern.MatchString(all.String()) {
+	if idNumberPattern.MatchString(all.String()) && isIDGrouping(allGroups, len(tokens) > 1, hasIDPrefix) {
 		return ErrIDNumber
 	}
 
@@ -452,6 +552,202 @@ func checkPart(part string) error {
 
 	return nil
 }
+
+func hasPhoneSpan(tokens []string, tokenGroups [][]int) bool {
+	for i := range tokens {
+		var (
+			digits strings.Builder
+			groups []int
+		)
+
+		for j := i; j < len(tokens); j++ {
+			digits.WriteString(tokens[j])
+			groups = append(groups, tokenGroups[j]...)
+
+			if digits.Len() > 12 {
+				break
+			}
+
+			s := digits.String()
+			if phonePattern.MatchString(s) && isPhoneGrouping(s, groups) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+// hasJoinedPhoneToken catches two phones joined by "/" or "-" without spaces
+// (e.g. "0912345678/0987654321", "0912.345.678/0987.654.321",
+// "0912345678-0987654321"), as libphonenumber's INNER_MATCHES breaks on "/".
+func hasJoinedPhoneToken(rawTokens []string) bool {
+	for _, raw := range rawTokens {
+		for _, sep := range []string{"/", "-"} {
+			if !strings.Contains(raw, sep) {
+				continue
+			}
+
+			for piece := range strings.SplitSeq(raw, sep) {
+				d := digitsOnly(piece)
+				if phonePattern.MatchString(d) && isPhoneGrouping(d, digitGroups(piece)) {
+					return true
+				}
+			}
+		}
+	}
+
+	return false
+}
+
+func digitGroups(s string) []int {
+	var (
+		groups []int
+		cur    int
+	)
+
+	for i := range len(s) {
+		if isDigit(s[i]) {
+			cur++
+
+			continue
+		}
+
+		if cur > 0 {
+			groups = append(groups, cur)
+			cur = 0
+		}
+	}
+
+	if cur > 0 {
+		groups = append(groups, cur)
+	}
+
+	return groups
+}
+
+// isPhoneGrouping checks whether digit group lengths match a Vietnamese phone
+// formatting shape (libphonenumber PhoneNumberMetadata.xml VN formats plus
+// common spaced/dotted/single-digit variants).
+func isPhoneGrouping(digits string, groups []int) bool {
+	if len(groups) == 1 || len(groups) == len(digits) {
+		return true
+	}
+
+	if strings.HasPrefix(digits, "84") && groups[0] == 2 {
+		return matchGroupShape(groups[1:], vnIntlPhoneShapes)
+	}
+
+	if strings.HasPrefix(digits, "0") {
+		return matchGroupShape(groups, vnNationalPhoneShapes)
+	}
+
+	return false
+}
+
+// isIDGrouping checks whether digit group lengths match a 9- or 12-digit ID
+// shape rather than space-grouped thousands ("100 000 000", "120 150 180") or
+// dotted version strings ("1.12.345678", "10.0.19045.3803").
+func isIDGrouping(groups []int, spaceSeparated, hasIDPrefix bool) bool {
+	if len(groups) == 1 {
+		return true
+	}
+
+	if spaceSeparated && !hasIDPrefix {
+		return matchGroupShape(groups, [][]int{{4, 4, 4}})
+	}
+
+	if hasIDPrefix && matchGroupShape(groups, [][]int{{4, 4, 1}}) {
+		return true
+	}
+
+	return matchGroupShape(groups, vnIDShapes)
+}
+
+func matchGroupShape(groups []int, shapes [][]int) bool {
+	for _, shape := range shapes {
+		if slices.Equal(groups, shape) {
+			return true
+		}
+	}
+
+	return false
+}
+
+var (
+	vnNationalPhoneShapes = [][]int{
+		// 10-digit mobile (0xxx xxx xxx, 0xx xxx xxxx, 0x xxxx xxxx, etc.).
+		{4, 6},
+		{3, 7},
+		{2, 8},
+		{5, 5},
+		{6, 4},
+		{4, 3, 3},
+		{3, 3, 4},
+		{3, 4, 3},
+		{2, 4, 4},
+		{4, 2, 4},
+		{4, 4, 2},
+		{4, 2, 2, 2},
+		{2, 2, 3, 3},
+		{2, 3, 3, 2},
+		{1, 3, 3, 3},
+		{3, 2, 2, 3},
+		{3, 3, 2, 2},
+		{2, 2, 2, 2, 2},
+		// 11-digit fixed-line (024 3826 1234, 0210 382 1234, etc.).
+		{3, 8},
+		{4, 7},
+		{3, 4, 4},
+		{4, 3, 4},
+		{4, 4, 3},
+		{3, 3, 5},
+		{3, 4, 2, 2},
+		{4, 2, 2, 3},
+		{4, 3, 2, 2},
+		{3, 2, 3, 3},
+		{3, 2, 2, 4},
+	}
+	vnIntlPhoneShapes = [][]int{
+		// 9-digit mobile after country code 84.
+		{9},
+		{3, 3, 3},
+		{2, 3, 4},
+		{3, 4, 2},
+		{3, 2, 2, 2},
+		{4, 5},
+		{2, 4, 3},
+		{4, 2, 3},
+		{3, 6},
+		{1, 1, 1, 1, 1, 1, 1, 1, 1},
+		// 10-digit fixed-line after country code 84.
+		{10},
+		{2, 4, 4},
+		{3, 4, 3},
+		{3, 3, 4},
+		{2, 8},
+		{3, 7},
+		{2, 4, 2, 2},
+		{3, 2, 2, 3},
+		{3, 3, 2, 2},
+	}
+	vnIDShapes = [][]int{
+		// 9-digit CMND.
+		{3, 3, 3},
+		{3, 6},
+		{4, 5},
+		{3, 2, 4},
+		{4, 2, 3},
+		// 12-digit CCCD.
+		{4, 4, 4},
+		{3, 3, 3, 3},
+		{4, 2, 2, 4},
+		{6, 6},
+		{3, 3, 6},
+		{4, 8},
+		{3, 9},
+	}
+)
 
 func digitsOnly(s string) string {
 	var b strings.Builder
@@ -497,10 +793,10 @@ func isDigit(c byte) bool {
 }
 
 // leet reads digits and symbols written for letters, from obscenity's
-// resolve-leetspeak dictionary. '1' stays '1' and matches both i and l in
-// blockedWords so both "sh1t" and "v c 1" are caught.
+// resolve-leetspeak dictionary. '1' maps only to 'i' (not 'l') so product
+// codes like "VC1" and spaced tokens like "c 1 m" and "s 1 u t" stay allowed.
 var leet = map[rune]rune{
-	'4': 'a', '@': 'a', '3': 'e', '6': 'g', '1': '1', '0': 'o',
+	'4': 'a', '@': 'a', '3': 'e', '6': 'g', '1': 'i', '0': 'o',
 	'5': 's', '$': 's', '7': 't', '2': 'z',
 }
 
