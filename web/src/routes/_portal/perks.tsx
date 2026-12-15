@@ -136,7 +136,7 @@ function PerksPage() {
         ) : (mine.data ?? []).length === 0 ? (
           <Empty className="border bg-card">
             <EmptyHeader>
-              <EmptyMedia variant="icon">
+              <EmptyMedia className="[&_svg:not([class*='size-'])]:size-4">
                 <InboxIcon />
               </EmptyMedia>
               <EmptyTitle>Bạn chưa xin perk nào.</EmptyTitle>
@@ -153,7 +153,7 @@ function PerksPage() {
       ) : items.length === 0 ? (
         <Empty className="border bg-card">
           <EmptyHeader>
-            <EmptyMedia variant="icon">
+            <EmptyMedia className="[&_svg:not([class*='size-'])]:size-4">
               <GiftIcon />
             </EmptyMedia>
             <EmptyTitle>Chưa có perk nào. Bạn quay lại sau nhé.</EmptyTitle>
@@ -165,7 +165,7 @@ function PerksPage() {
           {shown.length === 0 && !featured ? (
             <Empty className="border bg-card">
               <EmptyHeader>
-                <EmptyMedia variant="icon">
+                <EmptyMedia className="[&_svg:not([class*='size-'])]:size-4">
                   <SearchIcon />
                 </EmptyMedia>
                 <EmptyTitle>Không tìm thấy perk nào khớp.</EmptyTitle>

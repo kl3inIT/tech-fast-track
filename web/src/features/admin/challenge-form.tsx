@@ -28,10 +28,21 @@ function valuesOf(c?: ChallengeBody): Values {
 
 // Adds or changes a challenge with TanStack Form, as the profile form does, then sends the cover chosen, if any, as
 // the image itself (the server takes JPEG, PNG or WebP up to 5 MB). A deadline is the end of the chosen day.
-export function ChallengeForm({ challenge, onSaved }: { challenge?: ChallengeBody; onSaved: () => void }) {
+// A challenge made before its cover fails stays in the form, which then changes it, so a retry makes no second one.
+export function ChallengeForm({
+  challenge: given,
+  onSaved,
+  onCreated,
+}: {
+  challenge?: ChallengeBody
+  onSaved: () => void
+  onCreated: (challenge: ChallengeBody) => void
+}) {
   const queryClient = useQueryClient()
+  const [challenge, setChallenge] = useState(given)
   const [cover, setCover] = useState<File | null>(null)
   const [coverError, setCoverError] = useState<string>()
+  const [uploadError, setUploadError] = useState<string>()
   const coverUrl = useMemo(() => (cover ? URL.createObjectURL(cover) : undefined), [cover])
   useEffect(
     () => () => {
@@ -51,22 +62,31 @@ export function ChallengeForm({ challenge, onSaved }: { challenge?: ChallengeBod
         ...(v.deadline && { deadline: new Date(`${v.deadline}T23:59:59`).toISOString() }),
         ...(challenge && { slug: challenge.slug, status: challenge.status }),
       }
-      let saved = challenge
+      setUploadError(undefined)
+      const saved = challenge
         ? (await updateChallenge({ path: { challengeId: challenge.id }, body })).data
         : (await createChallenge({ body })).data
-      if (cover)
-        saved = (
+      setChallenge(saved)
+      if (!challenge) onCreated(saved)
+      if (!cover) return saved
+      try {
+        return (
           await setChallengeCover({
             path: { challengeId: saved.id },
             body: cover,
             headers: { "Content-Type": cover.type },
           })
         ).data
-      return saved
+      } catch (error) {
+        setUploadError(`Đã lưu đề bài nhưng chưa tải được ảnh bìa. ${messageOf(error)}`)
+        throw error
+      }
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: [{ _id: "listChallenges" }] })
     },
     onSuccess: () => {
       toast.success("Đã lưu đề bài")
-      void queryClient.invalidateQueries({ queryKey: [{ _id: "listChallenges" }] })
       void queryClient.invalidateQueries({ queryKey: [{ _id: "getChallenge" }] })
       onSaved()
     },
@@ -174,7 +194,7 @@ export function ChallengeForm({ challenge, onSaved }: { challenge?: ChallengeBod
             </Field>
           )}
         </form.Field>
-        <Field data-invalid={coverError ? true : undefined}>
+        <Field data-invalid={coverError || uploadError ? true : undefined}>
           <FieldLabel htmlFor="challenge-cover">Ảnh bìa</FieldLabel>
           {preview && (
             <img
@@ -190,15 +210,16 @@ export function ChallengeForm({ challenge, onSaved }: { challenge?: ChallengeBod
             onChange={(e) => {
               const file = e.target.files?.[0] ?? null
               setCoverError(undefined)
+              setUploadError(undefined)
               if (file && !coverTypes.includes(file.type)) return setCoverError("Ảnh bìa là JPEG, PNG hoặc WebP.")
               if (file && file.size > maxCoverBytes) return setCoverError("Ảnh bìa tối đa 5 MB.")
               setCover(file)
             }}
           />
           <FieldDescription>JPEG, PNG hoặc WebP, tối đa 5 MB. Ảnh ngang 16:9 hiện đẹp nhất.</FieldDescription>
-          <FieldError>{coverError}</FieldError>
+          <FieldError>{coverError ?? uploadError}</FieldError>
         </Field>
-        {save.isError && <FieldError>{messageOf(save.error)}</FieldError>}
+        {save.isError && !uploadError && <FieldError>{messageOf(save.error)}</FieldError>}
       </FieldGroup>
       <Button type="submit" disabled={save.isPending || !!coverError}>
         Lưu đề bài

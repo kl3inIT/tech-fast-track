@@ -23,7 +23,7 @@ export function ChallengeIdeas({ challengeId }: { challengeId: string }) {
     return (
       <Empty className="border bg-card">
         <EmptyHeader>
-          <EmptyMedia variant="icon">
+          <EmptyMedia className="[&_svg:not([class*='size-'])]:size-4">
             <LightbulbIcon />
           </EmptyMedia>
           <EmptyTitle>Chưa có ý tưởng nào cho đề này.</EmptyTitle>

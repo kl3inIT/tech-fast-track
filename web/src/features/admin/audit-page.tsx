@@ -11,6 +11,7 @@ import { statuses } from "@/features/ideas/meta"
 
 import { AdminPageHeader } from "./admin-page"
 import { TableSkeleton } from "./ideas-page"
+import { fields as settingFields } from "./settings-page"
 
 type Event = NonNullable<ListAuditEventsResponse["items"]>[number]
 
@@ -36,6 +37,8 @@ const actionLabels: Record<string, string> = {
   "perk_request.decide": "Xử lý yêu cầu perk",
 }
 
+const settingLabels: Record<string, string> = Object.fromEntries(settingFields.map((f) => [f.name, f.label]))
+
 const statusLabel = (v: unknown) => statuses.find((s) => s.value === v)?.label ?? String(v)
 
 function detailOf(e: Event): string {
@@ -53,6 +56,10 @@ function detailOf(e: Event): string {
       return d.status === "archived" ? "Đã lưu trữ" : d.featured ? "Nổi bật" : "Đang hiện"
     case "challenge.change":
       return d.status === "closed" ? "Đã đóng" : "Đang nhận ý tưởng"
+    case "site_settings.change":
+      return Array.isArray(d.changes)
+        ? d.changes.map((c: { field?: string }) => settingLabels[c.field ?? ""] ?? c.field).join(", ")
+        : ""
     default:
       return Array.isArray(d.changes) ? d.changes.map((c: { field?: string }) => c.field).join(", ") : ""
   }

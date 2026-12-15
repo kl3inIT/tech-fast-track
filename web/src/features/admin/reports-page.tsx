@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { FlagIcon } from "lucide-react"
 import { useMemo, useState } from "react"
@@ -6,7 +6,7 @@ import { toast } from "sonner"
 
 import { messageOf } from "@/api/client"
 import { dismissReports, setCommentHidden, setIdeaHidden, type ReportBody } from "@/api/generated"
-import { listReportsOptions } from "@/api/generated/@tanstack/react-query.gen"
+import { listReportsInfiniteOptions } from "@/api/generated/@tanstack/react-query.gen"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -39,12 +39,17 @@ type Target = { key: string; latest: ReportBody; reports: ReportBody[] }
 // "Báo cáo": the open reports, one card per reported idea or comment with every reason given, latest first. The admin
 // hides what breaks the rules or dismisses the reports of what does not, each behind shadcn's alert-dialog. The queue
 // of cards, each with its decision buttons, is Quackback's moderation queue
-// (apps/web/src/routes/admin/feedback.moderation.tsx, approve and reject per item).
+// (apps/web/src/routes/admin/feedback.moderation.tsx, approve and reject per item). Pages of 100 load on "Tải thêm",
+// as the audit trail's do.
 export function AdminReportsPage() {
-  const reports = useQuery(listReportsOptions({ query: { limit: 100 } }))
+  const reports = useInfiniteQuery({
+    ...listReportsInfiniteOptions({ query: { limit: 100 } }),
+    initialPageParam: undefined as unknown as string,
+    getNextPageParam: (last) => last.nextCursor || undefined,
+  })
   const targets = useMemo(() => {
     const byTarget = new Map<string, Target>()
-    for (const r of reports.data?.items ?? []) {
+    for (const r of reports.data?.pages.flatMap((p) => p.items ?? []) ?? []) {
       const key = `${r.targetType}:${r.targetId}`
       const t = byTarget.get(key)
       if (t) t.reports.push(r)
@@ -61,7 +66,7 @@ export function AdminReportsPage() {
       ) : targets.length === 0 ? (
         <Empty className="border bg-card">
           <EmptyHeader>
-            <EmptyMedia variant="icon">
+            <EmptyMedia className="[&_svg:not([class*='size-'])]:size-4">
               <FlagIcon />
             </EmptyMedia>
             <EmptyTitle>Không còn báo cáo nào cần xử lý.</EmptyTitle>
@@ -75,6 +80,16 @@ export function AdminReportsPage() {
             </li>
           ))}
         </ul>
+      )}
+      {reports.hasNextPage && (
+        <Button
+          variant="outline"
+          className="self-center"
+          disabled={reports.isFetchingNextPage}
+          onClick={() => void reports.fetchNextPage()}
+        >
+          Tải thêm
+        </Button>
       )}
     </div>
   )
@@ -159,7 +174,13 @@ function ReportCard({ target }: { target: Target }) {
               label="Bỏ qua"
               variant="outline"
               title="Bỏ qua báo cáo này?"
-              description="Nội dung vẫn hiện như cũ và báo cáo rời khỏi danh sách."
+              description={
+                r.targetGone
+                  ? "Nội dung đã bị xoá. Báo cáo rời khỏi danh sách."
+                  : r.targetHidden
+                    ? "Nội dung vẫn ẩn như cũ và báo cáo rời khỏi danh sách."
+                    : "Nội dung vẫn hiện như cũ và báo cáo rời khỏi danh sách."
+              }
               pending={dismiss.isPending}
               onConfirm={() => dismiss.mutateAsync()}
             />
@@ -168,7 +189,11 @@ function ReportCard({ target }: { target: Target }) {
                 label="Ẩn"
                 variant="destructive"
                 title={isIdea ? "Ẩn ý tưởng này?" : "Ẩn bình luận này?"}
-                description="Mọi người sẽ không thấy nội dung này nữa. Bạn có thể hiện lại ở trang Ý tưởng."
+                description={
+                  isIdea
+                    ? "Mọi người sẽ không thấy ý tưởng này nữa. Bạn có thể hiện lại ở trang Ý tưởng."
+                    : "Mọi người sẽ không thấy bình luận này nữa."
+                }
                 pending={hide.isPending}
                 onConfirm={() => hide.mutateAsync()}
               />

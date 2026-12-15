@@ -169,7 +169,7 @@ function useIdeaColumns() {
             <Link
               to="/ideas/$id"
               params={{ id: idea.id }}
-              className="line-clamp-2 font-medium hover:text-brand-dark hover:underline dark:hover:text-brand-light"
+              className="line-clamp-2 font-medium hover:text-brand-ink hover:underline"
             >
               {idea.title}
             </Link>

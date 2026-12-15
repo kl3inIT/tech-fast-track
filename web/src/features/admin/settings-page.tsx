@@ -10,25 +10,32 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { siteSettingsQuery } from "@/features/ideas/queries"
 
 import { AdminPageHeader } from "./admin-page"
 import { TableSkeleton } from "./ideas-page"
 
 type Values = Omit<SettingsBody, "updatedAt">
 
-const fields: { name: keyof Values; label: string; max: number; required?: boolean; long?: boolean; hint?: string }[] =
-  [
-    {
-      name: "productName",
-      label: "Tên sản phẩm",
-      max: 100,
-      required: true,
-      hint: "Hiện ở thanh trên cùng và tiêu đề tab.",
-    },
-    { name: "heroEyebrow", label: "Dòng nhỏ trên tiêu đề", max: 100, hint: "Để trống nếu không cần." },
-    { name: "heroTitle", label: "Tiêu đề trang chủ", max: 200, required: true },
-    { name: "heroSubtitle", label: "Mô tả dưới tiêu đề", max: 500, long: true },
-  ]
+export const fields: {
+  name: keyof Values
+  label: string
+  max: number
+  required?: boolean
+  long?: boolean
+  hint?: string
+}[] = [
+  {
+    name: "productName",
+    label: "Tên sản phẩm",
+    max: 100,
+    required: true,
+    hint: "Hiện ở thanh trên cùng.",
+  },
+  { name: "heroEyebrow", label: "Dòng nhỏ trên tiêu đề", max: 100, hint: "Để trống nếu không cần." },
+  { name: "heroTitle", label: "Tiêu đề trang chủ", max: 200, required: true },
+  { name: "heroSubtitle", label: "Mô tả dưới tiêu đề", max: 500, long: true },
+]
 
 // "Cài đặt trang": the site's own words, in one TanStack Form as the profile form, saved whole.
 export function AdminSettingsPage() {
@@ -53,6 +60,7 @@ function SettingsForm({ settings }: { settings: SettingsBody }) {
     mutationFn: async (body: Values) => (await saveSiteSettings({ body })).data,
     onSuccess: (saved) => {
       queryClient.setQueryData(getSiteSettingsOptions().queryKey, saved)
+      void queryClient.invalidateQueries({ queryKey: siteSettingsQuery.queryKey })
       toast.success("Đã lưu cài đặt trang")
     },
   })

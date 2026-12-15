@@ -42,7 +42,7 @@ function ChallengePage() {
       ) : challenge.isError || !challenge.data ? (
         <Empty className="border bg-card">
           <EmptyHeader>
-            <EmptyMedia variant="icon">
+            <EmptyMedia className="[&_svg:not([class*='size-'])]:size-4">
               <FlagIcon />
             </EmptyMedia>
             <EmptyTitle>
