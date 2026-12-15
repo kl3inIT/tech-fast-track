@@ -305,6 +305,26 @@ test("a signed-in member posts anonymously and joins an idea", async ({ page }, 
   await expect(detail.getByTestId("join-panel")).not.toContainText("Trần Minh Anh")
 })
 
+test("a guest's upvote stays one upvote, and voted, after signing in", async ({ page }, info) => {
+  await page.goto("/")
+  const res = await page.request.post("/api/ideas", { data: { title: unique(info, "Lịch trực phòng họp theo tuần") } })
+  expect(res.status(), await res.text()).toBe(201)
+  const { id } = (await res.json()) as { id: string }
+
+  await page.goto(`/ideas/${id}`)
+  const vote = page.getByTestId("idea-detail").getByTestId("vote-button").first()
+  await vote.click()
+  await expect(vote).toHaveAttribute("aria-pressed", "true")
+  await expect(vote.getByTestId("vote-count")).toHaveText("1")
+
+  await signIn(page, info, "Lê Thu Hà")
+  await page.goto(`/ideas/${id}`)
+  await expect(page.getByRole("button", { name: "Đăng nhập" })).toBeHidden()
+  await expect(vote).toHaveAttribute("aria-pressed", "true")
+  await expect(vote.getByTestId("vote-count")).toHaveText("1")
+  await shot(page, info, "idea-detail-voted-after-sign-in")
+})
+
 // keepVideo copies the page's recording under test-results/videos, for the pull request.
 async function keepVideo(page: Page, info: TestInfo, name: string) {
   const video = page.video()

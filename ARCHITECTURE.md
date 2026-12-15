@@ -57,7 +57,9 @@ not listed may use none. `internal/platform` depends on no module, and every mod
 - `perk` → `audit`, `idea`, `identity`, `notification`
 
 The challenge module counts each challenge's ideas through a function the idea module gives it at assembly
-(`challenge.Service.CountIdeasWith`), so the dependency runs one way.
+(`challenge.Service.CountIdeasWith`), so the dependency runs one way. In the same way a sign-in merges the browser's guest
+upvotes into the account, in the sign-in's transaction, through a function the idea module gives identity
+(`identity.Service.MergeGuestWith`).
 
 Writes per network are limited in each instance's memory, keyed by the HMAC-SHA256 of the client address under
 `FASTTRACK_NETWORK_KEY`: the address is read from `X-Forwarded-For` only when the connection comes from a trusted proxy
