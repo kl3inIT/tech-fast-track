@@ -43,7 +43,9 @@ test("a member signs in from a page, skips the profile once and returns to that 
   const slots = page.locator('[data-slot="input-otp-slot"]')
   const first = await slots.first().boundingBox()
   const last = await slots.last().boundingBox()
-  expect(first!.height).toBeGreaterThanOrEqual(48)
+  // boundingBox() includes the step's 0.15 s fade-in translate, which leaves the box at 47.99997 for a few frames;
+  // the computed height is not affected by transforms.
+  await expect(slots.first()).toHaveCSS("height", "48px")
   expect(Math.abs(first!.x - button!.x)).toBeLessThanOrEqual(1)
   expect(Math.abs(last!.x + last!.width - (button!.x + button!.width))).toBeLessThanOrEqual(1)
   await shot(page, info, "sign-in-code")
