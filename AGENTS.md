@@ -22,7 +22,8 @@ Adapted from second-bite's `AGENTS.md`.
   - The pull request names the file and line it came from in its `## Sources` table.
   - A piece no reference has is left out or asked about, not invented.
   - Something learned or copied from a third party gets a row in `THIRD_PARTY_NOTICES.md`.
-  - AGPL sources are read only; no code is copied from them.
+  - The repository is AGPL-3.0 (`LICENSE`), so Quackback and Upvora code (AGPL-3.0) may be copied as it is. Prefer the original source over a project that copied it.
+  - A copied file starts with `// Copied from <project> <path> @<commit> (<license>); changed: ...`. A copied token block in `web/src/index.css` has a header with the same facts.
 - **The repository is public.**
   - No company, partner or fund names. No internal hostnames or links, no real email addresses, no secret, in code, seed data, docs, commits or pull requests.
   - Seed only neutral sample data, with `example.com` addresses.

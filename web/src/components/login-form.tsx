@@ -1,9 +1,13 @@
 // Changed from shadcn: login-03's form became the email-code sign-in (email, then the six digits with input-otp, then
-// the profile on a first sign-in); the Apple and Google buttons, the password field and the sign-up link are gone and
-// the words are the owner's Vietnamese.
+// the profile once, after a first sign-in, and skippable); the Apple and Google buttons, the password field and the
+// sign-up link are gone and the words are the owner's Vietnamese. The card carries Quackback's raised shadow
+// (apps/web/src/globals.css:131 @6ca7a1f, AGPL-3.0) and the steps cross-fade in Quackback's 0.15 s easeOut
+// (apps/web/src/components/public/similar-posts-card.tsx:52-58). The code slots fill the form's width, centred and big
+// enough to read, as shadcn's otp-03 block (base-nova, apps/v4/public/r/styles/base-nova/otp-03.json @b9f62a8).
 import { useForm } from "@tanstack/react-form"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { cn } from "cn"
+import { AnimatePresence, motion } from "framer-motion"
 import { REGEXP_ONLY_DIGITS } from "input-otp"
 import { useState } from "react"
 import { toast } from "sonner"
@@ -16,7 +20,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
 import { ProfileForm } from "@/features/auth/profile-form"
-import { meQuery } from "@/features/auth/session"
+import { markProfileAsked, meQuery, profileStepDue } from "@/features/auth/session"
 
 type Step =
   | { kind: "email" }
@@ -32,34 +36,49 @@ export function LoginForm({
 
   return (
     <div className={cn("flex flex-col gap-6", className)} {...props}>
-      <Card>
-        {step.kind === "email" && (
-          <EmailStep
-            onSent={(email, challengeId) => setStep({ kind: "code", email, challengeId, issued: false })}
-            onNoEmail={(email) => setStep({ kind: "code", email, issued: true })}
-          />
-        )}
-        {step.kind === "code" && (
-          <CodeStep
-            step={step}
-            onBack={() => setStep({ kind: "email" })}
-            onResent={(challengeId) => setStep({ ...step, challengeId, issued: false })}
-            onSignedIn={(account) => (account.displayName ? onSignedIn() : setStep({ kind: "profile", account }))}
-          />
-        )}
-        {step.kind === "profile" && (
-          <>
-            <CardHeader className="text-center">
-              <CardTitle className="text-xl">Giới thiệu bạn một chút</CardTitle>
-              <CardDescription>
-                Tên và nhóm hiện cạnh ý tưởng bạn đăng. Bạn sửa được sau trong menu tài khoản.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ProfileForm account={step.account} submitLabel="Bắt đầu" onSaved={onSignedIn} />
-            </CardContent>
-          </>
-        )}
+      <Card className="shadow-raise">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={step.kind}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.15, ease: "easeOut" }}
+            className="flex flex-col gap-(--card-spacing)"
+          >
+            {step.kind === "email" && (
+              <EmailStep
+                onSent={(email, challengeId) => setStep({ kind: "code", email, challengeId, issued: false })}
+                onNoEmail={(email) => setStep({ kind: "code", email, issued: true })}
+              />
+            )}
+            {step.kind === "code" && (
+              <CodeStep
+                step={step}
+                onBack={() => setStep({ kind: "email" })}
+                onResent={(challengeId) => setStep({ ...step, challengeId, issued: false })}
+                onSignedIn={(account) => {
+                  if (!profileStepDue(account)) return onSignedIn()
+                  markProfileAsked(account)
+                  setStep({ kind: "profile", account })
+                }}
+              />
+            )}
+            {step.kind === "profile" && (
+              <>
+                <CardHeader className="text-center">
+                  <CardTitle className="text-xl text-balance">Giới thiệu bạn một chút</CardTitle>
+                  <CardDescription>
+                    Tên và nhóm hiện cạnh ý tưởng bạn đăng. Bạn sửa được sau trong menu tài khoản.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <ProfileForm account={step.account} submitLabel="Bắt đầu" onSaved={onSignedIn} onSkip={onSignedIn} />
+                </CardContent>
+              </>
+            )}
+          </motion.div>
+        </AnimatePresence>
       </Card>
     </div>
   )
@@ -93,7 +112,7 @@ function EmailStep({
   return (
     <>
       <CardHeader className="text-center">
-        <CardTitle className="text-xl">Đăng nhập</CardTitle>
+        <CardTitle className="text-xl text-balance">Đăng nhập</CardTitle>
         <CardDescription>
           Đăng nhập không bắt buộc. Đăng nhập để đăng bằng tên thật, tham gia ý tưởng và xin perk.
         </CardDescription>
@@ -194,7 +213,7 @@ function CodeStep({
   return (
     <>
       <CardHeader className="text-center">
-        <CardTitle className="text-xl">Nhập mã đăng nhập</CardTitle>
+        <CardTitle className="text-xl text-balance">Nhập mã đăng nhập</CardTitle>
         <CardDescription>
           {step.issued ? (
             <>Chưa gửi được email lúc này. Nhập mã 6 số quản trị viên đưa cho {step.email}.</>
@@ -217,6 +236,7 @@ function CodeStep({
                 Mã đăng nhập
               </FieldLabel>
               <InputOTP
+                containerClassName="w-full justify-center tabular-nums"
                 id="code"
                 maxLength={6}
                 pattern={REGEXP_ONLY_DIGITS}
@@ -229,7 +249,7 @@ function CodeStep({
                 }}
                 aria-invalid={verify.isError || undefined}
               >
-                <InputOTPGroup>
+                <InputOTPGroup className="w-full gap-2.5 *:data-[slot=input-otp-slot]:h-12 *:data-[slot=input-otp-slot]:flex-1 *:data-[slot=input-otp-slot]:rounded-md *:data-[slot=input-otp-slot]:border *:data-[slot=input-otp-slot]:text-xl">
                   <InputOTPSlot index={0} />
                   <InputOTPSlot index={1} />
                   <InputOTPSlot index={2} />

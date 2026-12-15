@@ -1,5 +1,6 @@
 // Changed from shadcn: sidebar-07's user menu shows the signed-in account's initials, name and email, and holds
-// "Về trang chính" and "Đăng xuất" instead of the sample upgrade, account, billing and notification items.
+// "Về trang chính" and "Đăng xuất" instead of the sample upgrade, account, billing and notification items; the
+// initials take the person's avatar colour.
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { ChevronsUpDownIcon, HouseIcon, LogOutIcon } from "lucide-react"
@@ -16,7 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar"
-import { displayNameOf, initialsOf, meQuery } from "@/features/auth/session"
+import { avatarToneOf, displayNameOf, initialsOf, meQuery } from "@/features/auth/session"
 
 export function NavUser({ account }: { account: AccountBody }) {
   const { isMobile } = useSidebar()
@@ -36,7 +37,7 @@ export function NavUser({ account }: { account: AccountBody }) {
         <DropdownMenu>
           <DropdownMenuTrigger render={<SidebarMenuButton size="lg" className="aria-expanded:bg-muted" />}>
             <Avatar>
-              <AvatarFallback>{initialsOf(account)}</AvatarFallback>
+              <AvatarFallback className={avatarToneOf(account)}>{initialsOf(account)}</AvatarFallback>
             </Avatar>
             <div className="grid flex-1 text-left text-sm leading-tight">
               <span className="truncate font-medium">{displayNameOf(account)}</span>
@@ -49,7 +50,7 @@ export function NavUser({ account }: { account: AccountBody }) {
               <DropdownMenuLabel className="p-0 font-normal">
                 <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
                   <Avatar>
-                    <AvatarFallback>{initialsOf(account)}</AvatarFallback>
+                    <AvatarFallback className={avatarToneOf(account)}>{initialsOf(account)}</AvatarFallback>
                   </Avatar>
                   <div className="grid flex-1 text-left text-sm leading-tight">
                     <span className="truncate font-medium">{displayNameOf(account)}</span>
