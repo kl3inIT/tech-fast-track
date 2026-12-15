@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { ArrowLeftIcon, TargetIcon } from "lucide-react"
+import { ArrowLeftIcon, FlagIcon } from "lucide-react"
 
 import { Placeholder } from "@/features/shell/placeholder"
 
@@ -13,7 +13,7 @@ export const Route = createFileRoute("/_portal/challenges/$id")({
         <ArrowLeftIcon className="size-4" />
         Tất cả đề bài
       </Link>
-      <Placeholder icon={<TargetIcon />} title="Không tìm thấy đề bài này" />
+      <Placeholder icon={<FlagIcon />} title="Không tìm thấy đề bài này" />
     </div>
   ),
 })

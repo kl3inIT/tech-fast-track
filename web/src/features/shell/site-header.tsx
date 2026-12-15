@@ -1,7 +1,7 @@
 // Learned from Quackback apps/web/src/components/public/portal-header.tsx @6ca7a1f (AGPL-3.0), rebuilt with shadcn.
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router"
-import { LogOutIcon, ShieldCheckIcon, UserRoundPenIcon } from "lucide-react"
+import { FlagIcon, GiftIcon, LightbulbIcon, LogOutIcon, ShieldCheckIcon, UserRoundPenIcon } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 
@@ -26,16 +26,18 @@ import {
 } from "@/components/ui/navigation-menu"
 import { ProfileDialog } from "@/features/auth/profile-dialog"
 import { avatarToneOf, displayNameOf, initialsOf, meQuery, useMe } from "@/features/auth/session"
-import { BrandMark } from "@/features/shell/brand-mark"
+import { Logo } from "@/features/shell/logo"
 
 const tabs = [
-  { to: "/", label: "Ý tưởng", exact: true },
-  { to: "/challenges", label: "Đề bài", exact: false },
+  { to: "/", label: "Ý tưởng", icon: LightbulbIcon, exact: true },
+  { to: "/challenges", label: "Đề bài", icon: FlagIcon, exact: false },
+  { to: "/perks", label: "Perk", icon: GiftIcon, exact: false },
 ] as const
 
 // The glass of the bar is Upvora's sticky header (public/components/Header.scss:3-11 @cf85aef, AGPL-3.0).
 // The portal's top bar, learned from Quackback's components/public/portal-header.tsx: one sticky row with the logo,
 // the tabs beside it and the account controls at the end; on a phone the tabs take a row of their own below.
+// The active tab takes the brand (owner, 2026-12-15).
 export function SiteHeader() {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
@@ -44,7 +46,7 @@ export function SiteHeader() {
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
         <div className="flex flex-wrap items-center gap-x-4 md:flex-nowrap">
           <Link to="/" className="flex h-12 shrink-0 items-center gap-2">
-            <BrandMark />
+            <Logo />
             <span className="hidden font-heading font-semibold sm:block">Technology Fast Track</span>
           </Link>
           <div className="order-last -mx-1 mt-1 basis-full overflow-x-auto px-1 md:order-none md:mt-0 md:min-w-0 md:flex-1 md:basis-auto">
@@ -56,7 +58,12 @@ export function SiteHeader() {
                     : pathname.startsWith(tab.to)
                   return (
                     <NavigationMenuItem key={tab.to}>
-                      <NavigationMenuLink active={active} render={<Link to={tab.to} />}>
+                      <NavigationMenuLink
+                        active={active}
+                        className="font-medium text-muted-foreground hover:text-foreground data-active:text-brand-ink"
+                        render={<Link to={tab.to} />}
+                      >
+                        <tab.icon />
                         {tab.label}
                       </NavigationMenuLink>
                     </NavigationMenuItem>
@@ -76,6 +83,7 @@ export function SiteHeader() {
 
 function AccountControls() {
   const me = useMe()
+  const here = useRouterState({ select: (s) => s.location.href })
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [profileOpen, setProfileOpen] = useState(false)
@@ -94,7 +102,7 @@ function AccountControls() {
   const account = me.data
   if (!account) {
     return (
-      <Button size="sm" render={<Link to="/sign-in" />} nativeButton={false}>
+      <Button size="sm" render={<Link to="/sign-in" search={{ redirect: here }} />} nativeButton={false}>
         Đăng nhập
       </Button>
     )
