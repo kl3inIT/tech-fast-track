@@ -7,8 +7,8 @@ import { enterCode, shot, signInByApi, uniqueEmail } from "./support.ts"
 const cover = join(import.meta.dirname, "fixtures", "cover.jpg")
 
 // An admin made on the command line signs in through the page, once per run of a project.
-async function signInAdmin(page: Page, info: TestInfo) {
-  const email = `e2e.content.admin.${info.project.name}@example.com`
+async function signInAdmin(page: Page, info: TestInfo, who = "content") {
+  const email = `e2e.${who}.admin.${info.project.name}@example.com`
   grantAdmin(email)
   await page.goto("/admin")
   const code = await enterCode(page, email)
@@ -154,6 +154,53 @@ test("an admin runs challenges, statuses, reports, author looks and the site's w
 
   await member.dispose()
   await guest.dispose()
+})
+
+test("the ideas table keeps to its pages and the audit trail shows what was just done", async ({
+  page,
+  playwright,
+}, info) => {
+  test.slow()
+  const tok = `${info.project.name === "phone" ? "P" : "D"}${Date.now() % 100000}`
+  const member = await playwright.request.newContext({ baseURL: info.project.use.baseURL })
+  await signInByApi(member, uniqueEmail(info, "many.ideas"))
+  const ids: string[] = []
+  for (let i = 0; i < 27; i++) {
+    const res = await member.post("/api/ideas", {
+      data: { title: `Ý tưởng số ${i} ${tok}`, description: "Một ý tưởng để lật trang bảng quản trị." },
+    })
+    expect(res.status(), await res.text()).toBe(201)
+    ids.push((await res.json()).id)
+  }
+  await member.dispose()
+
+  await signInAdmin(page, info, "table")
+  const done = await page.request.put(`/api/admin/ideas/${ids[0]}/status`, { data: { status: "done" } })
+  expect(done.status(), await done.text()).toBe(200)
+
+  // A filter already fetched once, picked from page 2, shows its rows from its first page.
+  await openAdminPage(page, info, "Nhật ký")
+  await openAdminPage(page, info, "Ý tưởng")
+  await page.getByRole("searchbox", { name: "Tìm ý tưởng" }).fill(tok)
+  const statusFilter = page.getByRole("combobox", { name: "Lọc theo trạng thái" })
+  await statusFilter.click()
+  await page.getByRole("option", { name: "Đã xong" }).click()
+  await expect(page.getByRole("row", { name: new RegExp(`Ý tưởng số 0 ${tok}`) })).toBeVisible()
+  await statusFilter.click()
+  await page.getByRole("option", { name: "Mọi trạng thái" }).click()
+  await expect(page.getByText("Trang 1 / 2")).toBeVisible()
+  await page.getByRole("button", { name: "Trang sau" }).click()
+  await expect(page.getByText("Trang 2 / 2")).toBeVisible()
+  await statusFilter.click()
+  await page.getByRole("option", { name: "Đã xong" }).click()
+  await expect(page.getByRole("row", { name: new RegExp(`Ý tưởng số 0 ${tok}`) })).toBeVisible()
+  await expect(page.getByText("Trang 1 / 1")).toBeVisible()
+
+  // Hiding it is in the audit trail opened again from the menu, within the queries' stale time.
+  await page.getByRole("row", { name: new RegExp(`Ý tưởng số 0 ${tok}`) }).getByRole("button", { name: "Ẩn" }).click()
+  await expect(page.getByText("Đã ẩn ý tưởng")).toBeVisible()
+  await openAdminPage(page, info, "Nhật ký")
+  await expect(page.getByRole("row", { name: new RegExp(`Ẩn nội dung.*Ý tưởng số 0 ${tok}`) })).toBeVisible()
 })
 
 test("a member is refused the admin pages", async ({ page }, info) => {
