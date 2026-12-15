@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync } from "node:fs"
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test"
 
 import { issueCode, port } from "./fasttrack.ts"
+import { enterCode } from "./support.ts"
 
 // The feed, the composer and the idea page against the sample data `fasttrack seed -sample` adds (tests/serve.ts).
 
@@ -329,9 +330,7 @@ test("signing in from an idea both the account and the guest upvoted shows one u
   page,
   playwright,
 }, info) => {
-  test.slow()
   const email = `ha.both.${info.project.name}.${Date.now().toString(36)}@example.com`
-  const issuedAt = Date.now()
   const account = await playwright.request.newContext({ baseURL: `http://localhost:${port}` })
   const session = await account.post("/api/auth/sessions", {
     data: { email, code: issueCode(email), session: "cookie" },
@@ -355,11 +354,8 @@ test("signing in from an idea both the account and the guest upvoted shows one u
 
   // Within the app, without a reload: the header's link, the form, and back to the idea.
   await page.getByRole("button", { name: "Đăng nhập" }).click()
-  await page.getByLabel("Email của bạn").fill(email)
-  await page.getByRole("button", { name: "Gửi mã" }).click()
-  // A second code for the address waits out its one-minute cooldown.
-  await page.waitForTimeout(Math.max(0, issuedAt + 61_000 - Date.now()))
-  await page.getByRole("textbox", { name: "Mã đăng nhập" }).fill(issueCode(email))
+  // The first sign-in deleted its challenge, so issuing a fresh code needs no wait.
+  await page.getByRole("textbox", { name: "Mã đăng nhập" }).fill(await enterCode(page, email))
   await expect(page).toHaveURL(new RegExp(`/ideas/${id}$`))
   await expect(page.getByRole("button", { name: "Đăng nhập" })).toBeHidden()
   await expect(vote).toHaveAttribute("aria-pressed", "true")
