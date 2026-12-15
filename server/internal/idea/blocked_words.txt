@@ -1,6 +1,8 @@
 # Words the content filter refuses in ideas and comments, one per line, matched
 # as whole words in lower case. A small list on purpose: it stops the obvious
-# abuse, and reports and hiding handle the rest.
+# abuse, and reports and hiding handle the rest. An entry whose only non-ASCII
+# letter is đ also matches without diacritics (đm, dm); write any other
+# diacritics only where the folded spelling is not a common word.
 # Vietnamese
 địt
 đụ
@@ -21,6 +23,10 @@ cmm
 dkm
 đkm
 đmm
+đcmm
+đjt
+clgt
+cmn
 đầu buồi
 óc chó
 mẹ mày
