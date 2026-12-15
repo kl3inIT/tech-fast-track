@@ -3,8 +3,8 @@
 import { type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { createChallenge, createComment, createIdea, deleteChallenge, ensureGuest, getChallenge, getChallengeCover, getEmailSettings, getGuest, getIdea, getIdeaStats, getMyAccount, getSiteSettings, joinIdea, leaveIdea, listAdminIdeas, listChallenges, listComments, listIdeas, listReports, listSimilarIdeas, type Options, reportComment, reportIdea, requestSignInCode, rerollGuest, revealCommentAuthor, revealIdeaAuthor, saveEmailSettings, saveSiteSettings, sendTestEmail, setChallengeCover, setCommentHidden, setIdeaHidden, setIdeaStatus, setMyProfile, signIn, signOut, unvoteIdea, updateChallenge, voteIdea } from '../sdk.gen';
-import type { CreateChallengeData, CreateChallengeError, CreateChallengeResponse, CreateCommentData, CreateCommentError, CreateCommentResponse, CreateIdeaData, CreateIdeaError, CreateIdeaResponse, DeleteChallengeData, DeleteChallengeError, DeleteChallengeResponse, EnsureGuestData, EnsureGuestError, EnsureGuestResponse, GetChallengeCoverData, GetChallengeCoverError, GetChallengeData, GetChallengeError, GetChallengeResponse, GetEmailSettingsData, GetEmailSettingsError, GetEmailSettingsResponse, GetGuestData, GetGuestError, GetGuestResponse, GetIdeaData, GetIdeaError, GetIdeaResponse, GetIdeaStatsData, GetIdeaStatsError, GetIdeaStatsResponse2, GetMyAccountData, GetMyAccountError, GetMyAccountResponse, GetSiteSettingsData, GetSiteSettingsError, GetSiteSettingsResponse, JoinIdeaData, JoinIdeaError, JoinIdeaResponse, LeaveIdeaData, LeaveIdeaError, LeaveIdeaResponse, ListAdminIdeasData, ListAdminIdeasError, ListAdminIdeasResponse, ListChallengesData, ListChallengesError, ListChallengesResponse2, ListCommentsData, ListCommentsError, ListCommentsResponse2, ListIdeasData, ListIdeasError, ListIdeasResponse, ListReportsData, ListReportsError, ListReportsResponse2, ListSimilarIdeasData, ListSimilarIdeasError, ListSimilarIdeasResponse2, ReportCommentData, ReportCommentError, ReportCommentResponse, ReportIdeaData, ReportIdeaError, ReportIdeaResponse, RequestSignInCodeData, RequestSignInCodeError, RequestSignInCodeResponse, RerollGuestData, RerollGuestError, RerollGuestResponse, RevealCommentAuthorData, RevealCommentAuthorError, RevealCommentAuthorResponse, RevealIdeaAuthorData, RevealIdeaAuthorError, RevealIdeaAuthorResponse, SaveEmailSettingsData, SaveEmailSettingsError, SaveEmailSettingsResponse, SaveSiteSettingsData, SaveSiteSettingsError, SaveSiteSettingsResponse, SendTestEmailData, SendTestEmailError, SendTestEmailResponse, SetChallengeCoverData, SetChallengeCoverError, SetChallengeCoverResponse, SetCommentHiddenData, SetCommentHiddenError, SetCommentHiddenResponse, SetIdeaHiddenData, SetIdeaHiddenError, SetIdeaHiddenResponse, SetIdeaStatusData, SetIdeaStatusError, SetIdeaStatusResponse, SetMyProfileData, SetMyProfileError, SetMyProfileResponse, SignInData, SignInError, SignInResponse, SignOutData, SignOutError, SignOutResponse, UnvoteIdeaData, UnvoteIdeaError, UnvoteIdeaResponse, UpdateChallengeData, UpdateChallengeError, UpdateChallengeResponse, VoteIdeaData, VoteIdeaError, VoteIdeaResponse } from '../types.gen';
+import { createChallenge, createComment, createIdea, deleteChallenge, dismissReports, ensureGuest, getChallenge, getChallengeCover, getEmailSettings, getGuest, getIdea, getIdeaStats, getMyAccount, getSiteSettings, joinIdea, leaveIdea, listAdminIdeas, listAuditEvents, listChallenges, listComments, listIdeas, listReports, listSimilarIdeas, type Options, reportComment, reportIdea, requestSignInCode, rerollGuest, revealCommentAuthor, revealIdeaAuthor, saveEmailSettings, saveSiteSettings, sendTestEmail, setChallengeCover, setCommentHidden, setIdeaHidden, setIdeaStatus, setMyProfile, signIn, signOut, unvoteIdea, updateChallenge, voteIdea } from '../sdk.gen';
+import type { CreateChallengeData, CreateChallengeError, CreateChallengeResponse, CreateCommentData, CreateCommentError, CreateCommentResponse, CreateIdeaData, CreateIdeaError, CreateIdeaResponse, DeleteChallengeData, DeleteChallengeError, DeleteChallengeResponse, DismissReportsData, DismissReportsError, DismissReportsResponse, EnsureGuestData, EnsureGuestError, EnsureGuestResponse, GetChallengeCoverData, GetChallengeCoverError, GetChallengeData, GetChallengeError, GetChallengeResponse, GetEmailSettingsData, GetEmailSettingsError, GetEmailSettingsResponse, GetGuestData, GetGuestError, GetGuestResponse, GetIdeaData, GetIdeaError, GetIdeaResponse, GetIdeaStatsData, GetIdeaStatsError, GetIdeaStatsResponse2, GetMyAccountData, GetMyAccountError, GetMyAccountResponse, GetSiteSettingsData, GetSiteSettingsError, GetSiteSettingsResponse, JoinIdeaData, JoinIdeaError, JoinIdeaResponse, LeaveIdeaData, LeaveIdeaError, LeaveIdeaResponse, ListAdminIdeasData, ListAdminIdeasError, ListAdminIdeasResponse, ListAuditEventsData, ListAuditEventsError, ListAuditEventsResponse, ListChallengesData, ListChallengesError, ListChallengesResponse2, ListCommentsData, ListCommentsError, ListCommentsResponse2, ListIdeasData, ListIdeasError, ListIdeasResponse, ListReportsData, ListReportsError, ListReportsResponse2, ListSimilarIdeasData, ListSimilarIdeasError, ListSimilarIdeasResponse2, ReportCommentData, ReportCommentError, ReportCommentResponse, ReportIdeaData, ReportIdeaError, ReportIdeaResponse, RequestSignInCodeData, RequestSignInCodeError, RequestSignInCodeResponse, RerollGuestData, RerollGuestError, RerollGuestResponse, RevealCommentAuthorData, RevealCommentAuthorError, RevealCommentAuthorResponse, RevealIdeaAuthorData, RevealIdeaAuthorError, RevealIdeaAuthorResponse, SaveEmailSettingsData, SaveEmailSettingsError, SaveEmailSettingsResponse, SaveSiteSettingsData, SaveSiteSettingsError, SaveSiteSettingsResponse, SendTestEmailData, SendTestEmailError, SendTestEmailResponse, SetChallengeCoverData, SetChallengeCoverError, SetChallengeCoverResponse, SetCommentHiddenData, SetCommentHiddenError, SetCommentHiddenResponse, SetIdeaHiddenData, SetIdeaHiddenError, SetIdeaHiddenResponse, SetIdeaStatusData, SetIdeaStatusError, SetIdeaStatusResponse, SetMyProfileData, SetMyProfileError, SetMyProfileResponse, SignInData, SignInError, SignInResponse, SignOutData, SignOutError, SignOutResponse, UnvoteIdeaData, UnvoteIdeaError, UnvoteIdeaResponse, UpdateChallengeData, UpdateChallengeError, UpdateChallengeResponse, VoteIdeaData, VoteIdeaError, VoteIdeaResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
   Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -74,6 +74,83 @@ export const setMyProfileMutation = (options?: Partial<Options<SetMyProfileData>
     }
   };
   return mutationOptions;
+};
+
+export const listAuditEventsQueryKey = (options?: Options<ListAuditEventsData>) => createQueryKey('listAuditEvents', options);
+
+/**
+ * One page of what admins did, the latest first
+ */
+export const listAuditEventsOptions = (options?: Options<ListAuditEventsData>) => queryOptions<ListAuditEventsResponse, ListAuditEventsError, ListAuditEventsResponse, ReturnType<typeof listAuditEventsQueryKey>>({
+  queryFn: async ({ queryKey, signal }) => {
+    const { data } = await listAuditEvents({
+      ...options,
+      ...queryKey[0],
+      signal,
+      throwOnError: true
+    });
+    return data;
+  },
+  queryKey: listAuditEventsQueryKey(options)
+});
+
+const createInfiniteParams = <K extends Pick<QueryKey<Options>[0], 'body' | 'headers' | 'path' | 'query'>>(queryKey: QueryKey<Options>, page: K) => {
+  const params = { ...queryKey[0] };
+  if (page.body) {
+    params.body = {
+      ...queryKey[0].body as any,
+      ...page.body as any
+    };
+  }
+  if (page.headers) {
+    params.headers = {
+      ...queryKey[0].headers,
+      ...page.headers
+    };
+  }
+  if (page.path) {
+    params.path = {
+      ...queryKey[0].path as any,
+      ...page.path as any
+    };
+  }
+  if (page.query) {
+    params.query = {
+      ...queryKey[0].query as any,
+      ...page.query as any
+    };
+  }
+  return params as unknown as typeof page;
+};
+
+export const listAuditEventsInfiniteQueryKey = (options?: Options<ListAuditEventsData>): QueryKey<Options<ListAuditEventsData>> => createQueryKey('listAuditEvents', options, true);
+
+/**
+ * One page of what admins did, the latest first
+ */
+export const listAuditEventsInfiniteOptions = (options?: Options<ListAuditEventsData>) => {
+  const opts = infiniteQueryOptions<ListAuditEventsResponse, ListAuditEventsError, InfiniteData<ListAuditEventsResponse>, QueryKey<Options<ListAuditEventsData>>, string | Pick<QueryKey<Options<ListAuditEventsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+  // @ts-ignore
+  {
+    queryFn: async ({ pageParam, queryKey, signal }) => {
+      // @ts-ignore
+      const page: Pick<QueryKey<Options<ListAuditEventsData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+        query: {
+          cursor: pageParam
+        }
+      };
+      const params = createInfiniteParams(queryKey, page);
+      const { data } = await listAuditEvents({
+        ...options,
+        ...params,
+        signal,
+        throwOnError: true
+      });
+      return data;
+    },
+    queryKey: listAuditEventsInfiniteQueryKey(options)
+  });
+  return opts as Omit<typeof opts, 'initialData'>;
 };
 
 /**
@@ -254,6 +331,36 @@ export const listAdminIdeasOptions = (options?: Options<ListAdminIdeasData>) => 
   queryKey: listAdminIdeasQueryKey(options)
 });
 
+export const listAdminIdeasInfiniteQueryKey = (options?: Options<ListAdminIdeasData>): QueryKey<Options<ListAdminIdeasData>> => createQueryKey('listAdminIdeas', options, true);
+
+/**
+ * One page of every idea, hidden ones included
+ */
+export const listAdminIdeasInfiniteOptions = (options?: Options<ListAdminIdeasData>) => {
+  const opts = infiniteQueryOptions<ListAdminIdeasResponse, ListAdminIdeasError, InfiniteData<ListAdminIdeasResponse>, QueryKey<Options<ListAdminIdeasData>>, string | Pick<QueryKey<Options<ListAdminIdeasData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+  // @ts-ignore
+  {
+    queryFn: async ({ pageParam, queryKey, signal }) => {
+      // @ts-ignore
+      const page: Pick<QueryKey<Options<ListAdminIdeasData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+        query: {
+          cursor: pageParam
+        }
+      };
+      const params = createInfiniteParams(queryKey, page);
+      const { data } = await listAdminIdeas({
+        ...options,
+        ...params,
+        signal,
+        throwOnError: true
+      });
+      return data;
+    },
+    queryKey: listAdminIdeasInfiniteQueryKey(options)
+  });
+  return opts as Omit<typeof opts, 'initialData'>;
+};
+
 /**
  * Hide an idea from everyone but admins, or show it again
  */
@@ -325,35 +432,6 @@ export const listReportsOptions = (options?: Options<ListReportsData>) => queryO
   queryKey: listReportsQueryKey(options)
 });
 
-const createInfiniteParams = <K extends Pick<QueryKey<Options>[0], 'body' | 'headers' | 'path' | 'query'>>(queryKey: QueryKey<Options>, page: K) => {
-  const params = { ...queryKey[0] };
-  if (page.body) {
-    params.body = {
-      ...queryKey[0].body as any,
-      ...page.body as any
-    };
-  }
-  if (page.headers) {
-    params.headers = {
-      ...queryKey[0].headers,
-      ...page.headers
-    };
-  }
-  if (page.path) {
-    params.path = {
-      ...queryKey[0].path as any,
-      ...page.path as any
-    };
-  }
-  if (page.query) {
-    params.query = {
-      ...queryKey[0].query as any,
-      ...page.query as any
-    };
-  }
-  return params as unknown as typeof page;
-};
-
 export const listReportsInfiniteQueryKey = (options?: Options<ListReportsData>): QueryKey<Options<ListReportsData>> => createQueryKey('listReports', options, true);
 
 /**
@@ -382,6 +460,25 @@ export const listReportsInfiniteOptions = (options?: Options<ListReportsData>) =
     queryKey: listReportsInfiniteQueryKey(options)
   });
   return opts as Omit<typeof opts, 'initialData'>;
+};
+
+/**
+ * Dismiss the open reports of an idea or a comment that breaks no rule
+ *
+ * They leave the list; the audit trail keeps who dismissed them.
+ */
+export const dismissReportsMutation = (options?: Partial<Options<DismissReportsData>>): UseMutationOptions<DismissReportsResponse, DismissReportsError, Options<DismissReportsData>> => {
+  const mutationOptions: UseMutationOptions<DismissReportsResponse, DismissReportsError, Options<DismissReportsData>> = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await dismissReports({
+        ...options,
+        ...fnOptions,
+        throwOnError: true
+      });
+      return data;
+    }
+  };
+  return mutationOptions;
 };
 
 /**

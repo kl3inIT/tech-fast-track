@@ -1,27 +1,7 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test"
+import { expect, test } from "@playwright/test"
 
-import { adminEmails, grantAdmin, issueCode } from "./fasttrack.ts"
-
-// Screenshots for the pull request, one per screen and state, named by the project (desktop or phone).
-async function shot(page: Page, info: TestInfo, name: string) {
-  await page.screenshot({
-    path: `test-results/screens/${info.project.name}-${name}.png`,
-    fullPage: true,
-    animations: "disabled",
-  })
-}
-
-function uniqueEmail(info: TestInfo, who: string) {
-  return `${who}.${info.project.name}.${Date.now()}@example.com`
-}
-
-async function enterCode(page: Page, email: string) {
-  await page.getByLabel("Email của bạn").fill(email)
-  await page.getByRole("button", { name: "Gửi mã" }).click()
-  // No email provider in the tests: the page asks for a code an operator issued.
-  await expect(page.getByText(`Nhập mã 6 số quản trị viên đưa cho ${email}`)).toBeVisible()
-  return issueCode(email)
-}
+import { adminEmails, grantAdmin } from "./fasttrack.ts"
+import { enterCode, shot, uniqueEmail } from "./support.ts"
 
 test("a guest reads the portal and sees the sign-in button", async ({ page }, info) => {
   await page.goto("/")
@@ -32,7 +12,6 @@ test("a guest reads the portal and sees the sign-in button", async ({ page }, in
 
   await page.getByRole("link", { name: "Đề bài" }).click()
   await expect(page.getByRole("heading", { name: "Đề bài" })).toBeVisible()
-  await expect(page.getByText("Chưa có đề bài nào")).toBeVisible()
   await shot(page, info, "portal-challenges")
 
   await page.goto("/ideas/1")
@@ -93,7 +72,9 @@ test("an admin granted on the command line signs in and reaches the admin shell"
   const code = await enterCode(page, email)
   await page.getByRole("textbox", { name: "Mã đăng nhập" }).fill(code)
   // A first sign-in asks for the profile; a database kept from an earlier local run goes straight on.
-  await expect(page.getByText("Giới thiệu bạn một chút").or(page.getByText("Trang này đang được làm."))).toBeVisible()
+  await expect(
+    page.getByText("Giới thiệu bạn một chút").or(page.getByRole("heading", { name: "Ý tưởng" })),
+  ).toBeVisible()
 
   if (await page.getByText("Giới thiệu bạn một chút").isVisible()) {
     await page.getByLabel("Tên hiển thị").fill("Quản trị viên")
@@ -101,12 +82,12 @@ test("an admin granted on the command line signs in and reaches the admin shell"
   }
 
   await expect(page).toHaveURL(/\/admin\/ideas$/)
-  await expect(page.getByRole("main").getByText("Trang này đang được làm.")).toBeVisible()
+  await expect(page.getByRole("main").getByRole("heading", { name: "Ý tưởng" })).toBeVisible()
   await shot(page, info, "admin-shell")
 
   // On a phone the sidebar is a sheet the trigger opens.
   if (info.project.name === "phone") await page.getByRole("button", { name: "Toggle Sidebar" }).click()
-  for (const item of ["Ý tưởng", "Báo cáo", "Đề bài", "Cài đặt trang"])
+  for (const item of ["Ý tưởng", "Báo cáo", "Đề bài", "Cài đặt trang", "Nhật ký"])
     await expect(page.getByRole("link", { name: item, exact: true })).toBeVisible()
   await shot(page, info, "admin-shell-menu")
 })

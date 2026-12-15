@@ -118,6 +118,11 @@ export type CreateIdeaRequest = {
   title: string;
 };
 
+export type DismissReportsRequest = {
+  targetId: string;
+  targetType: 'idea' | 'comment';
+};
+
 export type EmailSettingsBody = {
   /**
    * Whether a Brevo API key is stored; it is never returned
@@ -135,6 +140,31 @@ export type EmailSettingsBody = {
   smtpSecurity: 'starttls' | 'tls' | 'none';
   smtpUsername: string;
   updatedAt: string;
+};
+
+export type EventBody = {
+  /**
+   * subject.verb, such as author.reveal
+   */
+  action: string;
+  /**
+   * The admin's address; empty for the command line
+   */
+  actorLabel: string;
+  /**
+   * The action's own fields, such as the reason of a look
+   */
+  details: {
+    [key: string]: unknown;
+  };
+  id: string;
+  occurredAt: string;
+  resourceId: string;
+  /**
+   * The resource as people read it at that moment
+   */
+  resourceLabel: string;
+  resourceType: string;
 };
 
 export type GetIdeaStatsResponse = {
@@ -236,6 +266,11 @@ export type ListChallengesResponse = {
 
 export type ListCommentsResponse = {
   items: Array<CommentBody> | null;
+};
+
+export type ListOutputBody = {
+  items: Array<EventBody> | null;
+  nextCursor?: string;
 };
 
 export type ListReportsResponse = {
@@ -537,6 +572,34 @@ export type SetMyProfileResponses = {
 
 export type SetMyProfileResponse = SetMyProfileResponses[keyof SetMyProfileResponses];
 
+export type ListAuditEventsData = {
+  body?: never;
+  path?: never;
+  query?: {
+    cursor?: string;
+    limit?: number;
+  };
+  url: '/admin/audit-events';
+};
+
+export type ListAuditEventsErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type ListAuditEventsError = ListAuditEventsErrors[keyof ListAuditEventsErrors];
+
+export type ListAuditEventsResponses = {
+  /**
+   * OK
+   */
+  200: ListOutputBody;
+};
+
+export type ListAuditEventsResponse = ListAuditEventsResponses[keyof ListAuditEventsResponses];
+
 export type CreateChallengeData = {
   body: ChallengeInputBody;
   path?: never;
@@ -787,6 +850,28 @@ export type ListAdminIdeasData = {
   path?: never;
   query?: {
     /**
+     * trending: upvotes over age in days; top: most upvotes; new: newest
+     */
+    sort?: 'trending' | 'top' | 'new';
+    /**
+     * Full-text and trigram search of titles and descriptions
+     */
+    q?: string;
+    /**
+     * Only the ideas of this challenge
+     */
+    challengeId?: string;
+    /**
+     * Only the ideas of no challenge ("Đề tự do")
+     */
+    free?: boolean;
+    status?: 'new' | 'under_review' | 'planned' | 'in_progress' | 'done';
+    /**
+     * nextCursor of the page before
+     */
+    cursor?: string;
+    limit?: number;
+    /**
      * Only the hidden ideas
      */
     hidden?: boolean;
@@ -921,6 +1006,31 @@ export type ListReportsResponses = {
 };
 
 export type ListReportsResponse2 = ListReportsResponses[keyof ListReportsResponses];
+
+export type DismissReportsData = {
+  body: DismissReportsRequest;
+  path?: never;
+  query?: never;
+  url: '/admin/reports/dismissals';
+};
+
+export type DismissReportsErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type DismissReportsError = DismissReportsErrors[keyof DismissReportsErrors];
+
+export type DismissReportsResponses = {
+  /**
+   * No Content
+   */
+  204: void;
+};
+
+export type DismissReportsResponse = DismissReportsResponses[keyof DismissReportsResponses];
 
 export type SaveSiteSettingsData = {
   body: SaveSiteSettingsRequest;

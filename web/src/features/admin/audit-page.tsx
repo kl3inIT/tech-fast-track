@@ -1,0 +1,114 @@
+import { useInfiniteQuery } from "@tanstack/react-query"
+import { createColumnHelper } from "@tanstack/react-table"
+import { useMemo } from "react"
+
+import type { ListAuditEventsResponse } from "@/api/generated"
+import { listAuditEventsInfiniteOptions } from "@/api/generated/@tanstack/react-query.gen"
+import { DataTable } from "@/components/data-table/data-table"
+import type { DataTableFeatures } from "@/components/data-table/data-table-features"
+import { Button } from "@/components/ui/button"
+import { ideaStatuses } from "@/lib/idea-status"
+
+import { AdminPageHeader } from "./admin-page"
+import { TableSkeleton } from "./ideas-page"
+
+type Event = NonNullable<ListAuditEventsResponse["items"]>[number]
+
+const actionLabels: Record<string, string> = {
+  "email_settings.change": "Đổi cài đặt email",
+  "admin.grant": "Cấp quyền quản trị",
+  "admin.revoke": "Bỏ quyền quản trị",
+  "sign_in_code.issue": "Cấp mã đăng nhập",
+  "challenge.create": "Thêm đề bài",
+  "challenge.change": "Sửa đề bài",
+  "challenge.delete": "Xoá đề bài",
+  "challenge.change_cover": "Đổi ảnh bìa đề bài",
+  "idea.change_status": "Đổi trạng thái ý tưởng",
+  "content.hide": "Ẩn nội dung",
+  "content.show": "Hiện lại nội dung",
+  "author.reveal": "Xem người đăng",
+  "report.dismiss": "Bỏ qua báo cáo",
+  "site_settings.change": "Đổi cài đặt trang",
+}
+
+const statusLabel = (v: unknown) => ideaStatuses.find((s) => s.value === v)?.label ?? String(v)
+
+function detailOf(e: Event): string {
+  const d = e.details ?? {}
+  switch (e.action) {
+    case "author.reveal":
+      return `Lý do: ${String(d.reason ?? "")}`
+    case "idea.change_status":
+      return `${statusLabel(d.from)} → ${statusLabel(d.to)}`
+    case "report.dismiss":
+      return `${String(d.reports ?? "")} báo cáo`
+    case "challenge.change":
+      return d.status === "closed" ? "Đã đóng" : "Đang nhận ý tưởng"
+    default:
+      return Array.isArray(d.changes) ? d.changes.map((c: { field?: string }) => c.field).join(", ") : ""
+  }
+}
+
+const column = createColumnHelper<DataTableFeatures, Event>()
+
+const columns = column.columns([
+  column.accessor("occurredAt", {
+    header: "Lúc",
+    cell: ({ getValue }) => (
+      <span className="text-muted-foreground tabular-nums">
+        {new Date(getValue()).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}
+      </span>
+    ),
+  }),
+  column.accessor("actorLabel", {
+    header: "Người làm",
+    cell: ({ getValue }) => getValue() || "Dòng lệnh",
+  }),
+  column.accessor("action", {
+    header: "Việc",
+    cell: ({ getValue }) => <span className="font-medium">{actionLabels[getValue()] ?? getValue()}</span>,
+  }),
+  column.accessor("resourceLabel", {
+    header: "Đối tượng",
+    cell: ({ getValue }) => <span className="line-clamp-2 max-w-72 whitespace-normal">{getValue()}</span>,
+  }),
+  column.display({
+    id: "detail",
+    header: "Chi tiết",
+    cell: ({ row }) => (
+      <span className="line-clamp-2 max-w-80 whitespace-normal text-muted-foreground">{detailOf(row.original)}</span>
+    ),
+  }),
+])
+
+// "Nhật ký": what admins did, the latest first, as Quackback's audit log page lists its feed
+// (apps/web/src/components/admin/settings/security/audit-log-page.tsx): when, who, what, on what, and the details.
+export function AdminAuditPage() {
+  const events = useInfiniteQuery({
+    ...listAuditEventsInfiniteOptions({ query: { limit: 100 } }),
+    initialPageParam: undefined as unknown as string,
+    getNextPageParam: (last) => last.nextCursor || undefined,
+  })
+  const rows = useMemo(() => events.data?.pages.flatMap((p) => p.items ?? []) ?? [], [events.data])
+
+  return (
+    <div className="flex flex-col gap-4">
+      <AdminPageHeader title="Nhật ký" description="Mọi việc quản trị viên đã làm, kể cả mỗi lần xem người đăng." />
+      {events.isPending ? (
+        <TableSkeleton />
+      ) : (
+        <DataTable columns={columns} data={rows} getRowId={(e) => e.id} emptyText="Chưa có việc nào." />
+      )}
+      {events.hasNextPage && (
+        <Button
+          variant="outline"
+          className="self-center"
+          disabled={events.isFetchingNextPage}
+          onClick={() => void events.fetchNextPage()}
+        >
+          Tải thêm
+        </Button>
+      )}
+    </div>
+  )
+}

@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateChallengeData, CreateChallengeErrors, CreateChallengeResponses, CreateCommentData, CreateCommentErrors, CreateCommentResponses, CreateIdeaData, CreateIdeaErrors, CreateIdeaResponses, DeleteChallengeData, DeleteChallengeErrors, DeleteChallengeResponses, EnsureGuestData, EnsureGuestErrors, EnsureGuestResponses, GetChallengeCoverData, GetChallengeCoverErrors, GetChallengeCoverResponses, GetChallengeData, GetChallengeErrors, GetChallengeResponses, GetEmailSettingsData, GetEmailSettingsErrors, GetEmailSettingsResponses, GetGuestData, GetGuestErrors, GetGuestResponses, GetIdeaData, GetIdeaErrors, GetIdeaResponses, GetIdeaStatsData, GetIdeaStatsErrors, GetIdeaStatsResponses, GetMyAccountData, GetMyAccountErrors, GetMyAccountResponses, GetSiteSettingsData, GetSiteSettingsErrors, GetSiteSettingsResponses, JoinIdeaData, JoinIdeaErrors, JoinIdeaResponses, LeaveIdeaData, LeaveIdeaErrors, LeaveIdeaResponses, ListAdminIdeasData, ListAdminIdeasErrors, ListAdminIdeasResponses, ListChallengesData, ListChallengesErrors, ListChallengesResponses, ListCommentsData, ListCommentsErrors, ListCommentsResponses, ListIdeasData, ListIdeasErrors, ListIdeasResponses, ListReportsData, ListReportsErrors, ListReportsResponses, ListSimilarIdeasData, ListSimilarIdeasErrors, ListSimilarIdeasResponses, ReportCommentData, ReportCommentErrors, ReportCommentResponses, ReportIdeaData, ReportIdeaErrors, ReportIdeaResponses, RequestSignInCodeData, RequestSignInCodeErrors, RequestSignInCodeResponses, RerollGuestData, RerollGuestErrors, RerollGuestResponses, RevealCommentAuthorData, RevealCommentAuthorErrors, RevealCommentAuthorResponses, RevealIdeaAuthorData, RevealIdeaAuthorErrors, RevealIdeaAuthorResponses, SaveEmailSettingsData, SaveEmailSettingsErrors, SaveEmailSettingsResponses, SaveSiteSettingsData, SaveSiteSettingsErrors, SaveSiteSettingsResponses, SendTestEmailData, SendTestEmailErrors, SendTestEmailResponses, SetChallengeCoverData, SetChallengeCoverErrors, SetChallengeCoverResponses, SetCommentHiddenData, SetCommentHiddenErrors, SetCommentHiddenResponses, SetIdeaHiddenData, SetIdeaHiddenErrors, SetIdeaHiddenResponses, SetIdeaStatusData, SetIdeaStatusErrors, SetIdeaStatusResponses, SetMyProfileData, SetMyProfileErrors, SetMyProfileResponses, SignInData, SignInErrors, SignInResponses, SignOutData, SignOutErrors, SignOutResponses, UnvoteIdeaData, UnvoteIdeaErrors, UnvoteIdeaResponses, UpdateChallengeData, UpdateChallengeErrors, UpdateChallengeResponses, VoteIdeaData, VoteIdeaErrors, VoteIdeaResponses } from './types.gen';
+import type { CreateChallengeData, CreateChallengeErrors, CreateChallengeResponses, CreateCommentData, CreateCommentErrors, CreateCommentResponses, CreateIdeaData, CreateIdeaErrors, CreateIdeaResponses, DeleteChallengeData, DeleteChallengeErrors, DeleteChallengeResponses, DismissReportsData, DismissReportsErrors, DismissReportsResponses, EnsureGuestData, EnsureGuestErrors, EnsureGuestResponses, GetChallengeCoverData, GetChallengeCoverErrors, GetChallengeCoverResponses, GetChallengeData, GetChallengeErrors, GetChallengeResponses, GetEmailSettingsData, GetEmailSettingsErrors, GetEmailSettingsResponses, GetGuestData, GetGuestErrors, GetGuestResponses, GetIdeaData, GetIdeaErrors, GetIdeaResponses, GetIdeaStatsData, GetIdeaStatsErrors, GetIdeaStatsResponses, GetMyAccountData, GetMyAccountErrors, GetMyAccountResponses, GetSiteSettingsData, GetSiteSettingsErrors, GetSiteSettingsResponses, JoinIdeaData, JoinIdeaErrors, JoinIdeaResponses, LeaveIdeaData, LeaveIdeaErrors, LeaveIdeaResponses, ListAdminIdeasData, ListAdminIdeasErrors, ListAdminIdeasResponses, ListAuditEventsData, ListAuditEventsErrors, ListAuditEventsResponses, ListChallengesData, ListChallengesErrors, ListChallengesResponses, ListCommentsData, ListCommentsErrors, ListCommentsResponses, ListIdeasData, ListIdeasErrors, ListIdeasResponses, ListReportsData, ListReportsErrors, ListReportsResponses, ListSimilarIdeasData, ListSimilarIdeasErrors, ListSimilarIdeasResponses, ReportCommentData, ReportCommentErrors, ReportCommentResponses, ReportIdeaData, ReportIdeaErrors, ReportIdeaResponses, RequestSignInCodeData, RequestSignInCodeErrors, RequestSignInCodeResponses, RerollGuestData, RerollGuestErrors, RerollGuestResponses, RevealCommentAuthorData, RevealCommentAuthorErrors, RevealCommentAuthorResponses, RevealIdeaAuthorData, RevealIdeaAuthorErrors, RevealIdeaAuthorResponses, SaveEmailSettingsData, SaveEmailSettingsErrors, SaveEmailSettingsResponses, SaveSiteSettingsData, SaveSiteSettingsErrors, SaveSiteSettingsResponses, SendTestEmailData, SendTestEmailErrors, SendTestEmailResponses, SetChallengeCoverData, SetChallengeCoverErrors, SetChallengeCoverResponses, SetCommentHiddenData, SetCommentHiddenErrors, SetCommentHiddenResponses, SetIdeaHiddenData, SetIdeaHiddenErrors, SetIdeaHiddenResponses, SetIdeaStatusData, SetIdeaStatusErrors, SetIdeaStatusResponses, SetMyProfileData, SetMyProfileErrors, SetMyProfileResponses, SignInData, SignInErrors, SignInResponses, SignOutData, SignOutErrors, SignOutResponses, UnvoteIdeaData, UnvoteIdeaErrors, UnvoteIdeaResponses, UpdateChallengeData, UpdateChallengeErrors, UpdateChallengeResponses, VoteIdeaData, VoteIdeaErrors, VoteIdeaResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
   /**
@@ -48,6 +48,19 @@ export const setMyProfile = <ThrowOnError extends boolean = true>(options: Optio
     'Content-Type': 'application/json',
     ...options.headers
   }
+});
+
+/**
+ * One page of what admins did, the latest first
+ */
+export const listAuditEvents = <ThrowOnError extends boolean = true>(options?: Options<ListAuditEventsData, ThrowOnError>): RequestResult<ListAuditEventsResponses, ListAuditEventsErrors, ThrowOnError> => (options?.client ?? client).get<ListAuditEventsResponses, ListAuditEventsErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/admin/audit-events',
+  ...options
 });
 
 /**
@@ -279,6 +292,25 @@ export const listReports = <ThrowOnError extends boolean = true>(options?: Optio
     }],
   url: '/admin/reports',
   ...options
+});
+
+/**
+ * Dismiss the open reports of an idea or a comment that breaks no rule
+ *
+ * They leave the list; the audit trail keeps who dismissed them.
+ */
+export const dismissReports = <ThrowOnError extends boolean = true>(options: Options<DismissReportsData, ThrowOnError>): RequestResult<DismissReportsResponses, DismissReportsErrors, ThrowOnError> => (options.client ?? client).post<DismissReportsResponses, DismissReportsErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/admin/reports/dismissals',
+  ...options,
+  headers: {
+    'Content-Type': 'application/json',
+    ...options.headers
+  }
 });
 
 /**

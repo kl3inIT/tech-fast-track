@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 
-import { AdminPlaceholder } from "@/features/admin/admin-placeholder"
+import { AdminChallengesPage } from "@/features/admin/challenges-page"
 
 export const Route = createFileRoute("/admin/challenges")({
-  component: () => <AdminPlaceholder url="/admin/challenges" />,
+  component: AdminChallengesPage,
 })

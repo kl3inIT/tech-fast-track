@@ -1,5 +1,5 @@
 // Changed from shadcn: sidebar-07's collapsible groups became flat links of the router, marked active by the path,
-// under the label "Quản trị".
+// under the label "Quản trị"; on a phone a link closes the sheet it sits in.
 import { Link, useRouterState } from "@tanstack/react-router"
 
 import {
@@ -8,6 +8,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from "@/components/ui/sidebar"
 
 export function NavMain({
@@ -20,6 +21,7 @@ export function NavMain({
   }[]
 }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const { setOpenMobile } = useSidebar()
 
   return (
     <SidebarGroup>
@@ -27,7 +29,11 @@ export function NavMain({
       <SidebarMenu>
         {items.map((item) => (
           <SidebarMenuItem key={item.title}>
-            <SidebarMenuButton tooltip={item.title} isActive={pathname === item.url} render={<Link to={item.url} />}>
+            <SidebarMenuButton
+              tooltip={item.title}
+              isActive={pathname === item.url}
+              render={<Link to={item.url} onClick={() => setOpenMobile(false)} />}
+            >
               {item.icon}
               <span>{item.title}</span>
             </SidebarMenuButton>
