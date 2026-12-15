@@ -1,13 +1,15 @@
 name: Release
 
-# On a push to main, builds the one server image (the web app embedded) and pushes it as sha-<sha> and main.
-# Adapted from second-bite's .github/workflows/release.yml; deployment is manual (docs/runbooks/deploy.md).
+# On a push to main, builds the one server image (the web app embedded), pushes it as sha-<sha> and main, checks that
+# it starts, then publishes release-<sha>: images.env naming the image by digest, which the Deploy workflow rolls out
+# to production (docs/runbooks/deploy.md). Adapted from second-bite's .github/workflows/release.yml.
 "on":
   push:
     branches: [main]
     paths:
       - "server/**"
       - "web/**"
+      - "infrastructure/deployment/**"
       - ".github/workflows/release.yml"
 
 permissions:
@@ -25,6 +27,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      image: ghcr.io/kl3init/tech-fast-track-server@${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,3 +76,23 @@ jobs:
       - name: Server logs
         if: ${{ failure() }}
         run: docker logs smoke-server || true
+
+  release:
+    name: Publish release
+    needs: [server]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # The Deploy workflow reads this file from a successful run; it names nothing a failed run pushed.
+      - name: Record the release
+        env:
+          SERVER_IMAGE: ${{ needs.server.outputs.image }}
+        run: |
+          [[ "$SERVER_IMAGE" =~ ^ghcr\.io/kl3init/tech-fast-track-server@sha256:[0-9a-f]{64}$ ]]
+          mkdir release
+          printf 'FASTTRACK_SOURCE_SHA=%s\nFASTTRACK_SERVER_IMAGE=%s\n' "$GITHUB_SHA" "$SERVER_IMAGE" > release/images.env
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ github.sha }}
+          path: release/images.env
+          retention-days: 30
