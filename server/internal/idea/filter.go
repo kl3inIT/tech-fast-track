@@ -57,24 +57,34 @@ var blockedWords = func() []blockedWord {
 	return out
 }()
 
-const octet = `(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)`
+const octet = `(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)`
 
 var (
 	emailPattern = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}`)
+	// Dates, month/year, year ranges and IPv4 addresses are not numbers to
+	// join; libphonenumber's matcher drops slash dates and time stamps too.
+	notNumberPattern = regexp.MustCompile(`(?P<pre>^|[^\d.])(?:` +
+		`\d{1,2}[/.\-]\d{1,2}[/.\-]\d{4}|` +
+		`\d{4}[/.\-]\d{1,2}[/.\-]\d{1,2}|` +
+		octet + `(?:\.` + octet + `){3}|` +
+		`(?:19|20)\d\d(?:[ \t]*[/\-–][ \t]*(?:19|20)\d\d)+|` +
+		`(?:0?[1-9]|1[0-2])[/.\-](?:19|20)\d\d` +
+		`)(?P<post>\D|$)`)
 	// A run of digits with spaces, dots, dashes, brackets, slashes or "+"
-	// between them, read as one number: libphonenumber's VALID_PUNCTUATION.
-	digitRunPattern = regexp.MustCompile(`\d(?:[\s.\-()/+]*\d)*`)
-	// A date or an IPv4 address; it is not read as a number, nor joined to
-	// one next to it ("16/12/2026 9 giờ").
-	dateOrIPPattern = regexp.MustCompile(`(^|[^\d.])(\d{1,2}[/.\-]\d{1,2}[/.\-]\d{4}|` + octet + `(\.` + octet + `){3})([^\d]|$)`)
-	// An amount with dots between thousands, such as 100.000.000.
-	amountPattern = regexp.MustCompile(`^[1-9]\d{0,2}(\.\d{3})+$`)
+	// between them, within one line: libphonenumber's VALID_PUNCTUATION.
+	digitRunPattern = regexp.MustCompile(`\d(?:[ \t\x{a0}.\-()/+]*\d)*`)
+	// A hyphen or "+" with a space beside it parts two numbers, as in
+	// libphonenumber's matcher ("12345 - 332-445-1234").
+	rangeBreakPattern = regexp.MustCompile(`[ \t\x{a0}]+[\-+–]|[\-+–][ \t\x{a0}]+`)
+	// An amount with dots between thousands, such as 100.000.000, or a group
+	// of digits.
+	digitGroupPattern = regexp.MustCompile(`[1-9]\d{0,2}(?:\.\d{3})+|\d+`)
+	amountPattern     = regexp.MustCompile(`^[1-9]\d{0,2}(\.\d{3})+$`)
 	// A Vietnamese number with 0 or 84 before it: a mobile number has nine
 	// digits after that, a landline ten starting with 2 (libphonenumber VN).
-	phonePattern = regexp.MustCompile(`^(84|0)([35789]\d{8}|2\d{9})`)
+	phonePattern = regexp.MustCompile(`^(84|0)([35789]\d{8}|2\d{9})$`)
 	// An identity card number: 9 digits (CMND) or 12 (CCCD).
 	idNumberPattern = regexp.MustCompile(`^(\d{12}|\d{9})$`)
-	nonDigit        = regexp.MustCompile(`\D`)
 )
 
 // checkContent refuses text with a blocked word, a phone number, an email
@@ -104,22 +114,53 @@ func checkContent(texts ...string) error {
 	return nil
 }
 
+// checkNumbers reads each run of digits as groups and tries every span of
+// whole groups as a phone or ID number, so a number before one ("1. 0912 345
+// 678") does not hide it. An amount alone is not read as a number. A phone
+// number wins over the ID number some of its digits make.
 func checkNumbers(text string) error {
-	text = dateOrIPPattern.ReplaceAllString(text, "$1 , $5")
+	id := false
+
+	for {
+		masked := notNumberPattern.ReplaceAllString(text, "${pre} , ${post}")
+		if masked == text {
+			break
+		}
+
+		text = masked
+	}
 
 	for _, run := range digitRunPattern.FindAllString(text, -1) {
-		if amountPattern.MatchString(run) {
-			continue
-		}
+		for _, part := range rangeBreakPattern.Split(run, -1) {
+			groups := digitGroupPattern.FindAllString(part, -1)
 
-		digits := nonDigit.ReplaceAllString(run, "")
+			for i := range groups {
+				var digits strings.Builder
 
-		switch {
-		case phonePattern.MatchString(digits):
-			return ErrPhone
-		case idNumberPattern.MatchString(digits):
-			return ErrIDNumber
+				amounts := true
+
+				for _, g := range groups[i:] {
+					digits.WriteString(strings.ReplaceAll(g, ".", ""))
+					amounts = amounts && amountPattern.MatchString(g)
+
+					if digits.Len() > 12 {
+						break
+					}
+
+					switch {
+					case amounts:
+					case phonePattern.MatchString(digits.String()):
+						return ErrPhone
+					case idNumberPattern.MatchString(digits.String()):
+						id = true
+					}
+				}
+			}
 		}
+	}
+
+	if id {
+		return ErrIDNumber
 	}
 
 	return nil
@@ -134,10 +175,12 @@ var leet = map[rune]rune{
 
 // words splits text into its words in lower case. A "*" stays in a word, so
 // a masked spelling on the list matches; in a word with a letter, leetspeak
-// is read as letters; letters written one by one ("v.c.l", "đ m") are joined.
+// is read as letters; letters written one by one ("v.c.l", "đ m") are joined,
+// but not across a slash ("đ/m", "d/m/yyyy").
 func words(text string) []string {
-	fields := strings.FieldsFunc(strings.ToLower(norm.NFC.String(text)), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.Is(unicode.Mn, r) && r != '*' && r != '@' && r != '$'
+	text = strings.ReplaceAll(strings.ToLower(norm.NFC.String(text)), "/", " / ")
+	fields := strings.FieldsFunc(text, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.Is(unicode.Mn, r) && r != '*' && r != '@' && r != '$' && r != '/'
 	})
 
 	var (
@@ -146,15 +189,12 @@ func words(text string) []string {
 	)
 
 	for _, f := range fields {
-		if strings.ContainsFunc(f, unicode.IsLetter) {
-			f = strings.Map(func(r rune) rune {
-				if l, ok := leet[r]; ok {
-					return l
-				}
-
-				return r
-			}, f)
+		if f == "/" {
+			single = false
+			continue
 		}
+
+		f = readLeet(f)
 
 		one := len([]rune(f)) == 1 && strings.ContainsFunc(f, unicode.IsLetter)
 		if one && single {
@@ -168,6 +208,20 @@ func words(text string) []string {
 	}
 
 	return out
+}
+
+func readLeet(word string) string {
+	if !strings.ContainsFunc(word, unicode.IsLetter) {
+		return word
+	}
+
+	return strings.Map(func(r rune) rune {
+		if l, ok := leet[r]; ok {
+			return l
+		}
+
+		return r
+	}, word)
 }
 
 // fold removes Vietnamese diacritics and writes đ as d.
