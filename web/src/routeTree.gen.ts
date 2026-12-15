@@ -15,6 +15,7 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as PortalIndexRouteImport } from './routes/_portal/index'
 import { Route as PortalPerksRouteImport } from './routes/_portal/perks'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
+import { Route as AdminAuditRouteImport } from './routes/admin/audit'
 import { Route as AdminChallengesRouteImport } from './routes/admin/challenges'
 import { Route as AdminIdeasRouteImport } from './routes/admin/ideas'
 import { Route as AdminReportsRouteImport } from './routes/admin/reports'
@@ -50,6 +51,11 @@ const PortalPerksRoute = PortalPerksRouteImport.update({
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAuditRoute = AdminAuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminChallengesRoute = AdminChallengesRouteImport.update({
@@ -93,6 +99,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRouteWithChildren
   '/sign-in': typeof SignInRoute
   '/perks': typeof PortalPerksRoute
+  '/admin/audit': typeof AdminAuditRoute
   '/admin/challenges': typeof AdminChallengesRoute
   '/admin/ideas': typeof AdminIdeasRoute
   '/admin/reports': typeof AdminReportsRoute
@@ -105,6 +112,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/perks': typeof PortalPerksRoute
+  '/admin/audit': typeof AdminAuditRoute
   '/admin/challenges': typeof AdminChallengesRoute
   '/admin/ideas': typeof AdminIdeasRoute
   '/admin/reports': typeof AdminReportsRoute
@@ -121,6 +129,7 @@ export interface FileRoutesById {
   '/admin': typeof AdminRouteWithChildren
   '/sign-in': typeof SignInRoute
   '/_portal/perks': typeof PortalPerksRoute
+  '/admin/audit': typeof AdminAuditRoute
   '/admin/challenges': typeof AdminChallengesRoute
   '/admin/ideas': typeof AdminIdeasRoute
   '/admin/reports': typeof AdminReportsRoute
@@ -138,6 +147,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/sign-in'
     | '/perks'
+    | '/admin/audit'
     | '/admin/challenges'
     | '/admin/ideas'
     | '/admin/reports'
@@ -150,6 +160,7 @@ export interface FileRouteTypes {
   to:
     | '/sign-in'
     | '/perks'
+    | '/admin/audit'
     | '/admin/challenges'
     | '/admin/ideas'
     | '/admin/reports'
@@ -165,6 +176,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/sign-in'
     | '/_portal/perks'
+    | '/admin/audit'
     | '/admin/challenges'
     | '/admin/ideas'
     | '/admin/reports'
@@ -224,6 +236,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/audit': {
+      id: '/admin/audit'
+      path: '/audit'
+      fullPath: '/admin/audit'
+      preLoaderRoute: typeof AdminAuditRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/challenges': {
@@ -298,6 +317,7 @@ const PortalRouteWithChildren =
   PortalRoute._addFileChildren(PortalRouteChildren)
 
 interface AdminRouteChildren {
+  AdminAuditRoute: typeof AdminAuditRoute
   AdminChallengesRoute: typeof AdminChallengesRoute
   AdminIdeasRoute: typeof AdminIdeasRoute
   AdminReportsRoute: typeof AdminReportsRoute
@@ -306,6 +326,7 @@ interface AdminRouteChildren {
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
+  AdminAuditRoute: AdminAuditRoute,
   AdminChallengesRoute: AdminChallengesRoute,
   AdminIdeasRoute: AdminIdeasRoute,
   AdminReportsRoute: AdminReportsRoute,

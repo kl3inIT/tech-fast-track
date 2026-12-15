@@ -101,7 +101,10 @@ type ideaDetailBody struct {
 	MembersBody
 }
 
-type listInput struct {
+// ListQuery is the feed's query. It is exported because huma reads the query
+// parameters of an embedded struct only when the field is exported, as the
+// admin list embeds it.
+type ListQuery struct {
 	Sort        string    `query:"sort"        enum:"trending,top,new" default:"trending" doc:"trending: upvotes over age in days; top: most upvotes; new: newest"`
 	Query       string    `query:"q"           maxLength:"200" doc:"Full-text and trigram search of titles and descriptions"`
 	ChallengeID uuid.UUID `query:"challengeId" doc:"Only the ideas of this challenge"`
@@ -111,7 +114,7 @@ type listInput struct {
 	Limit       int       `query:"limit"       minimum:"1" maximum:"50" default:"20"`
 }
 
-func (in listInput) filter() Filter {
+func (in ListQuery) filter() Filter {
 	f := Filter{Sort: in.Sort, Query: in.Query, FreeOnly: in.Free, Status: in.Status, Cursor: in.Cursor, Limit: in.Limit}
 	if in.ChallengeID != uuid.Nil {
 		f.ChallengeID = &in.ChallengeID
@@ -185,7 +188,7 @@ func registerReads(api huma.API, s *Service) {
 	huma.Register(api, huma.Operation{
 		OperationID: "listIdeas", Method: http.MethodGet, Path: "/ideas",
 		Summary: "One page of the feed", Tags: tags, Security: maybe,
-	}, func(ctx context.Context, in *listInput) (*struct{ Body pageBody }, error) {
+	}, func(ctx context.Context, in *ListQuery) (*struct{ Body pageBody }, error) {
 		p, err := s.List(ctx, in.filter())
 		if err != nil {
 			return nil, err

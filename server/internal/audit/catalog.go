@@ -126,6 +126,14 @@ type AuthorRevealed struct {
 
 func (AuthorRevealed) action() string { return "author.reveal" }
 
+// ReportsDismissed is the open reports of an idea or a comment dismissed: it
+// breaks no rule and stays as it is.
+type ReportsDismissed struct {
+	Reports int64 `json:"reports"`
+}
+
+func (ReportsDismissed) action() string { return "report.dismiss" }
+
 // SiteSettingsChanged is a change of the site's own words.
 type SiteSettingsChanged struct {
 	Changes []Change `json:"changes"`
@@ -148,6 +156,7 @@ var catalog = []Action{
 	ContentHidden{},
 	ContentShown{},
 	AuthorRevealed{},
+	ReportsDismissed{},
 	SiteSettingsChanged{},
 }
 

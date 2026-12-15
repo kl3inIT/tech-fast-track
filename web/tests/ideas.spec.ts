@@ -218,7 +218,8 @@ test("a guest posts an idea, votes, comments, replies and reports", async ({ pag
 test("a vote shows hover, pending and voted, and rolls back when refused", async ({ page }, info) => {
   // Each project votes on a sample idea of its own, so the two do not move each other's count.
   const sample = info.project.name === "phone" ? "Tóm tắt góp ý của khách hàng" : "Nhắc lịch họp kèm tài liệu"
-  await page.goto("/?sort=new")
+  // Searched for, as other specs post enough ideas to push it off the feed's first page.
+  await page.goto(`/?sort=new&q=${encodeURIComponent(sample)}`)
   const card = page.getByTestId("feed").getByTestId("idea-card").filter({ hasText: sample })
   const vote = card.getByTestId("vote-button")
   await expect(vote).toBeVisible()

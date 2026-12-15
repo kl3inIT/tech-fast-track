@@ -212,6 +212,20 @@ components:
       required:
         - title
       type: object
+    DismissReportsRequest:
+      additionalProperties: false
+      properties:
+        targetId:
+          type: string
+        targetType:
+          enum:
+            - idea
+            - comment
+          type: string
+      required:
+        - targetType
+        - targetId
+      type: object
     EmailSettingsBody:
       additionalProperties: false
       properties:
@@ -264,6 +278,41 @@ components:
         - smtpPasswordSet
         - brevoApiKeySet
         - updatedAt
+      type: object
+    EventBody:
+      additionalProperties: false
+      properties:
+        action:
+          description: subject.verb, such as author.reveal
+          type: string
+        actorLabel:
+          description: The admin's address; empty for the command line
+          type: string
+        details:
+          additionalProperties: {}
+          description: The action's own fields, such as the reason of a look
+          type: object
+        id:
+          type: string
+        occurredAt:
+          format: date-time
+          type: string
+        resourceId:
+          type: string
+        resourceLabel:
+          description: The resource as people read it at that moment
+          type: string
+        resourceType:
+          type: string
+      required:
+        - id
+        - occurredAt
+        - action
+        - actorLabel
+        - resourceType
+        - resourceId
+        - resourceLabel
+        - details
       type: object
     GetIdeaStatsResponse:
       additionalProperties: false
@@ -466,6 +515,20 @@ components:
           type:
             - array
             - "null"
+      required:
+        - items
+      type: object
+    ListOutputBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/EventBody"
+          type:
+            - array
+            - "null"
+        nextCursor:
+          type: string
       required:
         - items
       type: object
@@ -1030,6 +1093,44 @@ paths:
       summary: Set the signed-in account's display name and team
       tags:
         - Accounts
+  /admin/audit-events:
+    get:
+      operationId: listAuditEvents
+      parameters:
+        - explode: false
+          in: query
+          name: cursor
+          schema:
+            maxLength: 40
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            format: int64
+            maximum: 100
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: One page of what admins did, the latest first
+      tags:
+        - Admin
   /admin/challenges:
     post:
       operationId: createChallenge
@@ -1308,6 +1409,68 @@ paths:
     get:
       operationId: listAdminIdeas
       parameters:
+        - description: "trending: upvotes over age in days; top: most upvotes; new: newest"
+          explode: false
+          in: query
+          name: sort
+          schema:
+            default: trending
+            description: "trending: upvotes over age in days; top: most upvotes; new: newest"
+            enum:
+              - trending
+              - top
+              - new
+            type: string
+        - description: Full-text and trigram search of titles and descriptions
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Full-text and trigram search of titles and descriptions
+            maxLength: 200
+            type: string
+        - description: Only the ideas of this challenge
+          explode: false
+          in: query
+          name: challengeId
+          schema:
+            description: Only the ideas of this challenge
+            type: string
+        - description: Only the ideas of no challenge ("Đề tự do")
+          explode: false
+          in: query
+          name: free
+          schema:
+            description: Only the ideas of no challenge ("Đề tự do")
+            type: boolean
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - new
+              - under_review
+              - planned
+              - in_progress
+              - done
+            type: string
+        - description: nextCursor of the page before
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: nextCursor of the page before
+            maxLength: 40
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 20
+            format: int64
+            maximum: 50
+            minimum: 1
+            type: integer
         - description: Only the hidden ideas
           explode: false
           in: query
@@ -1477,6 +1640,31 @@ paths:
         - bearer: []
         - cookie: []
       summary: One page of reports, the latest first, with what each reports
+      tags:
+        - Admin
+  /admin/reports/dismissals:
+    post:
+      description: They leave the list; the audit trail keeps who dismissed them.
+      operationId: dismissReports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DismissReportsRequest"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Dismiss the open reports of an idea or a comment that breaks no rule
       tags:
         - Admin
   /admin/site-settings:

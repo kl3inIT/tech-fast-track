@@ -107,6 +107,17 @@ func callRevealCommentAuthor(t *testing.T, svc service, admin http.Header) (resp
 	return send(t, http.MethodPost, svc.api+"/admin/comments/"+c.ID+"/author-reveals", admin, map[string]string{keyReason: reasonCheck}), func() {}
 }
 
+func callDismissReports(t *testing.T, svc service, admin http.Header) (response, func()) {
+	t.Helper()
+
+	i := postIdea(t, svc, nil, map[string]any{keyTitle: "Bị báo cáo " + token()})
+	if r := send(t, http.MethodPost, svc.api+"/ideas/"+i.ID+"/reports", nil, map[string]string{keyReason: "spam"}); r.status != http.StatusNoContent {
+		t.Fatalf("reporting: %d %s", r.status, r.body)
+	}
+
+	return send(t, http.MethodPost, svc.api+"/admin/reports/dismissals", admin, map[string]string{"targetType": "idea", "targetId": i.ID}), func() {}
+}
+
 func callSaveSiteSettings(t *testing.T, svc service, admin http.Header) (response, func()) {
 	t.Helper()
 

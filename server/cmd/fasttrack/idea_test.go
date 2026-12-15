@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
@@ -828,6 +829,14 @@ func checkHiddenIdea(t *testing.T, svc service, admin http.Header, idea ideaResp
 		t.Errorf("the admin list of hidden ideas: %+v", adminPage.Items)
 	}
 
+	var firstPage ideaPage
+
+	send(t, http.MethodGet, svc.api+"/admin/ideas?limit=1&sort=new", admin, nil).decode(t, http.StatusOK, &firstPage)
+
+	if len(firstPage.Items) != 1 || firstPage.NextCursor == "" {
+		t.Errorf("the admin list by one: %d items, cursor %q", len(firstPage.Items), firstPage.NextCursor)
+	}
+
 	hide("/admin/ideas/"+idea.ID+"/hidden", false)
 	hide("/admin/comments/"+c.ID+"/hidden", false)
 
@@ -929,6 +938,83 @@ func checkReportsListed(t *testing.T, svc service, idea ideaResp, c commentResp)
 
 	if !seen["idea"] || !seen["comment"] {
 		t.Errorf("the reports listed: %+v", reports.Items)
+	}
+
+	checkReportsDismissed(t, svc, admin, idea)
+}
+
+// checkReportsDismissed dismisses the reports of idea, finds them gone from
+// the list and a second dismissal refused.
+func checkReportsDismissed(t *testing.T, svc service, admin http.Header, idea ideaResp) {
+	t.Helper()
+
+	dismissal := map[string]string{"targetType": "idea", "targetId": idea.ID}
+	if r := send(t, http.MethodPost, svc.api+"/admin/reports/dismissals", admin, dismissal); r.status != http.StatusNoContent {
+		t.Fatalf("dismissing: %d %s", r.status, r.body)
+	}
+
+	var reports struct {
+		Items []struct {
+			TargetID string `json:"targetId"`
+		} `json:"items"`
+	}
+
+	send(t, http.MethodGet, svc.api+"/admin/reports?limit=100", admin, nil).decode(t, http.StatusOK, &reports)
+
+	for _, r := range reports.Items {
+		if r.TargetID == idea.ID {
+			t.Errorf("a dismissed report is still listed: %+v", r)
+		}
+	}
+
+	if p := send(t, http.MethodPost, svc.api+"/admin/reports/dismissals", admin, dismissal).problem(t, http.StatusNotFound); p.Code != "MODERATION_NO_OPEN_REPORTS" {
+		t.Errorf("a second dismissal: %s", p.Code)
+	}
+
+	checkAuditTrailListed(t, svc, admin, idea)
+}
+
+// checkAuditTrailListed finds the dismissal of idea's reports in the audit
+// trail admins read, one page at a time.
+func checkAuditTrailListed(t *testing.T, svc service, admin http.Header, idea ideaResp) {
+	t.Helper()
+
+	var trail struct {
+		Items []struct {
+			Action        string         `json:"action"`
+			ActorLabel    string         `json:"actorLabel"`
+			ResourceID    string         `json:"resourceId"`
+			ResourceLabel string         `json:"resourceLabel"`
+			Details       map[string]any `json:"details"`
+		} `json:"items"`
+		NextCursor string `json:"nextCursor"`
+	}
+
+	send(t, http.MethodGet, svc.api+"/admin/audit-events?limit=100", admin, nil).decode(t, http.StatusOK, &trail)
+
+	found := false
+	for _, e := range trail.Items {
+		found = found || (e.Action == "report.dismiss" && e.ResourceID == idea.ID && e.ResourceLabel == idea.Title &&
+			e.ActorLabel == "reports.admin@example.com" && e.Details["reports"] == float64(1))
+	}
+
+	if !found {
+		t.Errorf("the audit trail lacks the dismissal: %+v", trail.Items)
+	}
+
+	var first struct {
+		Items      []json.RawMessage `json:"items"`
+		NextCursor string            `json:"nextCursor"`
+	}
+
+	send(t, http.MethodGet, svc.api+"/admin/audit-events?limit=1", admin, nil).decode(t, http.StatusOK, &first)
+
+	if len(first.Items) != 1 || first.NextCursor == "" {
+		t.Errorf("the first page of one: %d items, cursor %q", len(first.Items), first.NextCursor)
+	}
+
+	if p := send(t, http.MethodGet, svc.api+"/admin/audit-events?cursor=bad!", admin, nil).problem(t, http.StatusBadRequest); p.Code == "" {
+		t.Error("a bad cursor was not refused")
 	}
 }
 

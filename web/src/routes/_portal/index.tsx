@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router"
 import { SlidersHorizontalIcon } from "lucide-react"
 import { useState } from "react"
 
@@ -36,6 +36,13 @@ function HomePage() {
   const challenges = useQuery(challengesQuery)
   const [openSignal, setOpenSignal] = useState(0)
   const [sheetOpen, setSheetOpen] = useState(false)
+  const hash = useLocation({ select: (l) => l.hash })
+  // A challenge page links to "/?challenge=<slug>#composer" to open the composer on that challenge.
+  const [seenHash, setSeenHash] = useState("")
+  if (seenHash !== hash) {
+    setSeenHash(hash)
+    if (hash === "composer") setOpenSignal((n) => n + 1)
+  }
 
   const sort = search.sort ?? "trending"
   const filters: FeedFilters = { challenge: search.challenge, status: search.status }

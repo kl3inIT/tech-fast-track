@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -40,4 +41,56 @@ func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) error 
 		arg.RequestID,
 	)
 	return err
+}
+
+const listEvents = `-- name: ListEvents :many
+SELECT id, occurred_at, action, actor_label, resource_type, resource_id, resource_label, details
+FROM audit_events
+ORDER BY occurred_at DESC, id DESC
+LIMIT $2 OFFSET $1
+`
+
+type ListEventsParams struct {
+	SkipRows int32
+	PageSize int32
+}
+
+type ListEventsRow struct {
+	ID            uuid.UUID
+	OccurredAt    time.Time
+	Action        string
+	ActorLabel    pgtype.Text
+	ResourceType  string
+	ResourceID    string
+	ResourceLabel pgtype.Text
+	Details       []byte
+}
+
+func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListEventsRow, error) {
+	rows, err := q.db.Query(ctx, listEvents, arg.SkipRows, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEventsRow
+	for rows.Next() {
+		var i ListEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OccurredAt,
+			&i.Action,
+			&i.ActorLabel,
+			&i.ResourceType,
+			&i.ResourceID,
+			&i.ResourceLabel,
+			&i.Details,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

@@ -1,6 +1,6 @@
 // Package moderation takes the reports people make of ideas and comments
 // ("Báo cáo") and lists them to admins, who hide what breaks the rules
-// through the idea module. A report keeps its reason as a code the web
+// through the idea module or dismiss the reports of what does not. A report keeps its reason as a code the web
 // translates, as second-bite keeps an order's problem
 // (server/migrations/0036_order_create_problems.sql).
 package moderation
@@ -17,9 +17,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/kl3inIT/tech-fast-track/server/internal/audit"
 	"github.com/kl3inIT/tech-fast-track/server/internal/guest"
 	"github.com/kl3inIT/tech-fast-track/server/internal/idea"
 	"github.com/kl3inIT/tech-fast-track/server/internal/moderation/internal/db"
@@ -44,9 +46,17 @@ var ErrCursorInvalid = platform.NewFailure("MODERATION_CURSOR_INVALID", platform
 	EN: "The cursor is not valid; load the list again.",
 })
 
+// ErrNoOpenReports answers a dismissal of a target no open report names.
+var ErrNoOpenReports = platform.NewFailure("MODERATION_NO_OPEN_REPORTS", platform.CategoryNotFound, platform.Words{
+	VI: "Không còn báo cáo nào chờ xử lý cho nội dung này.",
+	EN: "No open report names this idea or comment.",
+})
+
 // Service is the module's published API.
 type Service struct {
+	pool      *pgxpool.Pool
 	queries   *db.Queries
+	trail     *audit.Service
 	guests    *guest.Service
 	ideas     *idea.Service
 	logger    *slog.Logger
@@ -54,9 +64,11 @@ type Service struct {
 }
 
 // NewService assembles the module.
-func NewService(pool *pgxpool.Pool, guests *guest.Service, ideas *idea.Service, limits platform.Limits, logger *slog.Logger) *Service {
+func NewService(
+	pool *pgxpool.Pool, guests *guest.Service, ideas *idea.Service, trail *audit.Service, limits platform.Limits, logger *slog.Logger,
+) *Service {
 	return &Service{
-		queries: db.New(pool), guests: guests, ideas: ideas, logger: logger,
+		pool: pool, queries: db.New(pool), trail: trail, guests: guests, ideas: ideas, logger: logger,
 		byNetwork: platform.NewLimiter(limits.ReportsPerHour, time.Hour),
 	}
 }
@@ -183,6 +195,49 @@ func (s *Service) List(ctx context.Context, targetType, cursor string, limit int
 	}
 
 	return page, nil
+}
+
+// Dismiss closes the open reports of an idea or a comment, for an admin who
+// finds it breaks no rule; they leave the list, and the audit trail keeps
+// the dismissal in the same transaction.
+func (s *Service) Dismiss(ctx context.Context, kind string, id uuid.UUID) error {
+	caller, err := platform.RequireAdmin(ctx)
+	if err != nil {
+		return err
+	}
+
+	var ideaIDs, commentIDs []uuid.UUID
+	if kind == idea.TargetIdea {
+		ideaIDs = []uuid.UUID{id}
+	} else {
+		commentIDs = []uuid.UUID{id}
+	}
+
+	targets, err := s.ideas.Targets(ctx, ideaIDs, commentIDs)
+	if err != nil {
+		return err
+	}
+
+	resourceType := audit.ResourceIdea
+	if kind == idea.TargetComment {
+		resourceType = audit.ResourceComment
+	}
+
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		n, err := s.queries.WithTx(tx).DismissReports(ctx, db.DismissReportsParams{
+			AdminID: uuid.NullUUID{UUID: caller.AccountID, Valid: true}, TargetType: kind, TargetID: id,
+		})
+		if err != nil {
+			return fmt.Errorf("dismissing the reports: %w", err)
+		}
+
+		if n == 0 {
+			return ErrNoOpenReports
+		}
+
+		return s.trail.Record(ctx, tx, audit.Resource{Type: resourceType, ID: id.String(), Label: targets[id].Text},
+			audit.ReportsDismissed{Reports: n})
+	})
 }
 
 func decodeCursor(cursor string) (int, error) {
