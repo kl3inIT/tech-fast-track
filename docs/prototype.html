@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Technology Fast Track – mock v2</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<!--
+  Learned from (component specs read in code, 2026-12-15):
+  - Quackback apps/web/src: post-card.tsx (card + vote button), feedback-toolbar.tsx (sort pills, search),
+    feedback-header-animated.tsx (inline composer), similar-posts-card.tsx (similar ideas), status-badge.tsx (dot badge),
+    portal-filter-panel.tsx (sidebar filters), post-detail/* (detail layout), comment-thread.tsx, globals.css (tokens).
+  - Upvora public/: Home.page.scss (hero eyebrow, rail CTA panel), lozenge.scss.
+  - Mobbin: Featurebase board, Airwallex / Mercury perks, PayPal / Uber Eats offer detail modal + toast.
+-->
+<style>
+:root{
+  --bg:#fafafa;--fg:#0a0a0a;--card:#fff;--muted:#f5f5f5;--muted-fg:#525252;--border:#e5e5e5;--border-strong:#d4d4d4;
+  --primary:#2563eb;--primary-ink:#1d4ed8;--primary-10:rgba(37,99,235,.10);--primary-15:rgba(37,99,235,.15);
+  --radius:.5rem;--ring:0 0 0 3px rgba(37,99,235,.25)
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 Inter,ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+a{color:inherit;text-decoration:none}
+.hidden{display:none!important}
+.wrap{max-width:1152px;margin:0 auto;padding:0 24px}
+.tabular{font-variant-numeric:tabular-nums}
+.clamp1{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.muted{color:var(--muted-fg)}
+.xs{font-size:12px}
+
+/* header (QB portal-header) */
+header{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.85);backdrop-filter:blur(14px) saturate(1.2);border-bottom:1px solid var(--border)}
+.hbar{display:flex;align-items:center;gap:16px;height:60px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:600;font-size:15px}
+.logo-sq{width:32px;height:32px;border-radius:calc(var(--radius)*.6);background:var(--primary);display:grid;place-items:center;color:#fff}
+.nav{display:flex;gap:4px;margin-left:12px}
+.nav a{padding:6px 12px;border-radius:999px;color:var(--muted-fg);font-weight:500}
+.nav a:hover{background:rgba(0,0,0,.04);color:var(--fg)}
+.nav a.on{background:var(--muted);color:var(--fg)}
+.avatar{width:36px;height:36px;border-radius:999px;display:grid;place-items:center;font-weight:600;font-size:13px;color:#fff;flex:none}
+.av-sm{width:20px;height:20px;font-size:10px}
+.av-md{width:32px;height:32px;font-size:12px}
+
+/* layout */
+.page{padding:24px 0 64px}
+.cols{display:flex;gap:32px;align-items:flex-start}
+.main{flex:1;min-width:0}
+.rail{width:300px;flex:none;position:sticky;top:84px;display:flex;flex-direction:column;gap:16px}
+@media (max-width:1023px){.rail{display:none}}
+
+/* hero (Upvora) */
+.eyebrow{font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--primary-ink)}
+.hero h1{margin:6px 0 6px;font-size:32px;font-weight:800;letter-spacing:-.9px;line-height:1.1}
+.hero p{margin:0 0 20px;color:var(--muted-fg);font-size:15px;max-width:600px}
+
+/* card */
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+
+/* composer (QB feedback-header-animated) */
+.composer{margin-bottom:20px;box-shadow:0 1px 2px rgba(0,0,0,.05);transition:box-shadow .2s}
+.composer.open{box-shadow:0 4px 6px -1px rgba(0,0,0,.1),0 2px 4px -2px rgba(0,0,0,.1)}
+.comp-row{display:flex;align-items:center;gap:12px;padding:14px 16px}
+.pencil{width:36px;height:36px;border-radius:999px;background:var(--primary-10);display:grid;place-items:center;color:var(--primary-ink);flex:none}
+.comp-title{flex:1;border:0;outline:none;background:transparent;font-weight:600;font-size:15px}
+.comp-title::placeholder{color:var(--muted-fg);font-weight:400}
+.comp-body{padding:0 20px 16px;display:flex;flex-direction:column;gap:12px}
+.comp-body textarea{border:0;outline:none;resize:none;min-height:72px;background:transparent}
+.comp-body textarea::placeholder{color:#8a8a8a}
+.field-label{font-size:12px;font-weight:600;color:var(--muted-fg)}
+.need-input{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid var(--border);border-radius:var(--radius);padding:6px 8px;min-height:40px}
+.need-input input{border:0;outline:none;flex:1;min-width:160px;background:transparent}
+.need-input:focus-within{border-color:var(--primary);box-shadow:var(--ring)}
+.sel{border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;background:#fff;min-height:40px}
+.similar{border-top:1px dashed var(--border);padding-top:10px}
+.similar-row{display:flex;align-items:center;gap:10px;border-radius:8px;padding:6px 8px}
+.similar-row:hover{background:rgba(0,0,0,.03)}
+.comp-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;border-top:1px solid var(--border);background:rgba(245,245,245,.5)}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;padding:0 16px;border-radius:var(--radius);font-weight:600;font-size:14px;transition:background .15s,border-color .15s}
+.btn-primary{background:var(--primary);color:#fff}
+.btn-primary:hover{background:var(--primary-ink)}
+.btn-primary:disabled{opacity:.5;cursor:not-allowed}
+.btn-ghost{color:var(--muted-fg)}
+.btn-ghost:hover{background:var(--muted);color:var(--fg)}
+.btn-outline{border:1px solid var(--border-strong);background:#fff}
+.btn-outline:hover{background:var(--muted)}
+.btn-block{width:100%;height:44px}
+
+/* toolbar (QB feedback-toolbar) */
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}
+.sort{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;color:var(--muted-fg);font-size:14px}
+.sort:hover{color:var(--fg);background:rgba(245,245,245,.7)}
+.sort.on{background:var(--muted);color:var(--fg);font-weight:500}
+.sort.on svg{color:var(--primary-ink)}
+.search{margin-left:auto;display:flex;align-items:center;gap:8px;height:36px;border:1px solid var(--border);border-radius:999px;padding:0 12px;width:240px;background:#fff}
+.search:focus-within{box-shadow:var(--ring);border-color:var(--primary)}
+.search input{border:0;outline:none;flex:1;min-width:0;background:transparent}
+
+/* post card (QB post-card) */
+.list{display:flex;flex-direction:column;gap:12px}
+.post{display:flex;align-items:flex-start;gap:16px;padding:16px;cursor:pointer;transition:background .15s,border-color .15s,transform .15s}
+.post:hover{background:rgba(245,245,245,.35);border-color:var(--border-strong)}
+.vote{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none;width:48px;padding:8px 0;gap:2px;border-radius:calc(var(--radius)*.75);border:1px solid rgba(212,212,212,.6);background:rgba(245,245,245,.6);color:var(--muted-fg);transition:all .2s}
+.vote:hover{border-color:var(--border-strong);background:var(--muted);color:var(--fg)}
+.vote:hover svg{transform:translateY(-2px)}
+.vote svg{width:16px;height:16px;transition:transform .2s}
+.vote b{font-size:14px;font-weight:600;color:var(--fg)}
+.vote.on{background:var(--primary-15);border-color:rgba(37,99,235,.6);color:var(--primary-ink)}
+.vote.on b{color:var(--primary-ink)}
+.vote-lg{width:64px;padding:12px 0}
+.vote-lg b{font-size:20px}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500}
+.dot{width:6px;height:6px;border-radius:999px;flex:none}
+.post h3{margin:4px 0 0;font-size:16px;font-weight:600;letter-spacing:-.01em}
+.post p{margin:4px 0 0;color:var(--muted-fg);font-size:14px}
+.needs{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:8px}
+.need{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:4px;font-size:11.5px;font-weight:500}
+.meta{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:var(--muted-fg)}
+.meta .cc{margin-left:auto;display:flex;align-items:center;gap:4px}
+.challenge-chip{font-size:12px;color:var(--muted-fg)}
+
+/* rail (QB filter panel + Upvora panels) */
+.panel{padding:12px}
+.panel-title{padding:0 4px 8px;font-size:11.5px;font-weight:700;letter-spacing:.11em;text-transform:uppercase;color:var(--muted-fg)}
+.frow{display:flex;width:100%;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;color:var(--muted-fg);text-align:left}
+.frow:hover{background:rgba(245,245,245,.7);color:var(--fg)}
+.frow.on{background:var(--muted);color:var(--fg);font-weight:500}
+.frow .n{margin-left:auto;font-size:12px}
+.sep{height:1px;background:var(--border);margin:8px 0}
+.cta{padding:16px 18px;border-radius:14px;border:1px solid rgba(37,99,235,.25);background:linear-gradient(160deg,rgba(37,99,235,.10),rgba(37,99,235,.02))}
+.cta h4{margin:0 0 4px;font-size:15px}
+.cta p{margin:0 0 12px;font-size:13px;color:var(--muted-fg)}
+
+/* detail (QB post-detail) */
+.back{display:inline-flex;align-items:center;gap:6px;color:var(--muted-fg);margin-bottom:16px}
+.back:hover{color:var(--fg)}
+.detail{display:flex}
+.d-vote{display:flex;flex-direction:column;align-items:center;padding:24px 16px;border-right:1px solid rgba(0,0,0,.05);background:rgba(245,245,245,.4)}
+.d-content{flex:1;min-width:0;padding:24px}
+.d-content h1{margin:8px 0 16px;font-size:24px;font-weight:600;letter-spacing:-.02em;line-height:1.25}
+.d-side{margin:0;width:288px;flex:none;border-left:1px solid var(--border);background:rgba(250,250,250,.6);padding:16px;display:flex;flex-direction:column;gap:18px}
+@media (max-width:1023px){.d-side{display:none}}
+.d-side dt{font-size:12px;color:var(--muted-fg);margin-bottom:4px}
+.d-side dd{margin:0;font-weight:500}
+.comments{margin-top:16px;padding:20px 24px}
+.comment{padding:8px 0}
+.c-head{display:flex;align-items:center;gap:8px}
+.c-body{margin:2px 0 0 40px}
+.c-reply{margin-left:16px;padding-left:16px;border-left:1px solid var(--border)}
+.team{font-size:11px;padding:0 6px;border-radius:4px;background:var(--primary-15);color:var(--primary-ink);font-weight:600}
+.c-input{display:flex;gap:10px;align-items:flex-start;margin-bottom:16px}
+.c-input textarea{flex:1;border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;min-height:44px;resize:vertical;outline:none}
+.c-input textarea:focus{border-color:var(--primary);box-shadow:var(--ring)}
+
+/* perks (Airwallex/Mercury grid, PayPal/Uber Eats detail) */
+.cats{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.perk{padding:18px;display:flex;flex-direction:column;gap:10px;cursor:pointer;transition:border-color .15s,box-shadow .15s,transform .15s}
+.perk:hover{border-color:var(--border-strong);box-shadow:0 14px 34px -22px rgba(0,0,0,.35);transform:translateY(-1px)}
+.plogo{width:44px;height:44px;border-radius:10px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:17px}
+.offer{font-size:18px;font-weight:700;letter-spacing:-.01em}
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:500;padding:2px 8px;border-radius:999px;background:var(--muted);color:var(--muted-fg)}
+.badge.ok{background:#dcfce7;color:#166534}
+.badge.wait{background:#fef9c3;color:#854d0e}
+.feat{display:grid;grid-template-columns:1.2fr 1fr;gap:20px;padding:24px;margin-bottom:24px;background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#fff;border:0}
+.feat .muted{color:#cbd5e1}
+@media (max-width:767px){.feat{grid-template-columns:1fr}}
+
+/* dialog */
+dialog{border:0;padding:0;border-radius:14px;width:min(560px,calc(100% - 32px));box-shadow:0 18px 48px -24px rgba(0,0,0,.5)}
+dialog::backdrop{background:rgba(10,10,10,.45);backdrop-filter:blur(2px)}
+.dlg-x{position:absolute;right:12px;top:12px;width:36px;height:36px;border-radius:999px;display:grid;place-items:center;color:var(--muted-fg)}
+.dlg-x:hover{background:var(--muted)}.dlg-x:focus{outline:none}.dlg-x:focus-visible{box-shadow:var(--ring)}
+.steps{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px}
+.steps li{display:flex;gap:10px;align-items:flex-start}
+.steps .num{width:22px;height:22px;border-radius:999px;background:var(--muted);display:grid;place-items:center;font-size:12px;font-weight:600;flex:none}
+label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600}
+label.f select,label.f textarea{border:1px solid var(--border);border-radius:var(--radius);padding:9px 12px;background:#fff;font-weight:400;outline:none}
+label.f select:focus,label.f textarea:focus{border-color:var(--primary);box-shadow:var(--ring)}
+
+/* toast (PayPal) */
+.toast{position:fixed;left:50%;top:76px;transform:translate(-50%,-12px);opacity:0;transition:all .25s;background:#166534;color:#fff;padding:10px 16px;border-radius:10px;font-weight:500;display:flex;align-items:center;gap:8px;z-index:100;box-shadow:0 10px 30px -10px rgba(0,0,0,.4)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap hbar">
+    <a href="#ideas" class="logo">
+      <span class="logo-sq"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V16h8v-1.3A7 7 0 0 0 12 2z"/></svg></span>
+      Technology Fast Track
+    </a>
+    <nav class="nav">
+      <a href="#ideas" id="nav-ideas">Ý tưởng</a>
+      <a href="#perks" id="nav-perks">Perk</a>
+    </nav>
+    <div style="margin-left:auto;display:flex;align-items:center;gap:12px">
+      <span class="muted xs" style="display:none" id="hdr-req"></span>
+      <span class="avatar" style="background:#0f766e" title="Bạn">B</span>
+    </div>
+  </div>
+</header>
+
+<!-- ============ IDEAS ============ -->
+<div id="view-ideas" class="wrap page">
+  <div class="cols">
+    <div class="main">
+      <div class="hero">
+        <div class="eyebrow">Đề bài đang mở</div>
+        <h1>Bạn muốn làm gì cùng nhau?</h1>
+        <p>Đăng ý tưởng và ghi rõ cần gì để làm. Mọi người upvote, góp ý; ý tưởng nhiều người cần sẽ nổi lên đầu.</p>
+      </div>
+
+      <div class="card composer" id="composer">
+        <div class="comp-row">
+          <span class="pencil" id="pencil"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>
+          <input class="comp-title" id="c-title" placeholder="Bạn có ý tưởng gì?" aria-label="Tiêu đề ý tưởng" autocomplete="off">
+        </div>
+        <div id="comp-more" class="hidden">
+          <div class="comp-body">
+            <div id="similar" class="similar hidden">
+              <div class="xs muted" style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V16h8v-1.3A7 7 0 0 0 12 2z"/></svg>
+                Ý tưởng tương tự đã có, upvote thay vì đăng trùng
+              </div>
+              <div id="similar-list"></div>
+            </div>
+            <textarea id="c-desc" placeholder="Mô tả thêm: giải quyết vấn đề gì, cho ai, đo thành công thế nào…" aria-label="Mô tả"></textarea>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+              <label style="display:flex;flex-direction:column;gap:6px"><span class="field-label">Đề bài</span><select class="sel" id="c-challenge"></select></label>
+              <div style="display:flex;flex-direction:column;gap:6px"><span class="field-label">Cần gì để làm</span>
+                <div class="need-input" id="need-box"><input id="c-need" placeholder="Gõ rồi Enter: API, dữ liệu, người…" aria-label="Cần gì để làm"></div>
+              </div>
+            </div>
+          </div>
+          <div class="comp-foot">
+            <span class="xs muted">Đăng với tên <b style="color:var(--fg)">Bạn</b> · Phòng của bạn</span>
+            <div style="display:flex;gap:8px">
+              <button class="btn btn-ghost" id="c-cancel">Huỷ</button>
+              <button class="btn btn-primary" id="c-post" disabled>Đăng</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <button class="sort on" data-sort="hot"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2s.5 3-1.5 5.5S8 11 8 14a4 4 0 0 0 8 0c0-1.5-.5-2.5-1-3.5 2 1 4 3.5 4 6.5a7 7 0 0 1-14 0c0-6 6-8 8.5-15Z"/></svg>Nổi bật</button>
+        <button class="sort" data-sort="top"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m3 17 6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>Nhiều vote</button>
+        <button class="sort" data-sort="new"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Mới nhất</button>
+        <label class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="muted" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Tìm ý tưởng" aria-label="Tìm ý tưởng"></label>
+      </div>
+      <div class="list" id="list"></div>
+    </div>
+
+    <aside class="rail">
+      <div class="card panel">
+        <div class="panel-title">Hiển thị</div>
+        <div id="f-show"></div>
+        <div class="sep"></div>
+        <div class="panel-title">Đề bài</div>
+        <div id="f-chal"></div>
+        <div class="sep"></div>
+        <div class="panel-title">Trạng thái</div>
+        <div id="f-status"></div>
+      </div>
+      <div class="cta">
+        <h4>Cần tài nguyên để thử?</h4>
+        <p>API và dữ liệu sandbox, credit cloud và AI, công cụ, giờ tư vấn kỹ sư.</p>
+        <a href="#perks" class="btn btn-primary btn-block">Xem perk</a>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<!-- ============ DETAIL ============ -->
+<div id="view-detail" class="wrap page hidden"></div>
+
+<!-- ============ PERKS ============ -->
+<div id="view-perks" class="wrap page hidden">
+  <div class="hero">
+    <div class="eyebrow">Perk</div>
+    <h1>Tài nguyên miễn phí cho ý tưởng của bạn</h1>
+    <p>Chọn perk, ghi ngắn bạn dùng cho ý tưởng nào. Yêu cầu được xử lý trong vài ngày làm việc.</p>
+  </div>
+  <div class="card feat" id="feat"></div>
+  <div class="toolbar">
+    <div class="cats" id="cats" style="margin:0"></div>
+    <label class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="muted" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="pq" type="search" placeholder="Tìm perk" aria-label="Tìm perk"></label>
+  </div>
+  <div class="pgrid" id="pgrid"></div>
+</div>
+
+<!-- perk dialog (PayPal / Uber Eats offer detail) -->
+<dialog id="dlg">
+  <div style="position:relative;padding:28px 28px 24px;display:flex;flex-direction:column;gap:16px">
+    <button class="dlg-x" id="dlg-x" aria-label="Đóng"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    <div style="display:flex;align-items:center;gap:12px"><span class="plogo" id="d-logo"></span><div><div style="font-weight:600" id="d-name"></div><div class="xs muted" id="d-cat"></div></div></div>
+    <div><div class="offer" style="font-size:24px" id="d-offer"></div><div class="muted" id="d-desc" style="margin-top:4px"></div></div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px" id="d-badges"></div>
+    <div><div style="font-weight:600;margin-bottom:8px">Cách nhận</div><ol class="steps" id="d-steps"></ol></div>
+    <form id="d-form" style="display:flex;flex-direction:column;gap:12px">
+      <label class="f">Dùng cho ý tưởng nào<select id="d-idea"></select></label>
+      <label class="f">Bạn sẽ dùng để làm gì<textarea rows="3" placeholder="Ví dụ: chạy thử 2 tuần với 50 người dùng nội bộ"></textarea></label>
+      <button class="btn btn-primary btn-block" id="d-submit">Xin perk</button>
+    </form>
+    <div id="d-sent" class="hidden" style="display:flex;align-items:center;gap:10px;padding:12px;border-radius:10px;background:#fef9c3;color:#854d0e;font-weight:500">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Đã gửi yêu cầu · đang xử lý
+    </div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><span id="toast-t"></span></div>
+
+<script>
+const STATUS = {
+  new:      { label: 'Mới',             color: '#3b82f6' },
+  review:   { label: 'Đang xem xét',    color: '#eab308' },
+  planned:  { label: 'Đã lên kế hoạch', color: '#a855f7' },
+  doing:    { label: 'Đang làm',        color: '#f97316' },
+  done:     { label: 'Đã xong',         color: '#22c55e' }
+};
+const NEED_COLORS = { 'Dữ liệu': '#0891b2', 'API': '#2563eb', 'Người': '#db2777', 'Credit': '#7c3aed', 'Công cụ': '#d97706', 'Khác': '#525252' };
+const AV = ['#2563eb', '#db2777', '#0f766e', '#7c3aed', '#d97706', '#0891b2'];
+const CHAL = [
+  { id: 'c1', name: 'Dịch vụ cho chủ xe trên trình duyệt' },
+  { id: 'c2', name: 'Tìm kiếm và trợ lý AI cho tra cứu giao thông' },
+  { id: 'c3', name: 'Dữ liệu dùng chung giữa các công ty' }
+];
+let ideas = [
+  { id: 1, votes: 48, status: 'review', ch: 'c1', title: 'Nhắc hạn đăng kiểm và phạt nguội ngay trên trang tìm kiếm', desc: 'Khi người dùng tìm "tra cứu phạt nguội", hiện thẻ kết quả từ dữ liệu xe đã liên kết, kèm nút đặt nhắc hạn đăng kiểm. Đo bằng số người bấm nhắc hạn trên 1.000 lượt tìm.', needs: [['API', 'API tra cứu xe'], ['Dữ liệu', 'Lịch đăng kiểm'], ['Người', '1 kỹ sư frontend']], author: 'Minh Anh', team: 'Search', when: '2 giờ trước', ts: 9,
+    comments: [{ a: 'Quang Huy', t: 'AI', w: '1 giờ trước', b: 'Nên làm bản cho cả mobile, phần lớn lượt tìm phạt nguội đến từ điện thoại.', r: [{ a: 'Minh Anh', t: 'Search', w: '40 phút trước', b: 'Đồng ý, bản đầu làm web trước để đo, rồi đưa sang mobile.' }] }, { a: 'Thu Trang', t: 'Maps', w: '30 phút trước', b: 'Bên Maps có sẵn dữ liệu trạm đăng kiểm, ghép được.' }] },
+  { id: 2, votes: 31, status: 'new', ch: 'c2', title: 'Trợ lý AI trả lời câu hỏi luật giao thông bằng tiếng Việt', desc: 'Trợ lý trong trình duyệt trả lời mức phạt, thủ tục và dẫn nguồn văn bản luật.', needs: [['Credit', 'Credit LLM'], ['Dữ liệu', 'Bộ văn bản luật'], ['Người', 'Người kiểm duyệt nội dung']], author: 'Quang Huy', team: 'AI', when: '5 giờ trước', ts: 8, comments: [{ a: 'Đức Long', t: 'Platform', w: '3 giờ trước', b: 'Cần cơ chế dẫn nguồn rõ để tránh trả lời sai luật.', r: [] }] },
+  { id: 3, votes: 22, status: 'doing', ch: 'c1', title: 'Bản đồ trụ sạc kèm trạng thái còn trống', desc: 'Gom trụ sạc của nhiều hãng vào một lớp bản đồ; người dùng báo trụ hỏng hoặc không vào được.', needs: [['Dữ liệu', 'Dữ liệu trụ sạc'], ['API', 'Sandbox bản đồ']], author: 'Thu Trang', team: 'Maps', when: 'Hôm qua', ts: 7, comments: [] },
+  { id: 4, votes: 17, status: 'planned', ch: 'c3', title: 'Một tài khoản dùng chung cho các dịch vụ trong tập đoàn', desc: 'Đăng nhập một lần, liên kết xe và ví, dùng lại ở các app khác.', needs: [['API', 'API định danh'], ['Người', 'Tư vấn pháp lý dữ liệu']], author: 'Đức Long', team: 'Platform', when: '2 ngày trước', ts: 6, comments: [] },
+  { id: 5, votes: 9, status: 'new', ch: 'c2', title: 'Gợi ý từ khoá khi gõ biển số xe', desc: 'Nhận diện chuỗi giống biển số trong ô tìm kiếm và gợi ý các tra cứu liên quan.', needs: [['Dữ liệu', 'Mẫu truy vấn ẩn danh'], ['Công cụ', 'Môi trường thử A/B']], author: 'Hải Yến', team: 'Search', when: '3 ngày trước', ts: 5, comments: [] }
+];
+const PERKS = [
+  { id: 'api', name: 'API tra cứu xe', offer: 'Sandbox 30 ngày', desc: 'Môi trường thử với dữ liệu mẫu: thông tin xe, đăng kiểm, phạt nguội.', cat: 'Dữ liệu & API', color: '#2563eb', badges: ['Nội bộ', 'Không giới hạn suất'], steps: ['Chọn ý tưởng bạn dùng sandbox', 'Nhận key thử qua email trong 1–2 ngày', 'Key hết hạn sau 30 ngày, gia hạn khi cần'], featured: true },
+  { id: 'data', name: 'Bộ dữ liệu ẩn danh', offer: 'Theo yêu cầu', desc: 'Tập dữ liệu đã ẩn danh để thử mô hình hoặc phân tích.', cat: 'Dữ liệu & API', color: '#0891b2', badges: ['Nội bộ', 'Cần mô tả mục đích'], steps: ['Ghi rõ trường dữ liệu cần và mục đích', 'Nhận đường dẫn tải sau khi kiểm tra', 'Dữ liệu chỉ dùng trong môi trường thử'] },
+  { id: 'aws', name: 'AWS credits', offer: 'USD 1,000', desc: 'Cho tài khoản AWS mới: máy chủ, lưu trữ và dịch vụ khác.', cat: 'Cloud & AI', color: '#d97706', badges: ['Đối tác', 'Tài khoản AWS mới'], steps: ['Gửi yêu cầu kèm ý tưởng', 'Nhận link đăng ký và mã', 'Credit vào tài khoản sau khi AWS duyệt'] },
+  { id: 'llm', name: 'Credit mô hình AI', offer: '[GIÁ TRỊ]', desc: 'Gọi các mô hình ngôn ngữ, ảnh và giọng nói để làm bản thử.', cat: 'Cloud & AI', color: '#7c3aed', badges: ['Đối tác'], steps: ['Gửi yêu cầu kèm ý tưởng', 'Nhận API key có hạn mức', 'Xem lượng dùng trong trang Perk'] },
+  { id: 'notion', name: 'Notion Business with AI', offer: 'Miễn phí 3 tháng', desc: 'Tài khoản mới qua link đối tác, mỗi người một lần.', cat: 'Công cụ', color: '#171717', badges: ['Đối tác', 'Mỗi người 1 lần'], steps: ['Bấm Xin perk để nhận link', 'Tạo tài khoản Notion mới qua link', 'Gói Business tự kích hoạt'] },
+  { id: 'gamma', name: 'Gamma', offer: '400 credit', desc: 'Làm slide và tài liệu trình bày ý tưởng nhanh.', cat: 'Công cụ', color: '#db2777', badges: ['Đối tác', 'Không cần thẻ'], steps: ['Nhận link đăng ký', 'Credit có ngay khi tạo tài khoản'] },
+  { id: 'mentor', name: 'Giờ tư vấn kỹ sư', offer: '2 buổi 1:1', desc: 'Gặp kỹ sư nền tảng để xem kiến trúc và cách tích hợp.', cat: 'Con người', color: '#0f766e', badges: ['Nội bộ', '45 phút / buổi'], steps: ['Chọn ý tưởng cần tư vấn', 'Nhận lịch hẹn qua email', 'Mang theo câu hỏi và sơ đồ nếu có'] }
+];
+const voted = new Set([3]);
+const sent = new Map();
+let sort = 'hot', show = 'all', fCh = null, fSt = null, pcat = 'Tất cả', curPerk = null, draftNeeds = [], nextId = 100;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const avColor = (n) => AV[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % AV.length];
+const initials = (n) => n.split(' ').slice(-1)[0][0];
+const chevron = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M9.47 6.47a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 1 1-1.06 1.06L10 8.06l-3.72 3.72a.75.75 0 0 1-1.06-1.06l4.25-4.25Z" clip-rule="evenodd"/></svg>';
+const bubble = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12Z"/></svg>';
+const vcount = (i) => i.votes + (voted.has(i.id) ? 1 : 0);
+const ccount = (i) => i.comments.reduce((a, c) => a + 1 + (c.r || []).length, 0);
+const needChip = ([k, v]) => { const c = NEED_COLORS[k] || NEED_COLORS['Khác']; return `<span class="need" style="background:${c}1f;color:${c}">${esc(v)}</span>`; };
+const statusHtml = (s) => `<span class="status"><span class="dot" style="background:${STATUS[s].color}"></span>${STATUS[s].label}</span>`;
+
+function toast(t) { $('toast-t').textContent = t; $('toast').classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => $('toast').classList.remove('show'), 2200); }
+
+/* ---------- ideas list ---------- */
+function filtered() {
+  const q = $('q').value.trim().toLowerCase();
+  let l = ideas.filter((i) => (!q || (i.title + ' ' + i.desc).toLowerCase().includes(q))
+    && (show !== 'mine' || i.author === 'Bạn') && (show !== 'voted' || voted.has(i.id))
+    && (!fCh || i.ch === fCh) && (!fSt || i.status === fSt));
+  if (sort === 'top') l.sort((a, b) => vcount(b) - vcount(a));
+  if (sort === 'new') l.sort((a, b) => b.ts - a.ts);
+  if (sort === 'hot') l.sort((a, b) => (vcount(b) + 3 * ccount(b) + b.ts * 2) - (vcount(a) + 3 * ccount(a) + a.ts * 2));
+  return l;
+}
+function renderList() {
+  const l = filtered();
+  $('list').innerHTML = l.map((i) => `
+    <article class="card post" data-open="${i.id}">
+      <button class="vote ${voted.has(i.id) ? 'on' : ''}" data-vote="${i.id}" aria-label="Upvote" aria-pressed="${voted.has(i.id)}">${chevron}<b class="tabular">${vcount(i)}</b></button>
+      <div style="flex:1;min-width:0">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">${statusHtml(i.status)}<span class="challenge-chip">· ${esc(CHAL.find((c) => c.id === i.ch).name)}</span></div>
+        <h3 class="clamp1">${esc(i.title)}</h3>
+        <p class="clamp1">${esc(i.desc)}</p>
+        <div class="needs"><span class="xs muted" style="margin-right:2px">Cần:</span>${i.needs.slice(0, 3).map(needChip).join('')}${i.needs.length > 3 ? `<span class="xs muted">+${i.needs.length - 3}</span>` : ''}</div>
+        <div class="meta"><span class="avatar av-sm" style="background:${avColor(i.author)}">${esc(initials(i.author))}</span><span style="color:var(--fg);font-weight:500">${esc(i.author)}</span><span>· ${esc(i.team)}</span><span>· ${esc(i.when)}</span>${ccount(i) ? `<span class="cc">${bubble}<span class="tabular">${ccount(i)}</span></span>` : ''}</div>
+      </div>
+    </article>`).join('') || `<div class="card" style="padding:32px;text-align:center" class="muted">Chưa có ý tưởng nào khớp bộ lọc.</div>`;
+  renderRail();
+}
+function frow(attr, val, on, label, n, dot) {
+  return `<button class="frow ${on ? 'on' : ''}" data-${attr}="${val}">${dot ? `<span class="dot" style="background:${dot}"></span>` : ''}<span class="clamp1">${esc(label)}</span><span class="n tabular">${n}</span></button>`;
+}
+function renderRail() {
+  $('f-show').innerHTML = [['all', 'Tất cả ý tưởng', ideas.length], ['mine', 'Ý tưởng của tôi', ideas.filter((i) => i.author === 'Bạn').length], ['voted', 'Đã upvote', voted.size]]
+    .map(([v, l, n]) => frow('show', v, show === v, l, n)).join('');
+  $('f-chal').innerHTML = CHAL.map((c) => frow('ch', c.id, fCh === c.id, c.name, ideas.filter((i) => i.ch === c.id).length)).join('');
+  $('f-status').innerHTML = Object.entries(STATUS).map(([k, s]) => frow('st', k, fSt === k, s.label, ideas.filter((i) => i.status === k).length, s.color)).join('');
+}
+
+/* ---------- composer ---------- */
+function openComposer(open) {
+  $('composer').classList.toggle('open', open); $('comp-more').classList.toggle('hidden', !open);
+}
+function renderNeeds() {
+  $('need-box').querySelectorAll('.need').forEach((n) => n.remove());
+  draftNeeds.forEach((n, idx) => {
+    const s = document.createElement('span'); s.className = 'need'; s.style.background = '#2563eb1f'; s.style.color = '#1d4ed8';
+    s.innerHTML = `${esc(n)} <button type="button" aria-label="Bỏ ${esc(n)}" data-rmneed="${idx}" style="color:inherit">×</button>`;
+    $('need-box').insertBefore(s, $('c-need'));
+  });
+}
+function renderSimilar() {
+  const t = $('c-title').value.trim().toLowerCase();
+  $('c-post').disabled = t.length < 5;
+  if (t.length < 5) { $('similar').classList.add('hidden'); return; }
+  const words = t.split(/\s+/).filter((w) => w.length > 2);
+  const hits = ideas.map((i) => ({ i, s: words.filter((w) => i.title.toLowerCase().includes(w)).length })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 3);
+  $('similar').classList.toggle('hidden', !hits.length);
+  $('similar-list').innerHTML = hits.map(({ i }) => `<div class="similar-row"><button class="vote ${voted.has(i.id) ? 'on' : ''}" data-vote="${i.id}" style="flex-direction:row;width:auto;padding:4px 8px;gap:4px" aria-label="Upvote">${chevron.replace('<svg', '<svg style="width:14px;height:14px"')}<b class="tabular" style="font-size:12px">${vcount(i)}</b></button><span class="dot" style="background:${STATUS[i.status].color}"></span><a href="#idea/${i.id}" class="clamp1" style="font-weight:600">${esc(i.title)}</a></div>`).join('');
+}
+
+/* ---------- detail ---------- */
+function commentHtml(c, reply) {
+  return `<div class="comment ${reply ? 'c-reply' : ''}">
+    <div class="c-head"><span class="avatar av-md" style="background:${avColor(c.a)}">${esc(initials(c.a))}</span><span style="font-weight:500">${esc(c.a)}</span><span class="team">${esc(c.t)}</span><span class="xs muted">· ${esc(c.w)}</span></div>
+    <div class="c-body">${esc(c.b)}</div>
+    ${(c.r || []).map((r) => `<div style="margin-left:40px">${commentHtml(r, true)}</div>`).join('')}
+  </div>`;
+}
+function renderDetail(id) {
+  const i = ideas.find((x) => x.id === id); if (!i) { location.hash = '#ideas'; return; }
+  $('view-detail').innerHTML = `
+    <a href="#ideas" class="back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Tất cả ý tưởng</a>
+    <div class="card detail">
+      <div class="d-vote"><button class="vote vote-lg ${voted.has(i.id) ? 'on' : ''}" data-vote="${i.id}" aria-label="Upvote">${chevron}<b class="tabular">${vcount(i)}</b></button></div>
+      <div class="d-content">
+        ${statusHtml(i.status)}
+        <h1>${esc(i.title)}</h1>
+        <p style="margin:0 0 20px;font-size:15px;line-height:1.65">${esc(i.desc)}</p>
+        <div style="font-weight:600;margin-bottom:8px">Cần gì để làm</div>
+        <div class="needs" style="margin:0 0 20px">${i.needs.map(needChip).join('')}</div>
+        <a href="#perks" class="btn btn-outline">Xem perk phù hợp</a>
+      </div>
+      <dl class="d-side">
+        <div><dt>Upvote</dt><dd class="tabular">${vcount(i)}</dd></div>
+        <div><dt>Trạng thái</dt><dd>${statusHtml(i.status)}</dd></div>
+        <div><dt>Đề bài</dt><dd>${esc(CHAL.find((c) => c.id === i.ch).name)}</dd></div>
+        <div><dt>Người đăng</dt><dd style="display:flex;align-items:center;gap:8px"><span class="avatar av-sm" style="background:${avColor(i.author)}">${esc(initials(i.author))}</span>${esc(i.author)} · ${esc(i.team)}</dd></div>
+        <div><dt>Ngày đăng</dt><dd>${esc(i.when)}</dd></div>
+      </dl>
+    </div>
+    <div class="card comments">
+      <div style="font-weight:600;margin-bottom:14px">Bình luận <span class="muted tabular">${ccount(i)}</span></div>
+      <form class="c-input" data-comment="${i.id}"><span class="avatar av-md" style="background:#0f766e">B</span><textarea placeholder="Góp ý, đề nghị giúp, hoặc hỏi thêm…" aria-label="Bình luận"></textarea><button class="btn btn-primary">Gửi</button></form>
+      ${i.comments.map((c) => commentHtml(c)).join('') || '<div class="muted">Chưa có bình luận.</div>'}
+    </div>`;
+}
+
+/* ---------- perks ---------- */
+function renderPerks() {
+  const f = PERKS.find((p) => p.featured);
+  $('feat').innerHTML = `<div style="display:flex;flex-direction:column;gap:10px;justify-content:center">
+      <span class="eyebrow" style="color:#93c5fd">Nổi bật</span>
+      <div style="font-size:26px;font-weight:800;letter-spacing:-.6px;line-height:1.15">${esc(f.name)}: ${esc(f.offer)}</div>
+      <div class="muted">${esc(f.desc)}</div>
+      <div><button class="btn" style="background:#fff;color:#0f172a" data-perk="${f.id}">${sent.has(f.id) ? 'Đang xử lý' : 'Xin perk'}</button></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-content:center">
+      ${['Thông tin xe', 'Đăng kiểm', 'Phạt nguội', 'Trạm sạc'].map((t) => `<div style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:10px;padding:12px;font-weight:600">${t}<div class="muted xs" style="font-weight:400">Endpoint mẫu</div></div>`).join('')}
+    </div>`;
+  const cats = ['Tất cả', ...new Set(PERKS.map((p) => p.cat)), 'Yêu cầu của tôi'];
+  $('cats').innerHTML = cats.map((c) => `<button class="sort ${pcat === c ? 'on' : ''}" data-pcat="${esc(c)}">${esc(c)}${c === 'Yêu cầu của tôi' ? ` <span class="tabular muted">${sent.size}</span>` : ''}</button>`).join('');
+  const q = $('pq').value.trim().toLowerCase();
+  const list = PERKS.filter((p) => (pcat === 'Tất cả' || p.cat === pcat || (pcat === 'Yêu cầu của tôi' && sent.has(p.id))) && (!q || (p.name + p.desc).toLowerCase().includes(q)));
+  $('pgrid').innerHTML = list.map((p) => `
+    <article class="card perk" data-perk="${p.id}">
+      <div style="display:flex;align-items:center;justify-content:space-between"><span class="plogo" style="background:${p.color}">${esc(p.name[0])}</span>${sent.has(p.id) ? '<span class="badge wait">Đang xử lý</span>' : `<span class="badge">${esc(p.badges[0])}</span>`}</div>
+      <div><div style="font-weight:600">${esc(p.name)}</div><div class="xs muted">${esc(p.cat)}</div></div>
+      <div class="offer">${esc(p.offer)}</div>
+      <div class="muted clamp2" style="font-size:13px;flex:1">${esc(p.desc)}</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;color:var(--primary-ink);font-weight:600;font-size:13px">${sent.has(p.id) ? 'Xem yêu cầu' : 'Xin perk'}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></div>
+    </article>`).join('') || '<div class="muted">Chưa có yêu cầu nào.</div>';
+  $('hdr-req').textContent = sent.size ? `${sent.size} yêu cầu perk đang xử lý` : '';
+  $('hdr-req').style.display = sent.size ? '' : 'none';
+}
+function openPerk(id) {
+  const p = PERKS.find((x) => x.id === id); curPerk = p;
+  $('d-logo').style.background = p.color; $('d-logo').textContent = p.name[0];
+  $('d-name').textContent = p.name; $('d-cat').textContent = p.cat; $('d-offer').textContent = p.offer; $('d-desc').textContent = p.desc;
+  $('d-badges').innerHTML = p.badges.map((b, k) => `<span class="badge ${k === 0 ? 'ok' : ''}">${esc(b)}</span>`).join('');
+  $('d-steps').innerHTML = p.steps.map((s, k) => `<li><span class="num">${k + 1}</span><span>${esc(s)}</span></li>`).join('');
+  $('d-idea').innerHTML = ideas.map((i) => `<option>${esc(i.title)}</option>`).join('') + '<option>Chưa đăng ý tưởng</option>';
+  const done = sent.has(p.id);
+  $('d-form').classList.toggle('hidden', done); $('d-sent').classList.toggle('hidden', !done);
+  $('dlg').showModal();
+}
+
+/* ---------- routing & events ---------- */
+function route() {
+  const h = location.hash || '#ideas';
+  const m = h.match(/^#idea\/(\d+)/);
+  $('view-ideas').classList.toggle('hidden', !(h === '#ideas'));
+  $('view-detail').classList.toggle('hidden', !m);
+  $('view-perks').classList.toggle('hidden', h !== '#perks');
+  $('nav-ideas').classList.toggle('on', h !== '#perks');
+  $('nav-perks').classList.toggle('on', h === '#perks');
+  if (m) renderDetail(+m[1]);
+  if (h === '#ideas') renderList();
+  if (h === '#perks') renderPerks();
+  window.scrollTo(0, 0);
+}
+document.addEventListener('click', (e) => {
+  const v = e.target.closest('[data-vote]');
+  if (v) { e.stopPropagation(); e.preventDefault(); const id = +v.dataset.vote; voted.has(id) ? voted.delete(id) : voted.add(id); renderList(); renderSimilar(); if (location.hash.startsWith('#idea/')) renderDetail(id); return; }
+  const o = e.target.closest('[data-open]'); if (o) { location.hash = '#idea/' + o.dataset.open; return; }
+  const s = e.target.closest('[data-sort]'); if (s) { sort = s.dataset.sort; document.querySelectorAll('[data-sort]').forEach((b) => b.classList.toggle('on', b === s)); renderList(); return; }
+  const sh = e.target.closest('[data-show]'); if (sh) { show = sh.dataset.show; renderList(); return; }
+  const ch = e.target.closest('[data-ch]'); if (ch) { fCh = fCh === ch.dataset.ch ? null : ch.dataset.ch; renderList(); return; }
+  const st = e.target.closest('[data-st]'); if (st) { fSt = fSt === st.dataset.st ? null : st.dataset.st; renderList(); return; }
+  const pc = e.target.closest('[data-pcat]'); if (pc) { pcat = pc.dataset.pcat; renderPerks(); return; }
+  const pk = e.target.closest('[data-perk]'); if (pk) { openPerk(pk.dataset.perk); return; }
+  const rn = e.target.closest('[data-rmneed]'); if (rn) { draftNeeds.splice(+rn.dataset.rmneed, 1); renderNeeds(); return; }
+});
+$('c-title').addEventListener('focus', () => openComposer(true));
+$('c-title').addEventListener('input', renderSimilar);
+$('c-need').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.value.trim()) { e.preventDefault(); draftNeeds.push(e.target.value.trim()); e.target.value = ''; renderNeeds(); } });
+$('c-cancel').addEventListener('click', () => { $('c-title').value = ''; $('c-desc').value = ''; draftNeeds = []; renderNeeds(); renderSimilar(); openComposer(false); });
+$('c-post').addEventListener('click', () => {
+  ideas.push({ id: nextId++, votes: 0, status: 'new', ch: $('c-challenge').value, title: $('c-title').value.trim(), desc: $('c-desc').value.trim() || 'Chưa có mô tả.',
+    needs: draftNeeds.map((n) => ['Khác', n]), author: 'Bạn', team: 'Phòng của bạn', when: 'Vừa xong', ts: 99 + nextId, comments: [] });
+  $('c-cancel').click(); sort = 'new'; document.querySelectorAll('[data-sort]').forEach((b) => b.classList.toggle('on', b.dataset.sort === 'new'));
+  renderList(); toast('Đã đăng ý tưởng');
+});
+$('c-challenge').innerHTML = CHAL.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+$('q').addEventListener('input', renderList);
+$('pq').addEventListener('input', renderPerks);
+$('dlg-x').addEventListener('click', () => $('dlg').close());
+$('dlg').addEventListener('click', (e) => { if (e.target === $('dlg')) $('dlg').close(); });
+$('d-form').addEventListener('submit', (e) => { e.preventDefault(); sent.set(curPerk.id, true); $('dlg').close(); $('d-form').reset(); renderPerks(); toast('Đã gửi yêu cầu perk'); });
+document.addEventListener('submit', (e) => {
+  const f = e.target.closest('[data-comment]'); if (!f) return; e.preventDefault();
+  const t = f.querySelector('textarea').value.trim(); if (!t) return;
+  const i = ideas.find((x) => x.id === +f.dataset.comment); i.comments.push({ a: 'Bạn', t: 'Phòng của bạn', w: 'Vừa xong', b: t, r: [] }); renderDetail(i.id);
+});
+window.addEventListener('hashchange', route);
+route();
+</script>
+</body>
+</html>
