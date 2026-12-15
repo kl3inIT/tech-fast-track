@@ -67,7 +67,12 @@ type Service struct {
 	// codesByAddress bounds the codes one network address asks for, whatever
 	// the email addresses, so a script cannot spend the provider's quota.
 	codesByAddress *platform.Limiter
+	mergeGuest     GuestMerger
 }
+
+// GuestMerger moves what the signing-in browser did as a guest to accountID,
+// in the sign-in's transaction tx. It must be idempotent.
+type GuestMerger func(ctx context.Context, tx pgx.Tx, accountID uuid.UUID) error
 
 // codesPerAddress codes may be asked for from one network address in
 // limitWindow: enough for an office behind one address, too few for a script.
@@ -89,8 +94,12 @@ func NewService(
 		logger:         logger,
 		crossOrigin:    http.NewCrossOriginProtection(),
 		codesByAddress: platform.NewLimiter(codesPerAddress, limitWindow),
+		mergeGuest:     func(context.Context, pgx.Tx, uuid.UUID) error { return nil },
 	}, nil
 }
+
+// MergeGuestWith sets what a sign-in merges from the browser's guest.
+func (s *Service) MergeGuestWith(m GuestMerger) { s.mergeGuest = m }
 
 // Account returns the account id.
 func (s *Service) Account(ctx context.Context, id uuid.UUID) (Account, error) {

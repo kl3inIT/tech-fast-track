@@ -199,6 +199,7 @@ func assemble(ctx context.Context, getenv func(string) string, logs io.Writer) (
 		challengeService := challenges.NewService(pool, trail, logger)
 		ideas := idea.NewService(pool, guests, identities, challengeService, trail, idea.Config{Limits: cfg.Limits}, logger)
 		challengeService.CountIdeasWith(ideas.CountByChallenge)
+		identities.MergeGuestWith(ideas.MergeGuestVotes)
 		perks := perk.NewService(pool, ideas, identities, notifications, events, trail, cfg.Limits, logger)
 		perk.RegisterListeners(events, perks)
 
