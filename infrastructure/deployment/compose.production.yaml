@@ -12,9 +12,6 @@ services:
   server:
     container_name: fasttrack-production-server
     image: ${FASTTRACK_SERVER_IMAGE:?the server image is named by deploy.sh}
-    environment:
-      # Comma-separated addresses made admin when they sign in, from .env.production.
-      FASTTRACK_ADMIN_EMAILS: ${FASTTRACK_ADMIN_EMAILS:-}
     # Each secret is mounted as a file named after the variable it replaces, which the server reads from /run/secrets.
     secrets:
       - source: database_password

@@ -48,28 +48,27 @@ func TestService(t *testing.T) {
 	svc, stop := startService(t)
 
 	checks := map[string]func(*testing.T, service){
-		"migrations applied":                                        checkMigrated,
-		"probes answer and carry a request id":                      checkProbes,
-		"a well-formed request id from the caller is kept":          checkCallerRequestID,
-		"the contract is served":                                    checkContractServed,
-		"an unknown route is a problem":                             checkUnknownRoute,
-		"another method on a known route is a problem with Allow":   checkMethodNotAllowed,
-		"pages outside the API are the web app's":                   checkWebApp,
-		"sign in with an emailed code, then sign out":               checkSignInAndOut,
-		"sign in with the session in a cookie, as the web does":     checkCookieSession,
-		"a wrong code spends a guess and the fifth ends the code":   checkWrongCodes,
-		"a second code within a minute is refused with a wait":      checkCodeCooldown,
-		"a code works once":                                         checkCodeWorksOnce,
-		"an unknown or malformed token is refused with 401":         checkInvalidToken,
-		"only admins read the email settings":                       checkAdminOnly,
-		"every admin operation refuses the signed out and members":  checkAdminOperationsRefuseOthers,
-		"a revoked admin is refused at the next request":            checkRevokedAdminRefused,
-		"the command line grants and revokes an admin":              checkAdminCommands,
-		"a new code ends the earlier one":                           checkNewCodeEndsEarlier,
-		"a person sets their name and team":                         checkProfile,
-		"an operator issues a code and its owner signs in with it":  checkIssuedCode,
-		"an address of FASTTRACK_ADMIN_EMAILS signs in as an admin": checkAdminEmails,
-		"one address asking too often is refused with a wait":       checkLimitsPerAddress,
+		"migrations applied":                                       checkMigrated,
+		"probes answer and carry a request id":                     checkProbes,
+		"a well-formed request id from the caller is kept":         checkCallerRequestID,
+		"the contract is served":                                   checkContractServed,
+		"an unknown route is a problem":                            checkUnknownRoute,
+		"another method on a known route is a problem with Allow":  checkMethodNotAllowed,
+		"pages outside the API are the web app's":                  checkWebApp,
+		"sign in with an emailed code, then sign out":              checkSignInAndOut,
+		"sign in with the session in a cookie, as the web does":    checkCookieSession,
+		"a wrong code spends a guess and the fifth ends the code":  checkWrongCodes,
+		"a second code within a minute is refused with a wait":     checkCodeCooldown,
+		"a code works once":                                        checkCodeWorksOnce,
+		"an unknown or malformed token is refused with 401":        checkInvalidToken,
+		"only admins read the email settings":                      checkAdminOnly,
+		"every admin operation refuses the signed out and members": checkAdminOperationsRefuseOthers,
+		"a revoked admin is refused at the next request":           checkRevokedAdminRefused,
+		"the command line grants and revokes an admin":             checkAdminCommands,
+		"a new code ends the earlier one":                          checkNewCodeEndsEarlier,
+		"a person sets their name and team":                        checkProfile,
+		"an operator issues a code and its owner signs in with it": checkIssuedCode,
+		"one address asking too often is refused with a wait":      checkLimitsPerAddress,
 	}
 
 	// The checks run in parallel with one another; this group returns when
@@ -131,8 +130,6 @@ func startService(t *testing.T) (service, func() error) {
 			t.Fatalf("fasttrack %s: %v", strings.Join(args, " "), err)
 		}
 	}
-
-	env["FASTTRACK_ADMIN_EMAILS"] = envAdminEmail + ", other.env.admin@example.com"
 
 	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	done := make(chan error, 1)

@@ -38,8 +38,7 @@ sudo sh -c 'umask 077; openssl rand -base64 32 > sign-in-code-key'
 sudo chown 65532:65532 database-password email-settings-key sign-in-code-key
 sudo chmod 0400 database-password email-settings-key sign-in-code-key
 
-sudo install -m 0600 /dev/null "$root/.env.production"
-sudoedit "$root/.env.production"   # FASTTRACK_ADMIN_EMAILS, as in .env.production.example
+sudo install -o root -g root -m 0600 /dev/null "$root/.env.production"   # empty for now, see .env.production.example
 ```
 
 Rules for the secrets:
@@ -80,7 +79,11 @@ If the new server does not become healthy, the script starts the recorded image 
   docker exec fasttrack-production-server fasttrack auth issue-code -email <address>
   ```
 
-- **Admins.** The addresses in `FASTTRACK_ADMIN_EMAILS` become admin when they sign in.
+- **The first admin.** After the first deploy, an operator grants it on the server. The address is the person's own and never goes in the repository. `admin revoke` makes an admin a member again, but never the last admin. Ported from second-bite `server/cmd/secondbite/admin.go`.
+
+  ```sh
+  docker exec fasttrack-production-server fasttrack admin grant <address>
+  ```
 
 ### The reverse proxy
 

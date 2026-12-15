@@ -42,9 +42,6 @@ type Config struct {
 	// CodeKey keys the HMAC that stores sign-in codes: 32 bytes. Without it a
 	// copy of the database would let six digits be tried offline.
 	CodeKey []byte
-	// AdminEmails are made admins when they sign in (FASTTRACK_ADMIN_EMAILS),
-	// so the first admin exists without the command line.
-	AdminEmails []string
 }
 
 // Account is a person who has signed in at least once.
@@ -64,9 +61,7 @@ type Service struct {
 	email   *notification.Service
 	trail   *audit.Service
 	codeKey []byte
-	// adminEmails are normalized addresses made admins at sign-in.
-	adminEmails map[string]bool
-	logger      *slog.Logger
+	logger  *slog.Logger
 	// crossOrigin refuses changes signed in by the cookie from other origins.
 	crossOrigin *http.CrossOriginProtection
 	// codesByAddress bounds the codes one network address asks for, whatever
@@ -89,20 +84,8 @@ func NewService(
 		return nil, errors.New("the sign-in code key must be 32 bytes")
 	}
 
-	admins := make(map[string]bool, len(cfg.AdminEmails))
-
-	for _, raw := range cfg.AdminEmails {
-		email, err := normalizeEmail(raw)
-		if err != nil {
-			return nil, fmt.Errorf("FASTTRACK_ADMIN_EMAILS holds %q, which is not one email address", raw)
-		}
-
-		admins[email] = true
-	}
-
 	return &Service{
 		pool: pool, queries: db.New(pool), email: email, trail: trail, codeKey: cfg.CodeKey,
-		adminEmails:    admins,
 		logger:         logger,
 		crossOrigin:    http.NewCrossOriginProtection(),
 		codesByAddress: platform.NewLimiter(codesPerAddress, limitWindow),

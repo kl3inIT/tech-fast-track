@@ -23,7 +23,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -165,7 +164,7 @@ func assemble(ctx context.Context, getenv func(string) string, logs io.Writer) (
 		}
 
 		identities, err := identity.NewService(pool, notifications, trail, identity.Config{
-			CodeKey: k.signInCode, AdminEmails: listOf(getenv("FASTTRACK_ADMIN_EMAILS")),
+			CodeKey: k.signInCode,
 		}, logger)
 		if err != nil {
 			return nil, fmt.Errorf("configuration: %w", err)
@@ -270,19 +269,6 @@ func registerOperations(api huma.API, a *app) {
 	// finds them all under its prefix.
 	admin := platform.NewAdminGroup(api)
 	notification.RegisterAdminOperations(admin, a.notification)
-}
-
-// listOf splits a comma-separated setting into its non-empty, trimmed parts.
-func listOf(setting string) []string {
-	var parts []string
-
-	for part := range strings.SplitSeq(setting, ",") {
-		if part = strings.TrimSpace(part); part != "" {
-			parts = append(parts, part)
-		}
-	}
-
-	return parts
 }
 
 // health asks the server on this host's FASTTRACK_HTTP_ADDR whether it is

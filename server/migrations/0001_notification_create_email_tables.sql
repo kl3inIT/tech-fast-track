@@ -1,5 +1,5 @@
--- Who delivers email, chosen by admins or the command line while the service
--- runs, and the emails sent with the identifier their provider gave them.
+-- Who delivers email, chosen by admins while the service runs, and the
+-- emails sent with the identifier their provider gave them.
 -- +goose Up
 CREATE TABLE notification_email_settings (
     id                    smallint    PRIMARY KEY DEFAULT 1 CHECK (id = 1),

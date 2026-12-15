@@ -1,6 +1,6 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test"
 
-import { adminEmails, issueCode } from "./fasttrack.ts"
+import { adminEmails, grantAdmin, issueCode } from "./fasttrack.ts"
 
 // Screenshots for the pull request, one per screen and state, named by the project (desktop or phone).
 async function shot(page: Page, info: TestInfo, name: string) {
@@ -67,11 +67,14 @@ test("a member signs in with an issued code, sets their profile and signs out", 
   await expect(page).toHaveURL(/\/sign-in\?redirect=/)
 })
 
-test("the admin of FASTTRACK_ADMIN_EMAILS signs in and reaches the admin shell", async ({ page }, info) => {
+test("an admin granted on the command line signs in and reaches the admin shell", async ({ page }, info) => {
+  const email = adminEmails[info.project.name as keyof typeof adminEmails]
+  grantAdmin(email)
+
   await page.goto("/admin")
   await expect(page).toHaveURL(/\/sign-in\?redirect=%2Fadmin/)
 
-  const code = await enterCode(page, adminEmails[info.project.name as keyof typeof adminEmails])
+  const code = await enterCode(page, email)
   await page.getByRole("textbox", { name: "Mã đăng nhập" }).fill(code)
   // A first sign-in asks for the profile; a database kept from an earlier local run goes straight on.
   await expect(page.getByText("Giới thiệu bạn một chút").or(page.getByText("Trạng thái ý tưởng"))).toBeVisible()

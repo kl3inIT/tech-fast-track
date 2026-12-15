@@ -18,7 +18,6 @@ import (
 	"github.com/kl3inIT/tech-fast-track/server/internal/audit"
 	"github.com/kl3inIT/tech-fast-track/server/internal/identity/internal/db"
 	"github.com/kl3inIT/tech-fast-track/server/internal/notification"
-	"github.com/kl3inIT/tech-fast-track/server/internal/platform"
 )
 
 // Challenge is a code waiting to be typed. Its identifier goes back with the
@@ -226,10 +225,7 @@ func (s *Service) SignIn(ctx context.Context, challengeID uuid.UUID, code string
 		return Session{}, err
 	}
 
-	var (
-		session Session
-		granted bool
-	)
+	var session Session
 
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.queries.WithTx(tx)
@@ -250,33 +246,12 @@ func (s *Service) SignIn(ctx context.Context, challengeID uuid.UUID, code string
 
 		account := accountOf(db.GetAccountRow(row))
 
-		if s.adminEmails[email] && account.Role != platform.RoleAdmin {
-			changed, err := q.SetRole(ctx, db.SetRoleParams{ID: account.ID, Role: string(platform.RoleAdmin)})
-			if err != nil {
-				return fmt.Errorf("granting the role: %w", err)
-			}
-
-			account, granted = accountOf(db.GetAccountRow(changed)), true
-
-			if err := s.trail.Record(ctx, tx, accountResource(account), audit.AdminGranted{Source: audit.SourceAdminEmails}); err != nil {
-				return err
-			}
-		}
-
 		session, err = s.openSession(ctx, q, account)
 
 		return err
 	})
 	if err != nil {
 		return Session{}, err
-	}
-
-	if granted {
-		s.logger.InfoContext(ctx, "admin granted",
-			slog.String("event", "identity.admin.granted"),
-			slog.String("account_id", session.Account.ID.String()),
-			slog.String("source", audit.SourceAdminEmails),
-		)
 	}
 
 	s.logger.InfoContext(ctx, "signed in",

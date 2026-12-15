@@ -43,9 +43,6 @@ func (EmailSettingsChanged) action() string { return "email_settings.change" }
 const (
 	SourceAdmin       = "admin"
 	SourceCommandLine = "command_line"
-	// SourceAdminEmails is FASTTRACK_ADMIN_EMAILS, applied when such an
-	// address signs in.
-	SourceAdminEmails = "admin_emails"
 )
 
 // AdminGranted is an account made an admin.

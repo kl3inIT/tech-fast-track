@@ -7,10 +7,6 @@ import (
 	"testing"
 )
 
-// envAdminEmail is an address of FASTTRACK_ADMIN_EMAILS in the service's
-// environment.
-const envAdminEmail = "Env.Admin@example.com"
-
 var issuedCode = regexp.MustCompile(`^\d{6}\n$`)
 
 // checkIssuedCode: `fasttrack auth issue-code` prints only a code, which signs
@@ -54,39 +50,6 @@ func checkIssuedCode(t *testing.T, svc service) {
 
 	if err := run(t.Context(), []string{"auth", "issue-code"}, svc.getenv, strings.NewReader(""), &strings.Builder{}, &strings.Builder{}); err == nil {
 		t.Error("issue-code without -email succeeded")
-	}
-}
-
-// checkAdminEmails: an address of FASTTRACK_ADMIN_EMAILS, however its case
-// is typed, signs in as an admin and the grant is audited once; another
-// address does not.
-func checkAdminEmails(t *testing.T, svc service) {
-	t.Helper()
-
-	lower := strings.ToLower(envAdminEmail)
-
-	first := signIn(t, svc, envAdminEmail)
-	if first.Account.Role != roleAdmin {
-		t.Fatalf("%s signed in as %q", envAdminEmail, first.Account.Role)
-	}
-
-	send(t, http.MethodGet, svc.api+"/admin/email-settings", bearer(first.Token), nil).decode(t, http.StatusOK, &struct{}{})
-
-	// Move the first code back past the minute between codes.
-	execSQL(t, svc, "UPDATE identity_sign_in_challenges SET created_at = created_at - interval '2 minutes' WHERE email = $1", lower)
-
-	if again := signIn(t, svc, lower); again.Account.Role != roleAdmin {
-		t.Errorf("the second sign-in: %q", again.Account.Role)
-	}
-
-	events := countRows(t, svc, `SELECT count(*) FROM audit_events
-		WHERE action = 'admin.grant' AND resource_label = $1 AND details->>'source' = 'admin_emails'`, lower)
-	if events != 1 {
-		t.Errorf("%d grants recorded, want 1", events)
-	}
-
-	if other := signIn(t, svc, "not.env.admin@example.com"); other.Account.Role != roleMember {
-		t.Errorf("another address signed in as %q", other.Account.Role)
 	}
 }
 

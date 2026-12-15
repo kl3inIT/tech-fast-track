@@ -23,7 +23,7 @@ docker compose up --build
 ```
 
 - **What starts.** PostgreSQL, Mailpit (mail at http://127.0.0.1:8025) and the server at http://127.0.0.1:8080.
-- **Admins.** `FASTTRACK_ADMIN_EMAILS` (default `admin@example.com`) names the addresses made admin when they sign in.
+- **Admins.** Make one with `docker compose exec server fasttrack admin grant admin@example.com`.
 - **Sign-in codes.** Until an email provider is set, issue a code yourself:
 
 ```sh

@@ -12,7 +12,8 @@ const server = join(web, "..", "server")
 
 export const port = process.env.FASTTRACK_E2E_PORT ?? "4180"
 export const binary = join(web, ".e2e", "fasttrack")
-// One admin per Playwright project, so the two projects' sign-ins do not end each other's codes.
+// One admin per Playwright project, so the two projects' sign-ins do not end each other's codes. Each is made an
+// admin with `fasttrack admin grant`, as an operator makes the first admin.
 export const adminEmails = { desktop: "e2e.admin.desktop@example.com", phone: "e2e.admin.phone@example.com" }
 
 export const env = {
@@ -25,7 +26,6 @@ export const env = {
   FASTTRACK_EMAIL_SETTINGS_KEY: "bG9jYWwtZGV2ZWxvcG1lbnQtb25seS1lbWFpbC1rZXk=",
   FASTTRACK_SIGN_IN_CODE_KEY: "bG9jYWwtZGV2ZWxvcG1lbnQtb25seS1jb2RlLWtleSE=",
   FASTTRACK_SECRETS_DIR: join(web, ".e2e", "secrets"),
-  FASTTRACK_ADMIN_EMAILS: Object.values(adminEmails).join(","),
   FASTTRACK_LOG_FORMAT: "text",
 }
 
@@ -42,4 +42,9 @@ export function build() {
 // issueCode prints a sign-in code for email, as an operator does with `docker exec`.
 export function issueCode(email: string): string {
   return execFileSync(binary, ["auth", "issue-code", "-email", email], { env, encoding: "utf8" }).trim()
+}
+
+// grantAdmin makes email an admin, as an operator does with `docker exec`.
+export function grantAdmin(email: string) {
+  execFileSync(binary, ["admin", "grant", email], { env, stdio: "ignore" })
 }

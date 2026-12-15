@@ -16,11 +16,11 @@ import (
 
 // newTestService assembles the module on pool without email: codes are
 // issued as the command line issues them.
-func newTestService(t *testing.T, pool *pgxpool.Pool, adminEmails ...string) *Service {
+func newTestService(t *testing.T, pool *pgxpool.Pool) *Service {
 	t.Helper()
 
 	s, err := NewService(pool, nil, audit.NewService(pool, platformtest.Logger()),
-		Config{CodeKey: make([]byte, 32), AdminEmails: adminEmails}, platformtest.Logger())
+		Config{CodeKey: make([]byte, 32)}, platformtest.Logger())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,41 +124,6 @@ func checkConcurrentRevokes(t *testing.T, s *Service, a, b Account) {
 
 	if passed != 1 || last != 1 {
 		t.Errorf("revoking at once: %d passed and %d found the last admin, want 1 and 1", passed, last)
-	}
-}
-
-// TestAdminEmails: an address of AdminEmails is made an admin at its first
-// sign-in, once; another address stays a member; a malformed entry stops the
-// service.
-func TestAdminEmails(t *testing.T) {
-	t.Parallel()
-
-	pool := platformtest.StartPostgres(t)
-	s := newTestService(t, pool, " Lead@Example.com ")
-
-	lead := signedIn(t, s, "lead@example.com")
-	if lead.Account.Role != platform.RoleAdmin {
-		t.Fatalf("lead signed in as %q", lead.Account.Role)
-	}
-
-	if _, err := pool.Exec(t.Context(),
-		`UPDATE identity_sign_in_challenges SET created_at = created_at - interval '2 minutes'`); err != nil {
-		t.Fatal(err)
-	}
-
-	if again := signedIn(t, s, "LEAD@example.com"); again.Account.Role != platform.RoleAdmin {
-		t.Errorf("lead's second sign-in: %q", again.Account.Role)
-	}
-
-	checkAdminEvents(t, pool, lead.Account.ID, "admin.grant", 1)
-
-	if other := signedIn(t, s, "other@example.com"); other.Account.Role != platform.RoleMember {
-		t.Errorf("another address signed in as %q", other.Account.Role)
-	}
-
-	if _, err := NewService(pool, nil, nil, Config{CodeKey: make([]byte, 32), AdminEmails: []string{"not an address"}},
-		platformtest.Logger()); err == nil {
-		t.Error("a malformed admin address was accepted")
 	}
 }
 
