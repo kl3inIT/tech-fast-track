@@ -75,6 +75,12 @@ WHERE idea_id = @idea_id
   AND ((sqlc.narg(account_id)::uuid IS NOT NULL AND account_id = sqlc.narg(account_id)::uuid)
     OR (sqlc.narg(account_id)::uuid IS NULL AND guest_id = sqlc.narg(guest_id)::uuid));
 
+-- name: LockGuestVotes :exec
+-- Serializes one guest's upvotes and their merge into an account until the
+-- transaction ends, as second-bite's LockEmail serializes one address
+-- (server/internal/identity/queries.sql:3).
+SELECT pg_advisory_xact_lock(hashtextextended('idea:guest_votes:' || (@guest_id::uuid)::text, 0));
+
 -- name: LockGuestVotedIdeas :exec
 -- In id order, as a merge of other guests may lock the same ideas.
 SELECT id FROM idea_ideas

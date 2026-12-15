@@ -26,6 +26,7 @@ export function NavUser({ account }: { account: AccountBody }) {
   const leave = useMutation({
     mutationFn: () => signOut(),
     onSuccess: () => {
+      queryClient.clear()
       queryClient.setQueryData(meQuery.queryKey, null)
       void navigate({ to: "/" })
     },

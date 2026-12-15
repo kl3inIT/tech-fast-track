@@ -584,6 +584,18 @@ func (q *Queries) LockGuestVotedIdeas(ctx context.Context, guestID uuid.NullUUID
 	return err
 }
 
+const lockGuestVotes = `-- name: LockGuestVotes :exec
+SELECT pg_advisory_xact_lock(hashtextextended('idea:guest_votes:' || ($1::uuid)::text, 0))
+`
+
+// Serializes one guest's upvotes and their merge into an account until the
+// transaction ends, as second-bite's LockEmail serializes one address
+// (server/internal/identity/queries.sql:3).
+func (q *Queries) LockGuestVotes(ctx context.Context, guestID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockGuestVotes, guestID)
+	return err
+}
+
 const lockVisibleIdea = `-- name: LockVisibleIdea :one
 SELECT id FROM idea_ideas WHERE id = $1 AND hidden_at IS NULL FOR UPDATE
 `

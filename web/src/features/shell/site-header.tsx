@@ -96,6 +96,8 @@ function AccountControls() {
   const leave = useMutation({
     mutationFn: () => signOut(),
     onSuccess: () => {
+      // Signing out drops the account's cached votes and viewer-scoped data (Quackback portal-header.tsx:229-232).
+      queryClient.clear()
       queryClient.setQueryData(meQuery.queryKey, null)
       void navigate({ to: "/" })
     },

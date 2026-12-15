@@ -48,10 +48,8 @@ func (s *Service) changeVote(ctx context.Context, id uuid.UUID, up bool) (int, [
 
 	q := s.queries.WithTx(tx)
 
-	if _, err := q.LockVisibleIdea(ctx, id); errors.Is(err, pgx.ErrNoRows) {
-		return 0, nil, ErrIdeaNotFound
-	} else if err != nil {
-		return 0, nil, fmt.Errorf("reading the idea: %w", err)
+	if err := lockForVote(ctx, q, id, voter.GuestID); err != nil {
+		return 0, nil, err
 	}
 
 	var changed int64
@@ -88,6 +86,25 @@ func (s *Service) changeVote(ctx context.Context, id uuid.UUID, up bool) (int, [
 	return int(count), w.cookies, nil
 }
 
+// lockForVote acquires the guest lock before the idea row lock, matching
+// MergeGuestVotes's lock order so a guest vote cannot slip in between
+// DropCollidingGuestVotes and MoveGuestVotes or deadlock with a merge.
+func lockForVote(ctx context.Context, q *db.Queries, id uuid.UUID, guestID uuid.NullUUID) error {
+	if guestID.Valid {
+		if err := q.LockGuestVotes(ctx, guestID.UUID); err != nil {
+			return fmt.Errorf("locking the guest's upvotes: %w", err)
+		}
+	}
+
+	if _, err := q.LockVisibleIdea(ctx, id); errors.Is(err, pgx.ErrNoRows) {
+		return ErrIdeaNotFound
+	} else if err != nil {
+		return fmt.Errorf("reading the idea: %w", err)
+	}
+
+	return nil
+}
+
 // MergeGuestVotes makes the upvotes of ctx's guest accountID's, in tx, the
 // transaction that signs that browser in: an idea both upvoted keeps one.
 // A second sign-in finds no guest upvote left and changes nothing.
@@ -100,6 +117,10 @@ func (s *Service) MergeGuestVotes(ctx context.Context, tx pgx.Tx, accountID uuid
 	q := s.queries.WithTx(tx)
 	guestID := uuid.NullUUID{UUID: g.ID, Valid: true}
 	account := uuid.NullUUID{UUID: accountID, Valid: true}
+
+	if err := q.LockGuestVotes(ctx, g.ID); err != nil {
+		return fmt.Errorf("locking the guest's upvotes: %w", err)
+	}
 
 	if err := q.LockGuestVotedIdeas(ctx, guestID); err != nil {
 		return fmt.Errorf("locking the guest's upvoted ideas: %w", err)
