@@ -15,9 +15,8 @@ import (
 // tags groups the module's operations in the contract.
 var tags = []string{"Perks"}
 
-// PerkBody is a perk as the public API answers it; exported so the admin body
-// embeds its fields in the contract.
-type PerkBody struct {
+// perkBody is a perk as the public API answers it.
+type perkBody struct {
 	ID          uuid.UUID `json:"id"`
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
@@ -31,11 +30,21 @@ type PerkBody struct {
 	CreatedAt   time.Time `json:"createdAt"`
 }
 
-// adminPerkBody is a perk as admins read it.
+// adminPerkBody is a perk as admins read it. Its fields are spelled out, as
+// huma leaves an unexported embedded struct out of the schema.
 type adminPerkBody struct {
-	PerkBody
-
-	PendingRequests int `json:"pendingRequests" doc:"Requests waiting for an admin"`
+	ID              uuid.UUID `json:"id"`
+	Name            string    `json:"name"`
+	Description     string    `json:"description"`
+	Offer           string    `json:"offer"`
+	Category        string    `json:"category"`
+	Steps           []string  `json:"steps"`
+	Featured        bool      `json:"featured"`
+	Status          string    `json:"status"            enum:"active,archived"`
+	SortOrder       int       `json:"sortOrder"`
+	LogoURL         string    `json:"logoUrl,omitempty"`
+	PendingRequests int       `json:"pendingRequests"   doc:"Requests waiting for an admin"`
+	CreatedAt       time.Time `json:"createdAt"`
 }
 
 func logoURL(id uuid.UUID, updated *time.Time) string {
@@ -46,8 +55,8 @@ func logoURL(id uuid.UUID, updated *time.Time) string {
 	return "/api/perks/" + id.String() + "/logo?v=" + strconv.FormatInt(updated.UnixMilli(), 36)
 }
 
-func bodyOf(p Perk) PerkBody {
-	return PerkBody{
+func bodyOf(p Perk) perkBody {
+	return perkBody{
 		ID: p.ID, Name: p.Name, Description: p.Description, Offer: p.Offer, Category: p.Category, Steps: p.Steps,
 		Featured: p.Featured, Status: p.Status, SortOrder: p.SortOrder, LogoURL: logoURL(p.ID, p.LogoUpdatedAt),
 		CreatedAt: p.CreatedAt,
@@ -55,7 +64,13 @@ func bodyOf(p Perk) PerkBody {
 }
 
 func adminBodyOf(p Perk) adminPerkBody {
-	return adminPerkBody{PerkBody: bodyOf(p), PendingRequests: p.PendingRequests}
+	b := bodyOf(p)
+
+	return adminPerkBody{
+		ID: b.ID, Name: b.Name, Description: b.Description, Offer: b.Offer, Category: b.Category, Steps: b.Steps,
+		Featured: b.Featured, Status: b.Status, SortOrder: b.SortOrder, LogoURL: b.LogoURL,
+		PendingRequests: p.PendingRequests, CreatedAt: b.CreatedAt,
+	}
 }
 
 type perkOutput struct {
@@ -63,12 +78,12 @@ type perkOutput struct {
 }
 
 type perksBody struct {
-	Items      []PerkBody `json:"items"`
+	Items      []perkBody `json:"items"`
 	Categories []string   `json:"categories" doc:"The categories of the perks listed, in their order"`
 }
 
 func perksOf(list []Perk) perksBody {
-	out := perksBody{Items: make([]PerkBody, 0, len(list)), Categories: Categories(list)}
+	out := perksBody{Items: make([]perkBody, 0, len(list)), Categories: Categories(list)}
 	for _, p := range list {
 		out.Items = append(out.Items, bodyOf(p))
 	}

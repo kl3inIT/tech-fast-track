@@ -413,46 +413,9 @@ func (s *Service) RequestPerk(ctx context.Context, perkID uuid.UUID, d Draft) (R
 	var id uuid.UUID
 
 	err = s.inTx(ctx, func(q *db.Queries, _ pgx.Tx) error {
-		p, err := q.LockPerk(ctx, perkID)
-		if errors.Is(err, pgx.ErrNoRows) || (err == nil && p.Status != StatusActive) {
-			return ErrPerkNotFound
-		}
+		id, err = s.keepRequest(ctx, q, perkID, caller.AccountID, ideaID, d.Purpose)
 
-		if err != nil {
-			return fmt.Errorf("reading the perk: %w", err)
-		}
-
-		if err := s.byNetwork.TakeFor(ctx); err != nil {
-			return err
-		}
-
-		if err := s.byAccount.Take(caller.AccountID.String()); err != nil {
-			return err
-		}
-
-		id, err = q.InsertRequest(ctx, db.InsertRequestParams{
-			PerkID: perkID, AccountID: caller.AccountID, IdeaID: ideaID, Purpose: d.Purpose,
-		})
-		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" {
-			return ErrAlreadyPending
-		}
-
-		if err != nil {
-			return fmt.Errorf("keeping the request: %w", err)
-		}
-
-		// Read after the insert, which waits for a decision being kept on the
-		// pending request, so an approval committed meanwhile is seen here.
-		approved, err := q.HasApprovedRequest(ctx, db.HasApprovedRequestParams{PerkID: perkID, AccountID: caller.AccountID})
-		if err != nil {
-			return fmt.Errorf("reading the requests: %w", err)
-		}
-
-		if approved {
-			return ErrAlreadyApproved
-		}
-
-		return nil
+		return err
 	})
 	if err != nil {
 		return Request{}, err
@@ -475,6 +438,53 @@ func (s *Service) RequestPerk(ctx context.Context, perkID uuid.UUID, d Draft) (R
 	}
 
 	return out[0], nil
+}
+
+// keepRequest inserts the request in q's transaction while the perk is held
+// active; an account with the perk approved is refused.
+func (s *Service) keepRequest(
+	ctx context.Context, q *db.Queries, perkID, account uuid.UUID, ideaID uuid.NullUUID, purpose string,
+) (uuid.UUID, error) {
+	p, err := q.LockPerk(ctx, perkID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && p.Status != StatusActive) {
+		return uuid.Nil, ErrPerkNotFound
+	}
+
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("reading the perk: %w", err)
+	}
+
+	if err := s.byNetwork.TakeFor(ctx); err != nil {
+		return uuid.Nil, err
+	}
+
+	if err := s.byAccount.Take(account.String()); err != nil {
+		return uuid.Nil, err
+	}
+
+	id, err := q.InsertRequest(ctx, db.InsertRequestParams{
+		PerkID: perkID, AccountID: account, IdeaID: ideaID, Purpose: purpose,
+	})
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" {
+		return uuid.Nil, ErrAlreadyPending
+	}
+
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("keeping the request: %w", err)
+	}
+
+	// Read after the insert, which waits for a decision being kept on the
+	// pending request, so an approval committed meanwhile is seen here.
+	approved, err := q.HasApprovedRequest(ctx, db.HasApprovedRequestParams{PerkID: perkID, AccountID: account})
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("reading the requests: %w", err)
+	}
+
+	if approved {
+		return uuid.Nil, ErrAlreadyApproved
+	}
+
+	return id, nil
 }
 
 // checkDraft tells whether d may be sent: its purpose passes the filter and

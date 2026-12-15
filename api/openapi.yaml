@@ -29,7 +29,6 @@ components:
       additionalProperties: false
       properties:
         category:
-          description: Free text; the web picks an icon by it
           type: string
         createdAt:
           format: date-time
@@ -41,12 +40,10 @@ components:
         id:
           type: string
         logoUrl:
-          description: The logo, versioned so it is cached for ever; none without a logo
           type: string
         name:
           type: string
         offer:
-          description: The offer in a few words, such as "Miễn phí 3 tháng"
           type: string
         pendingRequests:
           description: Requests waiting for an admin
@@ -61,14 +58,12 @@ components:
             - archived
           type: string
         steps:
-          description: How to claim it, in order
           items:
             type: string
           type:
             - array
             - "null"
       required:
-        - pendingRequests
         - id
         - name
         - description
@@ -78,6 +73,7 @@ components:
         - featured
         - status
         - sortOrder
+        - pendingRequests
         - createdAt
       type: object
     AdminPerksBody:

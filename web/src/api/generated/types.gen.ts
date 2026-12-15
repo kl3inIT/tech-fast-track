@@ -19,22 +19,13 @@ export type AccountBody = {
 };
 
 export type AdminPerkBody = {
-  /**
-   * Free text; the web picks an icon by it
-   */
   category: string;
   createdAt: string;
   description: string;
   featured: boolean;
   id: string;
-  /**
-   * The logo, versioned so it is cached for ever; none without a logo
-   */
   logoUrl?: string;
   name: string;
-  /**
-   * The offer in a few words, such as "Miễn phí 3 tháng"
-   */
   offer: string;
   /**
    * Requests waiting for an admin
@@ -42,9 +33,6 @@ export type AdminPerkBody = {
   pendingRequests: number;
   sortOrder: number;
   status: 'active' | 'archived';
-  /**
-   * How to claim it, in order
-   */
   steps: Array<string> | null;
 };
 

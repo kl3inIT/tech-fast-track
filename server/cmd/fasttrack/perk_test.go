@@ -34,9 +34,10 @@ type perkRequestResp struct {
 }
 
 const (
-	keyPurpose = "purpose"
-	keyName    = "name"
-	keyHidden  = "hidden"
+	keyPurpose  = "purpose"
+	keyName     = "name"
+	keyHidden   = "hidden"
+	keyFeatured = "featured"
 )
 
 func newPerk(t *testing.T, svc service, admin http.Header, body map[string]any) perkResp {
@@ -80,7 +81,7 @@ func checkPerks(t *testing.T, svc service) {
 	tok := token()
 
 	first := newPerk(t, svc, admin, map[string]any{
-		keyName: "Perk một " + tok, "offer": "Miễn phí 3 tháng", "category": "Cloud & AI", "featured": true,
+		keyName: "Perk một " + tok, "offer": "Miễn phí 3 tháng", "category": "Cloud & AI", keyFeatured: true,
 		"steps": []string{"Gửi yêu cầu", "Nhận mã qua email"},
 	})
 	second := newPerk(t, svc, admin, map[string]any{keyName: "Perk hai " + tok, "category": "Công cụ"})
@@ -88,7 +89,7 @@ func checkPerks(t *testing.T, svc service) {
 	var changed perkResp
 
 	send(t, http.MethodPut, svc.api+"/admin/perks/"+second.ID, admin, map[string]any{
-		keyName: second.Name, "category": "Công cụ", "featured": true,
+		keyName: second.Name, "category": "Công cụ", keyFeatured: true,
 	}).decode(t, http.StatusOK, &changed)
 
 	if !changed.Featured {
@@ -114,7 +115,7 @@ func checkFeaturingRace(t *testing.T, svc service, admin http.Header, a, b perkR
 	t.Helper()
 
 	feature := func(p perkResp) int {
-		body, err := json.Marshal(map[string]any{keyName: p.Name, "featured": true})
+		body, err := json.Marshal(map[string]any{keyName: p.Name, keyFeatured: true})
 		if err != nil {
 			return 0
 		}
@@ -318,7 +319,7 @@ func checkArchivedPerk(t *testing.T, svc service, admin, member http.Header, p p
 	var archived perkResp
 
 	send(t, http.MethodPut, svc.api+"/admin/perks/"+p.ID, admin, map[string]any{
-		keyName: p.Name, "status": "archived", "featured": true,
+		keyName: p.Name, "status": "archived", keyFeatured: true,
 	}).decode(t, http.StatusOK, &archived)
 
 	if archived.Status != "archived" || archived.Featured {
