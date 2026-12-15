@@ -75,6 +75,7 @@ func TestService(t *testing.T) {
 		"an operator issues a code and its owner signs in with it": checkIssuedCode,
 		"one address asking too often is refused with a wait":      checkLimitsPerAddress,
 		"a guest upvotes once, and so does an account":             checkGuestVotesOnce,
+		"signing in moves a browser's upvotes to the account":      checkVotesMergeOnSignIn,
 		"the filter refuses phone numbers, emails, IDs and abuse":  checkContentFilter,
 		"an anonymous author is hidden; a reveal is audited":       checkAnonymousAuthor,
 		"hidden ideas and comments are read by admins only":        checkHiddenContent,

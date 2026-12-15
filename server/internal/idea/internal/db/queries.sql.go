@@ -151,6 +151,30 @@ func (q *Queries) DeleteVote(ctx context.Context, arg DeleteVoteParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const dropCollidingGuestVotes = `-- name: DropCollidingGuestVotes :exec
+WITH dropped AS (
+    DELETE FROM idea_votes g
+    WHERE g.guest_id = $1
+      AND EXISTS (SELECT 1 FROM idea_votes a WHERE a.idea_id = g.idea_id AND a.account_id = $2)
+    RETURNING g.idea_id
+)
+UPDATE idea_ideas SET vote_count = GREATEST(0, vote_count - 1)
+WHERE id IN (SELECT idea_id FROM dropped)
+`
+
+type DropCollidingGuestVotesParams struct {
+	GuestID   uuid.NullUUID
+	AccountID uuid.NullUUID
+}
+
+// Quackback's merge of an anonymous voter into an account: where both voted,
+// the account's vote is kept and the idea loses the guest's
+// (domains/principals/principal-repoint.ts collisionRepoint, withdrawCollidingVotes).
+func (q *Queries) DropCollidingGuestVotes(ctx context.Context, arg DropCollidingGuestVotesParams) error {
+	_, err := q.db.Exec(ctx, dropCollidingGuestVotes, arg.GuestID, arg.AccountID)
+	return err
+}
+
 const getComment = `-- name: GetComment :one
 SELECT id, idea_id, parent_id, hidden_at FROM idea_comments WHERE id = $1
 `
@@ -547,6 +571,19 @@ func (q *Queries) ListJoins(ctx context.Context, ideaID uuid.UUID) ([]ListJoinsR
 	return items, nil
 }
 
+const lockGuestVotedIdeas = `-- name: LockGuestVotedIdeas :exec
+SELECT id FROM idea_ideas
+WHERE id IN (SELECT idea_id FROM idea_votes WHERE guest_id = $1)
+ORDER BY id
+FOR UPDATE
+`
+
+// In id order, as a merge of other guests may lock the same ideas.
+func (q *Queries) LockGuestVotedIdeas(ctx context.Context, guestID uuid.NullUUID) error {
+	_, err := q.db.Exec(ctx, lockGuestVotedIdeas, guestID)
+	return err
+}
+
 const lockVisibleIdea = `-- name: LockVisibleIdea :one
 SELECT id FROM idea_ideas WHERE id = $1 AND hidden_at IS NULL FOR UPDATE
 `
@@ -556,6 +593,20 @@ func (q *Queries) LockVisibleIdea(ctx context.Context, id uuid.UUID) (uuid.UUID,
 	var id_2 uuid.UUID
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const moveGuestVotes = `-- name: MoveGuestVotes :exec
+UPDATE idea_votes SET account_id = $1, guest_id = NULL WHERE guest_id = $2
+`
+
+type MoveGuestVotesParams struct {
+	AccountID uuid.NullUUID
+	GuestID   uuid.NullUUID
+}
+
+func (q *Queries) MoveGuestVotes(ctx context.Context, arg MoveGuestVotesParams) error {
+	_, err := q.db.Exec(ctx, moveGuestVotes, arg.AccountID, arg.GuestID)
+	return err
 }
 
 const setCommentHidden = `-- name: SetCommentHidden :one

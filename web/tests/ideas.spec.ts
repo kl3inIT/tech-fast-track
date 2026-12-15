@@ -2,7 +2,7 @@ import { copyFileSync, mkdirSync } from "node:fs"
 
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test"
 
-import { issueCode } from "./fasttrack.ts"
+import { issueCode, port } from "./fasttrack.ts"
 
 // The feed, the composer and the idea page against the sample data `fasttrack seed -sample` adds (tests/serve.ts).
 
@@ -303,6 +303,67 @@ test("a signed-in member posts anonymously and joins an idea", async ({ page }, 
   await joined.click()
   await expect(detail.getByRole("button", { name: "Tôi muốn tham gia" })).toBeVisible()
   await expect(detail.getByTestId("join-panel")).not.toContainText("Trần Minh Anh")
+})
+
+test("a guest's upvote stays one upvote, and voted, after signing in", async ({ page }, info) => {
+  await page.goto("/")
+  const res = await page.request.post("/api/ideas", { data: { title: unique(info, "Lịch trực phòng họp theo tuần") } })
+  expect(res.status(), await res.text()).toBe(201)
+  const { id } = (await res.json()) as { id: string }
+
+  await page.goto(`/ideas/${id}`)
+  const vote = page.getByTestId("idea-detail").getByTestId("vote-button").first()
+  await vote.click()
+  await expect(vote).toHaveAttribute("aria-pressed", "true")
+  await expect(vote.getByTestId("vote-count")).toHaveText("1")
+
+  await signIn(page, info, "Lê Thu Hà")
+  await page.goto(`/ideas/${id}`)
+  await expect(page.getByRole("button", { name: "Đăng nhập" })).toBeHidden()
+  await expect(vote).toHaveAttribute("aria-pressed", "true")
+  await expect(vote.getByTestId("vote-count")).toHaveText("1")
+  await shot(page, info, "idea-detail-voted-after-sign-in")
+})
+
+test("signing in from an idea both the account and the guest upvoted shows one upvote", async ({
+  page,
+  playwright,
+}, info) => {
+  test.slow()
+  const email = `ha.both.${info.project.name}.${Date.now().toString(36)}@example.com`
+  const issuedAt = Date.now()
+  const account = await playwright.request.newContext({ baseURL: `http://localhost:${port}` })
+  const session = await account.post("/api/auth/sessions", {
+    data: { email, code: issueCode(email), session: "cookie" },
+  })
+  expect(session.ok(), await session.text()).toBe(true)
+  const profile = await account.put("/api/accounts/me", { data: { displayName: "Lê Thu Hà", team: "Nhóm Sản phẩm" } })
+  expect(profile.ok(), await profile.text()).toBe(true)
+  const posted = await account.post("/api/ideas", { data: { title: unique(info, "Bảng trực phòng họp chung") } })
+  expect(posted.status(), await posted.text()).toBe(201)
+  const { id } = (await posted.json()) as { id: string }
+  const voted = await account.put(`/api/ideas/${id}/vote`)
+  expect(voted.ok(), await voted.text()).toBe(true)
+  await account.dispose()
+
+  await page.goto(`/ideas/${id}`)
+  const vote = page.getByTestId("idea-detail").getByTestId("vote-button").first()
+  await expect(vote.getByTestId("vote-count")).toHaveText("1")
+  await vote.click()
+  await expect(vote).toHaveAttribute("aria-pressed", "true")
+  await expect(vote.getByTestId("vote-count")).toHaveText("2")
+
+  // Within the app, without a reload: the header's link, the form, and back to the idea.
+  await page.getByRole("button", { name: "Đăng nhập" }).click()
+  await page.getByLabel("Email của bạn").fill(email)
+  await page.getByRole("button", { name: "Gửi mã" }).click()
+  // A second code for the address waits out its one-minute cooldown.
+  await page.waitForTimeout(Math.max(0, issuedAt + 61_000 - Date.now()))
+  await page.getByRole("textbox", { name: "Mã đăng nhập" }).fill(issueCode(email))
+  await expect(page).toHaveURL(new RegExp(`/ideas/${id}$`))
+  await expect(page.getByRole("button", { name: "Đăng nhập" })).toBeHidden()
+  await expect(vote).toHaveAttribute("aria-pressed", "true")
+  await expect(vote.getByTestId("vote-count")).toHaveText("1")
 })
 
 // keepVideo copies the page's recording under test-results/videos, for the pull request.

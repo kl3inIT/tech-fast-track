@@ -75,6 +75,29 @@ WHERE idea_id = @idea_id
   AND ((sqlc.narg(account_id)::uuid IS NOT NULL AND account_id = sqlc.narg(account_id)::uuid)
     OR (sqlc.narg(account_id)::uuid IS NULL AND guest_id = sqlc.narg(guest_id)::uuid));
 
+-- name: LockGuestVotedIdeas :exec
+-- In id order, as a merge of other guests may lock the same ideas.
+SELECT id FROM idea_ideas
+WHERE id IN (SELECT idea_id FROM idea_votes WHERE guest_id = @guest_id)
+ORDER BY id
+FOR UPDATE;
+
+-- name: DropCollidingGuestVotes :exec
+-- Quackback's merge of an anonymous voter into an account: where both voted,
+-- the account's vote is kept and the idea loses the guest's
+-- (domains/principals/principal-repoint.ts collisionRepoint, withdrawCollidingVotes).
+WITH dropped AS (
+    DELETE FROM idea_votes g
+    WHERE g.guest_id = @guest_id
+      AND EXISTS (SELECT 1 FROM idea_votes a WHERE a.idea_id = g.idea_id AND a.account_id = @account_id)
+    RETURNING g.idea_id
+)
+UPDATE idea_ideas SET vote_count = GREATEST(0, vote_count - 1)
+WHERE id IN (SELECT idea_id FROM dropped);
+
+-- name: MoveGuestVotes :exec
+UPDATE idea_votes SET account_id = @account_id, guest_id = NULL WHERE guest_id = @guest_id;
+
 -- name: AddVotes :one
 UPDATE idea_ideas SET vote_count = vote_count + @delta::integer WHERE id = @id RETURNING vote_count;
 

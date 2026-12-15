@@ -87,3 +87,31 @@ func (s *Service) changeVote(ctx context.Context, id uuid.UUID, up bool) (int, [
 
 	return int(count), w.cookies, nil
 }
+
+// MergeGuestVotes makes the upvotes of ctx's guest accountID's, in tx, the
+// transaction that signs that browser in: an idea both upvoted keeps one.
+// A second sign-in finds no guest upvote left and changes nothing.
+func (s *Service) MergeGuestVotes(ctx context.Context, tx pgx.Tx, accountID uuid.UUID) error {
+	g, ok, err := s.guests.Current(ctx)
+	if err != nil || !ok {
+		return err
+	}
+
+	q := s.queries.WithTx(tx)
+	guestID := uuid.NullUUID{UUID: g.ID, Valid: true}
+	account := uuid.NullUUID{UUID: accountID, Valid: true}
+
+	if err := q.LockGuestVotedIdeas(ctx, guestID); err != nil {
+		return fmt.Errorf("locking the guest's upvoted ideas: %w", err)
+	}
+
+	if err := q.DropCollidingGuestVotes(ctx, db.DropCollidingGuestVotesParams{GuestID: guestID, AccountID: account}); err != nil {
+		return fmt.Errorf("dropping the guest's upvotes the account has: %w", err)
+	}
+
+	if err := q.MoveGuestVotes(ctx, db.MoveGuestVotesParams{AccountID: account, GuestID: guestID}); err != nil {
+		return fmt.Errorf("moving the guest's upvotes: %w", err)
+	}
+
+	return nil
+}

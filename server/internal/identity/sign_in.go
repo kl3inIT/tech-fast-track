@@ -217,8 +217,9 @@ func limitWait(u db.ChallengeUsageRow, perHour int32) time.Duration {
 }
 
 // SignIn checks the code typed for the challenge and, when it is right, opens
-// a session, creating the account on its first sign-in. Each guess is paid
-// before it is compared; a right code works once.
+// a session, creating the account on its first sign-in, and merges the
+// browser's guest into the account. Each guess is paid before it is
+// compared; a right code works once.
 func (s *Service) SignIn(ctx context.Context, challengeID uuid.UUID, code string) (Session, error) {
 	email, err := s.checkCode(ctx, challengeID, code)
 	if err != nil {
@@ -245,6 +246,10 @@ func (s *Service) SignIn(ctx context.Context, challengeID uuid.UUID, code string
 		}
 
 		account := accountOf(db.GetAccountRow(row))
+
+		if err := s.mergeGuest(ctx, tx, account.ID); err != nil {
+			return err
+		}
 
 		session, err = s.openSession(ctx, q, account)
 
