@@ -27,6 +27,8 @@ async function signInAdmin(page: Page, info: TestInfo, who = "content") {
 async function loadReportsUntilVisible(page: Page, card: Locator) {
   const more = page.getByRole("button", { name: "Tải thêm" })
   await expect(async () => {
+    // Wait for the current page to render before checking visibility so we don't click "Tải thêm" while loading.
+    await expect(card.or(more).first()).toBeVisible({ timeout: 2000 })
     if (!(await card.isVisible())) await more.click({ timeout: 2000 })
     await expect(card).toBeVisible({ timeout: 2000 })
   }).toPass({ timeout: 60_000 })
@@ -142,7 +144,7 @@ test("an admin runs challenges, statuses, reports, author looks and the site's w
   await expect(page.getByText("Đã ẩn bình luận")).toBeVisible()
   await loadReportsUntilVisible(page, commentCard.getByText("Đã ẩn"))
   const ideaCard = page.getByRole("listitem").filter({ hasText: ideaTitle }).filter({ hasText: "Spam" })
-  await loadReportsUntilVisible(page, ideaCard.first())
+  await loadReportsUntilVisible(page, ideaCard)
   await ideaCard.getByRole("button", { name: "Bỏ qua" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Bỏ qua" }).click()
   await expect(page.getByText("Đã bỏ qua báo cáo")).toBeVisible()
@@ -320,7 +322,7 @@ test("the reports page loads past its first 100 reports and words each decision 
       .getByText("Mọi người sẽ không thấy ý tưởng này nữa. Bạn có thể hiện lại ở trang Ý tưởng."),
   ).toBeVisible()
   await page.getByRole("alertdialog").getByRole("button", { name: "Ẩn" }).click()
-  await expect(ideaCard.getByText("Đã ẩn")).toBeVisible()
+  await loadReportsUntilVisible(page, ideaCard.getByText("Đã ẩn"))
   await ideaCard.getByRole("button", { name: "Bỏ qua" }).click()
   await expect(
     page.getByRole("alertdialog").getByText("Nội dung vẫn ẩn như cũ và báo cáo rời khỏi danh sách."),
