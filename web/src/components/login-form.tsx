@@ -1,8 +1,9 @@
 // Changed from shadcn: login-03's form became the email-code sign-in (email, then the six digits with input-otp, then
-// the profile on a first sign-in); the Apple and Google buttons, the password field and the sign-up link are gone and
-// the words are the owner's Vietnamese. The card carries Quackback's raised shadow (apps/web/src/globals.css:131
-// @6ca7a1f, AGPL-3.0) and the steps cross-fade in Quackback's 0.15 s easeOut
-// (apps/web/src/components/public/similar-posts-card.tsx:52-58).
+// the profile once, after a first sign-in, and skippable); the Apple and Google buttons, the password field and the
+// sign-up link are gone and the words are the owner's Vietnamese. The card carries Quackback's raised shadow
+// (apps/web/src/globals.css:131 @6ca7a1f, AGPL-3.0) and the steps cross-fade in Quackback's 0.15 s easeOut
+// (apps/web/src/components/public/similar-posts-card.tsx:52-58). The code slots fill the form's width, centred and big
+// enough to read, as shadcn's otp-03 block (base-nova, apps/v4/public/r/styles/base-nova/otp-03.json @b9f62a8).
 import { useForm } from "@tanstack/react-form"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { cn } from "cn"
@@ -19,7 +20,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
 import { ProfileForm } from "@/features/auth/profile-form"
-import { meQuery } from "@/features/auth/session"
+import { markProfileAsked, meQuery, profileStepDue } from "@/features/auth/session"
 
 type Step =
   | { kind: "email" }
@@ -56,7 +57,11 @@ export function LoginForm({
                 step={step}
                 onBack={() => setStep({ kind: "email" })}
                 onResent={(challengeId) => setStep({ ...step, challengeId, issued: false })}
-                onSignedIn={(account) => (account.displayName ? onSignedIn() : setStep({ kind: "profile", account }))}
+                onSignedIn={(account) => {
+                  if (!profileStepDue(account)) return onSignedIn()
+                  markProfileAsked(account)
+                  setStep({ kind: "profile", account })
+                }}
               />
             )}
             {step.kind === "profile" && (
@@ -68,7 +73,7 @@ export function LoginForm({
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <ProfileForm account={step.account} submitLabel="Bắt đầu" onSaved={onSignedIn} />
+                  <ProfileForm account={step.account} submitLabel="Bắt đầu" onSaved={onSignedIn} onSkip={onSignedIn} />
                 </CardContent>
               </>
             )}
@@ -231,7 +236,7 @@ function CodeStep({
                 Mã đăng nhập
               </FieldLabel>
               <InputOTP
-                containerClassName="tabular-nums"
+                containerClassName="w-full justify-center tabular-nums"
                 id="code"
                 maxLength={6}
                 pattern={REGEXP_ONLY_DIGITS}
@@ -244,7 +249,7 @@ function CodeStep({
                 }}
                 aria-invalid={verify.isError || undefined}
               >
-                <InputOTPGroup>
+                <InputOTPGroup className="w-full gap-2.5 *:data-[slot=input-otp-slot]:h-12 *:data-[slot=input-otp-slot]:flex-1 *:data-[slot=input-otp-slot]:rounded-md *:data-[slot=input-otp-slot]:border *:data-[slot=input-otp-slot]:text-xl">
                   <InputOTPSlot index={0} />
                   <InputOTPSlot index={1} />
                   <InputOTPSlot index={2} />

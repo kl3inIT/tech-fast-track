@@ -155,9 +155,9 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-brand: var(--brand);
-  --color-brand-light: var(--brand-light);
   --color-brand-dark: var(--brand-dark);
   --color-brand-foreground: var(--brand-foreground);
+  --color-brand-ink: var(--brand-ink);
   --color-status-new: var(--status-new);
   --color-status-reviewing: var(--status-reviewing);
   --color-status-planned: var(--status-planned);
@@ -181,18 +181,16 @@
 }
 
 /*
- * From hodylabs/Upvora public/assets/styles/variables/_colors.scss:63-67 and public/assets/styles/index.scss:31-32
- * @cf85aef (AGPL-3.0): Upvora Orange and the gradient and glow drawn from it. Upvora defines the two on body because
- * its colours live there; here the colours are on :root too, so :root works.
+ * From hodylabs/Upvora public/assets/styles/variables/_colors.scss:63-67 @cf85aef (AGPL-3.0): Upvora Orange.
+ * Changed: no gradient or glow, the brand marks actions and states only (owner, 2026-12-15); --brand-ink is the brand
+ * as small text (an eyebrow, a link), orange-700 because #f97316 is 2.80:1 on white.
  */
 :root {
-  --brand-light: #fb923c;
   --brand: #f97316;
   --brand-dark: #ea580c;
-  --brand-grad: linear-gradient(135deg, var(--brand-light), var(--brand) 55%, var(--brand-dark));
-  --brand-glow: color-mix(in srgb, var(--brand) 32%, transparent);
   /* White on #f97316 is 2.80:1 and on #ea580c 3.56:1 (scripts/check-tokens.mjs), so brand surfaces carry dark ink. */
   --brand-foreground: var(--color-zinc-900);
+  --brand-ink: var(--color-orange-700);
 }
 
 /*
@@ -308,6 +306,7 @@
     --primary: var(--brand);
     --primary-foreground: #121212;
     --brand-foreground: #121212;
+    --brand-ink: var(--color-orange-400);
     --secondary: #f5f5f514;
     --secondary-foreground: #f5f5f5;
     --muted: #232323;
@@ -353,18 +352,8 @@
   html {
     @apply font-sans;
   }
-  /*
-   * The canvas, from hodylabs/Upvora public/assets/styles/reset.scss:22-27 @cf85aef (AGPL-3.0): the page colour under
-   * a brand glow at the top right and a faint blue one at the top left. Changed: the page colour is --background.
-   */
   body {
-    @apply text-foreground;
-    background-color: var(--background);
-    background-image:
-      radial-gradient(1100px 560px at 92% -6%, var(--brand-glow), transparent 58%),
-      radial-gradient(760px 460px at 4% -4%, rgba(59, 130, 246, 0.09), transparent 55%);
-    background-repeat: no-repeat;
-    background-attachment: fixed;
+    @apply bg-background text-foreground;
   }
   h1,
   h2,

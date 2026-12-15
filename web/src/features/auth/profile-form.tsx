@@ -13,10 +13,12 @@ export function ProfileForm({
   account,
   submitLabel,
   onSaved,
+  onSkip,
 }: {
   account: AccountBody
   submitLabel: string
   onSaved: (account: AccountBody) => void
+  onSkip?: () => void
 }) {
   const queryClient = useQueryClient()
   const save = useMutation({
@@ -95,6 +97,11 @@ export function ProfileForm({
           <Button type="submit" disabled={save.isPending}>
             {submitLabel}
           </Button>
+          {onSkip && (
+            <Button type="button" variant="ghost" onClick={onSkip}>
+              Bỏ qua
+            </Button>
+          )}
         </Field>
       </FieldGroup>
     </form>
