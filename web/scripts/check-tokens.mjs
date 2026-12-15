@@ -136,9 +136,8 @@ const pairs = [
   ["sidebar-foreground", "sidebar"],
   ["sidebar-primary-foreground", "sidebar-primary"],
   ["sidebar-accent-foreground", "sidebar-accent"],
-  // The brand mark's icon on both ends of --brand-grad.
-  ["brand-foreground", "brand-light"],
-  ["brand-foreground", "brand-dark"],
+  ["brand-ink", "background"],
+  ["brand-ink", "card"],
   ["avatar-foreground", "avatar-clay"],
   ["avatar-foreground", "avatar-rose"],
   ["avatar-foreground", "avatar-indigo"],
