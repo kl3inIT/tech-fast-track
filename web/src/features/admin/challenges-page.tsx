@@ -12,6 +12,7 @@ import { DataTable } from "@/components/data-table/data-table"
 import type { DataTableFeatures } from "@/components/data-table/data-table-features"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { deadlineOf } from "@/features/challenges/deadline"
 
@@ -23,7 +24,7 @@ import { ConfirmButton } from "./reports-page"
 const column = createColumnHelper<DataTableFeatures, ChallengeBody>()
 
 // "Đề bài" in admin: every challenge in the data table, a sheet with the form to add or change one, and closing or
-// reopening it behind an alert-dialog.
+// reopening it behind an alert-dialog. A failed load is the feed's error state (features/ideas/feed.tsx).
 export function AdminChallengesPage() {
   const challenges = useQuery(listChallengesOptions())
   const [editing, setEditing] = useState<ChallengeBody | "new" | null>(null)
@@ -67,7 +68,7 @@ export function AdminChallengesPage() {
               <Link
                 to="/challenges/$id"
                 params={{ id: c.slug }}
-                className="line-clamp-2 font-medium hover:text-brand-dark hover:underline dark:hover:text-brand-light"
+                className="line-clamp-2 font-medium hover:text-brand-ink hover:underline"
               >
                 {c.title}
               </Link>
@@ -144,6 +145,18 @@ export function AdminChallengesPage() {
       />
       {challenges.isPending ? (
         <TableSkeleton />
+      ) : challenges.isError ? (
+        <Empty className="border bg-card">
+          <EmptyHeader>
+            <EmptyTitle>Chưa tải được đề bài.</EmptyTitle>
+            <EmptyDescription>{messageOf(challenges.error)}</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button variant="outline" size="sm" onClick={() => void challenges.refetch()}>
+              Thử lại
+            </Button>
+          </EmptyContent>
+        </Empty>
       ) : (
         <DataTable
           columns={columns}
@@ -160,7 +173,7 @@ export function AdminChallengesPage() {
           </SheetHeader>
           <div className="px-4 pb-6">
             {editing !== null && (
-              <ChallengeForm key={current?.id ?? "new"} challenge={current} onSaved={() => setEditing(null)} />
+              <ChallengeForm challenge={current} onSaved={() => setEditing(null)} onCreated={setEditing} />
             )}
           </div>
         </SheetContent>

@@ -24,7 +24,7 @@ export function ChallengeCard({ challenge }: { challenge: ChallengeBody }) {
     >
       <Card className="h-full gap-0 py-0 transition-[border-color,box-shadow,transform] duration-160 ease-out group-hover/challenge:-translate-y-px group-hover/challenge:shadow-[0_14px_34px_-22px_rgba(0,0,0,.35)] group-hover/challenge:ring-brand/40 group-focus-visible/challenge:ring-2 group-focus-visible/challenge:ring-ring motion-reduce:transition-none motion-reduce:group-hover/challenge:translate-y-0">
         <ChallengeCover challenge={challenge} ratio={16 / 9}>
-          <h2 className="line-clamp-2 font-heading text-lg leading-snug font-semibold text-balance transition-colors group-hover/challenge:text-brand-light">
+          <h2 className="line-clamp-2 font-heading text-lg leading-snug font-semibold text-balance transition-colors group-hover/challenge:text-brand">
             {challenge.title}
           </h2>
         </ChallengeCover>

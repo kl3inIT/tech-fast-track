@@ -1,5 +1,5 @@
 // Learned from Quackback apps/web/src/components/public/portal-header.tsx @6ca7a1f (AGPL-3.0), rebuilt with shadcn.
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router"
 import { FlagIcon, GiftIcon, LightbulbIcon, LogOutIcon, ShieldCheckIcon, UserRoundPenIcon } from "lucide-react"
 import { useState } from "react"
@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/navigation-menu"
 import { ProfileDialog } from "@/features/auth/profile-dialog"
 import { avatarToneOf, displayNameOf, initialsOf, meQuery, useMe } from "@/features/auth/session"
+import { siteSettingsQuery } from "@/features/ideas/queries"
 import { Logo } from "@/features/shell/logo"
 
 const tabs = [
@@ -37,9 +38,11 @@ const tabs = [
 // The glass of the bar is Upvora's sticky header (public/components/Header.scss:3-11 @cf85aef, AGPL-3.0).
 // The portal's top bar, learned from Quackback's components/public/portal-header.tsx: one sticky row with the logo,
 // the tabs beside it and the account controls at the end; on a phone the tabs take a row of their own below.
-// The active tab takes the brand (owner, 2026-12-15).
+// The active tab takes the brand (owner, 2026-12-15). The name is the site settings' product name, as Quackback's header
+// shows the workspace's (portal-header.tsx:106-108).
 export function SiteHeader() {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const settings = useQuery(siteSettingsQuery)
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-border bg-card/78 py-2 backdrop-blur-[14px] backdrop-saturate-[1.2]">
@@ -47,7 +50,9 @@ export function SiteHeader() {
         <div className="flex flex-wrap items-center gap-x-4 md:flex-nowrap">
           <Link to="/" className="flex h-12 shrink-0 items-center gap-2">
             <Logo />
-            <span className="hidden font-heading font-semibold sm:block">Technology Fast Track</span>
+            <span className="hidden font-heading font-semibold sm:block">
+              {settings.data?.productName ?? "Technology Fast Track"}
+            </span>
           </Link>
           <div className="order-last -mx-1 mt-1 basis-full overflow-x-auto px-1 md:order-none md:mt-0 md:min-w-0 md:flex-1 md:basis-auto">
             <NavigationMenu aria-label="Điều hướng chính">
