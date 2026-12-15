@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { GetEmailSettingsData, GetEmailSettingsErrors, GetEmailSettingsResponses, GetMyAccountData, GetMyAccountErrors, GetMyAccountResponses, RequestSignInCodeData, RequestSignInCodeErrors, RequestSignInCodeResponses, SaveEmailSettingsData, SaveEmailSettingsErrors, SaveEmailSettingsResponses, SendTestEmailData, SendTestEmailErrors, SendTestEmailResponses, SetMyProfileData, SetMyProfileErrors, SetMyProfileResponses, SignInData, SignInErrors, SignInResponses, SignOutData, SignOutErrors, SignOutResponses } from './types.gen';
+import type { CreateChallengeData, CreateChallengeErrors, CreateChallengeResponses, CreateCommentData, CreateCommentErrors, CreateCommentResponses, CreateIdeaData, CreateIdeaErrors, CreateIdeaResponses, DeleteChallengeData, DeleteChallengeErrors, DeleteChallengeResponses, EnsureGuestData, EnsureGuestErrors, EnsureGuestResponses, GetChallengeCoverData, GetChallengeCoverErrors, GetChallengeCoverResponses, GetChallengeData, GetChallengeErrors, GetChallengeResponses, GetEmailSettingsData, GetEmailSettingsErrors, GetEmailSettingsResponses, GetGuestData, GetGuestErrors, GetGuestResponses, GetIdeaData, GetIdeaErrors, GetIdeaResponses, GetIdeaStatsData, GetIdeaStatsErrors, GetIdeaStatsResponses, GetMyAccountData, GetMyAccountErrors, GetMyAccountResponses, GetSiteSettingsData, GetSiteSettingsErrors, GetSiteSettingsResponses, JoinIdeaData, JoinIdeaErrors, JoinIdeaResponses, LeaveIdeaData, LeaveIdeaErrors, LeaveIdeaResponses, ListAdminIdeasData, ListAdminIdeasErrors, ListAdminIdeasResponses, ListChallengesData, ListChallengesErrors, ListChallengesResponses, ListCommentsData, ListCommentsErrors, ListCommentsResponses, ListIdeasData, ListIdeasErrors, ListIdeasResponses, ListReportsData, ListReportsErrors, ListReportsResponses, ListSimilarIdeasData, ListSimilarIdeasErrors, ListSimilarIdeasResponses, ReportCommentData, ReportCommentErrors, ReportCommentResponses, ReportIdeaData, ReportIdeaErrors, ReportIdeaResponses, RequestSignInCodeData, RequestSignInCodeErrors, RequestSignInCodeResponses, RerollGuestData, RerollGuestErrors, RerollGuestResponses, RevealCommentAuthorData, RevealCommentAuthorErrors, RevealCommentAuthorResponses, RevealIdeaAuthorData, RevealIdeaAuthorErrors, RevealIdeaAuthorResponses, SaveEmailSettingsData, SaveEmailSettingsErrors, SaveEmailSettingsResponses, SaveSiteSettingsData, SaveSiteSettingsErrors, SaveSiteSettingsResponses, SendTestEmailData, SendTestEmailErrors, SendTestEmailResponses, SetChallengeCoverData, SetChallengeCoverErrors, SetChallengeCoverResponses, SetCommentHiddenData, SetCommentHiddenErrors, SetCommentHiddenResponses, SetIdeaHiddenData, SetIdeaHiddenErrors, SetIdeaHiddenResponses, SetIdeaStatusData, SetIdeaStatusErrors, SetIdeaStatusResponses, SetMyProfileData, SetMyProfileErrors, SetMyProfileResponses, SignInData, SignInErrors, SignInResponses, SignOutData, SignOutErrors, SignOutResponses, UnvoteIdeaData, UnvoteIdeaErrors, UnvoteIdeaResponses, UpdateChallengeData, UpdateChallengeErrors, UpdateChallengeResponses, VoteIdeaData, VoteIdeaErrors, VoteIdeaResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
   /**
@@ -43,6 +43,109 @@ export const setMyProfile = <ThrowOnError extends boolean = true>(options: Optio
       type: 'apiKey'
     }],
   url: '/accounts/me',
+  ...options,
+  headers: {
+    'Content-Type': 'application/json',
+    ...options.headers
+  }
+});
+
+/**
+ * Add a challenge
+ */
+export const createChallenge = <ThrowOnError extends boolean = true>(options: Options<CreateChallengeData, ThrowOnError>): RequestResult<CreateChallengeResponses, CreateChallengeErrors, ThrowOnError> => (options.client ?? client).post<CreateChallengeResponses, CreateChallengeErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/admin/challenges',
+  ...options,
+  headers: {
+    'Content-Type': 'application/json',
+    ...options.headers
+  }
+});
+
+/**
+ * Delete a challenge no idea answers
+ */
+export const deleteChallenge = <ThrowOnError extends boolean = true>(options: Options<DeleteChallengeData, ThrowOnError>): RequestResult<DeleteChallengeResponses, DeleteChallengeErrors, ThrowOnError> => (options.client ?? client).delete<DeleteChallengeResponses, DeleteChallengeErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/admin/challenges/{challengeId}',
+  ...options
+});
+
+/**
+ * Change a challenge
+ */
+export const updateChallenge = <ThrowOnError extends boolean = true>(options: Options<UpdateChallengeData, ThrowOnError>): RequestResult<UpdateChallengeResponses, UpdateChallengeErrors, ThrowOnError> => (options.client ?? client).put<UpdateChallengeResponses, UpdateChallengeErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/admin/challenges/{challengeId}',
+  ...options,
+  headers: {
+    'Content-Type': 'application/json',
+    ...options.headers
+  }
+});
+
+/**
+ * Replace a challenge's cover image
+ *
+ * The body is the image itself: JPEG, PNG or WebP, at most 5 MB.
+ */
+export const setChallengeCover = <ThrowOnError extends boolean = true>(options: Options<SetChallengeCoverData, ThrowOnError>): RequestResult<SetChallengeCoverResponses, SetChallengeCoverErrors, ThrowOnError> => (options.client ?? client).put<SetChallengeCoverResponses, SetChallengeCoverErrors, ThrowOnError>({
+  bodySerializer: null,
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/admin/challenges/{challengeId}/cover',
+  ...options,
+  headers: {
+    'Content-Type': 'image/*',
+    ...options.headers
+  }
+});
+
+/**
+ * Hide a comment from everyone but admins, or show it again
+ */
+export const setCommentHidden = <ThrowOnError extends boolean = true>(options: Options<SetCommentHiddenData, ThrowOnError>): RequestResult<SetCommentHiddenResponses, SetCommentHiddenErrors, ThrowOnError> => (options.client ?? client).put<SetCommentHiddenResponses, SetCommentHiddenErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/admin/comments/{commentId}/hidden',
+  ...options,
+  headers: {
+    'Content-Type': 'application/json',
+    ...options.headers
+  }
+});
+
+/**
+ * Show the account behind an anonymous comment
+ *
+ * Each look is written to the audit trail with the admin, the time, the post and the reason.
+ */
+export const revealCommentAuthor = <ThrowOnError extends boolean = true>(options: Options<RevealCommentAuthorData, ThrowOnError>): RequestResult<RevealCommentAuthorResponses, RevealCommentAuthorErrors, ThrowOnError> => (options.client ?? client).post<RevealCommentAuthorResponses, RevealCommentAuthorErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/admin/comments/{postId}/author-reveals',
   ...options,
   headers: {
     'Content-Type': 'application/json',
@@ -100,6 +203,102 @@ export const sendTestEmail = <ThrowOnError extends boolean = true>(options?: Opt
 });
 
 /**
+ * One page of every idea, hidden ones included
+ */
+export const listAdminIdeas = <ThrowOnError extends boolean = true>(options?: Options<ListAdminIdeasData, ThrowOnError>): RequestResult<ListAdminIdeasResponses, ListAdminIdeasErrors, ThrowOnError> => (options?.client ?? client).get<ListAdminIdeasResponses, ListAdminIdeasErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/admin/ideas',
+  ...options
+});
+
+/**
+ * Hide an idea from everyone but admins, or show it again
+ */
+export const setIdeaHidden = <ThrowOnError extends boolean = true>(options: Options<SetIdeaHiddenData, ThrowOnError>): RequestResult<SetIdeaHiddenResponses, SetIdeaHiddenErrors, ThrowOnError> => (options.client ?? client).put<SetIdeaHiddenResponses, SetIdeaHiddenErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/admin/ideas/{ideaId}/hidden',
+  ...options,
+  headers: {
+    'Content-Type': 'application/json',
+    ...options.headers
+  }
+});
+
+/**
+ * Move an idea to another status
+ */
+export const setIdeaStatus = <ThrowOnError extends boolean = true>(options: Options<SetIdeaStatusData, ThrowOnError>): RequestResult<SetIdeaStatusResponses, SetIdeaStatusErrors, ThrowOnError> => (options.client ?? client).put<SetIdeaStatusResponses, SetIdeaStatusErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/admin/ideas/{ideaId}/status',
+  ...options,
+  headers: {
+    'Content-Type': 'application/json',
+    ...options.headers
+  }
+});
+
+/**
+ * Show the account behind an anonymous idea ("Xem người đăng")
+ *
+ * Each look is written to the audit trail with the admin, the time, the post and the reason.
+ */
+export const revealIdeaAuthor = <ThrowOnError extends boolean = true>(options: Options<RevealIdeaAuthorData, ThrowOnError>): RequestResult<RevealIdeaAuthorResponses, RevealIdeaAuthorErrors, ThrowOnError> => (options.client ?? client).post<RevealIdeaAuthorResponses, RevealIdeaAuthorErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/admin/ideas/{postId}/author-reveals',
+  ...options,
+  headers: {
+    'Content-Type': 'application/json',
+    ...options.headers
+  }
+});
+
+/**
+ * One page of reports, the latest first, with what each reports
+ */
+export const listReports = <ThrowOnError extends boolean = true>(options?: Options<ListReportsData, ThrowOnError>): RequestResult<ListReportsResponses, ListReportsErrors, ThrowOnError> => (options?.client ?? client).get<ListReportsResponses, ListReportsErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/admin/reports',
+  ...options
+});
+
+/**
+ * Replace the site's own words ("Cài đặt trang")
+ */
+export const saveSiteSettings = <ThrowOnError extends boolean = true>(options: Options<SaveSiteSettingsData, ThrowOnError>): RequestResult<SaveSiteSettingsResponses, SaveSiteSettingsErrors, ThrowOnError> => (options.client ?? client).put<SaveSiteSettingsResponses, SaveSiteSettingsErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/admin/site-settings',
+  ...options,
+  headers: {
+    'Content-Type': 'application/json',
+    ...options.headers
+  }
+});
+
+/**
  * Sign in with the code
  *
  * Creates the account on its first sign-in. The web asks for the session in a cookie.
@@ -139,3 +338,223 @@ export const requestSignInCode = <ThrowOnError extends boolean = true>(options: 
     ...options.headers
   }
 });
+
+/**
+ * Every challenge, the open ones first
+ */
+export const listChallenges = <ThrowOnError extends boolean = true>(options?: Options<ListChallengesData, ThrowOnError>): RequestResult<ListChallengesResponses, ListChallengesErrors, ThrowOnError> => (options?.client ?? client).get<ListChallengesResponses, ListChallengesErrors, ThrowOnError>({ url: '/challenges', ...options });
+
+/**
+ * A challenge's cover image
+ */
+export const getChallengeCover = <ThrowOnError extends boolean = true>(options: Options<GetChallengeCoverData, ThrowOnError>): RequestResult<GetChallengeCoverResponses, GetChallengeCoverErrors, ThrowOnError> => (options.client ?? client).get<GetChallengeCoverResponses, GetChallengeCoverErrors, ThrowOnError>({ url: '/challenges/{challengeId}/cover', ...options });
+
+/**
+ * One challenge
+ *
+ * Its ideas are listed by listIdeas with challengeId.
+ */
+export const getChallenge = <ThrowOnError extends boolean = true>(options: Options<GetChallengeData, ThrowOnError>): RequestResult<GetChallengeResponses, GetChallengeErrors, ThrowOnError> => (options.client ?? client).get<GetChallengeResponses, GetChallengeErrors, ThrowOnError>({ url: '/challenges/{slug}', ...options });
+
+/**
+ * Report a comment ("Báo cáo")
+ *
+ * A second report of the same post from the same browser changes nothing.
+ */
+export const reportComment = <ThrowOnError extends boolean = true>(options: Options<ReportCommentData, ThrowOnError>): RequestResult<ReportCommentResponses, ReportCommentErrors, ThrowOnError> => (options.client ?? client).post<ReportCommentResponses, ReportCommentErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/comments/{targetId}/reports',
+  ...options,
+  headers: {
+    'Content-Type': 'application/json',
+    ...options.headers
+  }
+});
+
+/**
+ * This browser's guest nickname, if it has one
+ */
+export const getGuest = <ThrowOnError extends boolean = true>(options?: Options<GetGuestData, ThrowOnError>): RequestResult<GetGuestResponses, GetGuestErrors, ThrowOnError> => (options?.client ?? client).get<GetGuestResponses, GetGuestErrors, ThrowOnError>({ url: '/guest', ...options });
+
+/**
+ * Give this browser a guest nickname, or return the one it has
+ *
+ * Sets the signed, httpOnly guest cookie on the first call. Every write makes the guest the same way.
+ */
+export const ensureGuest = <ThrowOnError extends boolean = true>(options?: Options<EnsureGuestData, ThrowOnError>): RequestResult<EnsureGuestResponses, EnsureGuestErrors, ThrowOnError> => (options?.client ?? client).post<EnsureGuestResponses, EnsureGuestErrors, ThrowOnError>({ url: '/guest', ...options });
+
+/**
+ * Give this browser another nickname
+ *
+ * Posts written before keep the nickname they were written under.
+ */
+export const rerollGuest = <ThrowOnError extends boolean = true>(options?: Options<RerollGuestData, ThrowOnError>): RequestResult<RerollGuestResponses, RerollGuestErrors, ThrowOnError> => (options?.client ?? client).post<RerollGuestResponses, RerollGuestErrors, ThrowOnError>({ url: '/guest/reroll', ...options });
+
+/**
+ * One page of the feed
+ */
+export const listIdeas = <ThrowOnError extends boolean = true>(options?: Options<ListIdeasData, ThrowOnError>): RequestResult<ListIdeasResponses, ListIdeasErrors, ThrowOnError> => (options?.client ?? client).get<ListIdeasResponses, ListIdeasErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/ideas',
+  ...options
+});
+
+/**
+ * Post an idea
+ *
+ * Signed in, it is shown by the account's name and team unless anonymous; as a guest, by the browser's nickname. The text may hold no blocked word, phone number, email address or ID number.
+ */
+export const createIdea = <ThrowOnError extends boolean = true>(options: Options<CreateIdeaData, ThrowOnError>): RequestResult<CreateIdeaResponses, CreateIdeaErrors, ThrowOnError> => (options.client ?? client).post<CreateIdeaResponses, CreateIdeaErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/ideas',
+  ...options,
+  headers: {
+    'Content-Type': 'application/json',
+    ...options.headers
+  }
+});
+
+/**
+ * Up to five ideas whose title is close to a draft's
+ *
+ * A title shorter than five characters finds none.
+ */
+export const listSimilarIdeas = <ThrowOnError extends boolean = true>(options?: Options<ListSimilarIdeasData, ThrowOnError>): RequestResult<ListSimilarIdeasResponses, ListSimilarIdeasErrors, ThrowOnError> => (options?.client ?? client).get<ListSimilarIdeasResponses, ListSimilarIdeasErrors, ThrowOnError>({ url: '/ideas/similar', ...options });
+
+/**
+ * The headline numbers: ideas, upvotes, people who joined one
+ */
+export const getIdeaStats = <ThrowOnError extends boolean = true>(options?: Options<GetIdeaStatsData, ThrowOnError>): RequestResult<GetIdeaStatsResponses, GetIdeaStatsErrors, ThrowOnError> => (options?.client ?? client).get<GetIdeaStatsResponses, GetIdeaStatsErrors, ThrowOnError>({ url: '/ideas/stats', ...options });
+
+/**
+ * One idea with who wants to join it
+ */
+export const getIdea = <ThrowOnError extends boolean = true>(options: Options<GetIdeaData, ThrowOnError>): RequestResult<GetIdeaResponses, GetIdeaErrors, ThrowOnError> => (options.client ?? client).get<GetIdeaResponses, GetIdeaErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/ideas/{ideaId}',
+  ...options
+});
+
+/**
+ * The comments of an idea, each top-level one with its replies
+ */
+export const listComments = <ThrowOnError extends boolean = true>(options: Options<ListCommentsData, ThrowOnError>): RequestResult<ListCommentsResponses, ListCommentsErrors, ThrowOnError> => (options.client ?? client).get<ListCommentsResponses, ListCommentsErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/ideas/{ideaId}/comments',
+  ...options
+});
+
+/**
+ * Comment on an idea, or reply to a comment
+ *
+ * A reply to a reply answers its top-level comment: threads are one level deep. The same author rules and filter as an idea.
+ */
+export const createComment = <ThrowOnError extends boolean = true>(options: Options<CreateCommentData, ThrowOnError>): RequestResult<CreateCommentResponses, CreateCommentErrors, ThrowOnError> => (options.client ?? client).post<CreateCommentResponses, CreateCommentErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/ideas/{ideaId}/comments',
+  ...options,
+  headers: {
+    'Content-Type': 'application/json',
+    ...options.headers
+  }
+});
+
+/**
+ * Take back wanting to join an idea
+ */
+export const leaveIdea = <ThrowOnError extends boolean = true>(options: Options<LeaveIdeaData, ThrowOnError>): RequestResult<LeaveIdeaResponses, LeaveIdeaErrors, ThrowOnError> => (options.client ?? client).delete<LeaveIdeaResponses, LeaveIdeaErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/ideas/{ideaId}/join',
+  ...options
+});
+
+/**
+ * Say the signed-in person wants to join an idea ("Tôi muốn tham gia")
+ */
+export const joinIdea = <ThrowOnError extends boolean = true>(options: Options<JoinIdeaData, ThrowOnError>): RequestResult<JoinIdeaResponses, JoinIdeaErrors, ThrowOnError> => (options.client ?? client).put<JoinIdeaResponses, JoinIdeaErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/ideas/{ideaId}/join',
+  ...options
+});
+
+/**
+ * Take an upvote back
+ */
+export const unvoteIdea = <ThrowOnError extends boolean = true>(options: Options<UnvoteIdeaData, ThrowOnError>): RequestResult<UnvoteIdeaResponses, UnvoteIdeaErrors, ThrowOnError> => (options.client ?? client).delete<UnvoteIdeaResponses, UnvoteIdeaErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/ideas/{ideaId}/vote',
+  ...options
+});
+
+/**
+ * Upvote an idea, once per account or browser
+ */
+export const voteIdea = <ThrowOnError extends boolean = true>(options: Options<VoteIdeaData, ThrowOnError>): RequestResult<VoteIdeaResponses, VoteIdeaErrors, ThrowOnError> => (options.client ?? client).put<VoteIdeaResponses, VoteIdeaErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/ideas/{ideaId}/vote',
+  ...options
+});
+
+/**
+ * Report an idea ("Báo cáo")
+ *
+ * A second report of the same post from the same browser changes nothing.
+ */
+export const reportIdea = <ThrowOnError extends boolean = true>(options: Options<ReportIdeaData, ThrowOnError>): RequestResult<ReportIdeaResponses, ReportIdeaErrors, ThrowOnError> => (options.client ?? client).post<ReportIdeaResponses, ReportIdeaErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/ideas/{targetId}/reports',
+  ...options,
+  headers: {
+    'Content-Type': 'application/json',
+    ...options.headers
+  }
+});
+
+/**
+ * The site's own words: the product's name and the hero's
+ */
+export const getSiteSettings = <ThrowOnError extends boolean = true>(options?: Options<GetSiteSettingsData, ThrowOnError>): RequestResult<GetSiteSettingsResponses, GetSiteSettingsErrors, ThrowOnError> => (options?.client ?? client).get<GetSiteSettingsResponses, GetSiteSettingsErrors, ThrowOnError>({ url: '/site-settings', ...options });

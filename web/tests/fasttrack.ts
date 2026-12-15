@@ -25,6 +25,8 @@ export const env = {
   // Placeholders of 32 bytes for a throwaway database, as compose.yaml's.
   FASTTRACK_EMAIL_SETTINGS_KEY: "bG9jYWwtZGV2ZWxvcG1lbnQtb25seS1lbWFpbC1rZXk=",
   FASTTRACK_SIGN_IN_CODE_KEY: "bG9jYWwtZGV2ZWxvcG1lbnQtb25seS1jb2RlLWtleSE=",
+  FASTTRACK_GUEST_KEY: "bG9jYWwtZGV2ZWxvcG1lbnQtb25seS1ndWVzdC1rZXk=",
+  FASTTRACK_NETWORK_KEY: "bG9jYWwtZGV2ZWxvcG1lbnQtb25seS1uZXQta2V5ISE=",
   FASTTRACK_SECRETS_DIR: join(web, ".e2e", "secrets"),
   FASTTRACK_LOG_FORMAT: "text",
 }
