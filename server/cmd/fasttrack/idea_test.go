@@ -1076,3 +1076,95 @@ func checkFeedPages(t *testing.T, svc service, admin http.Header, ids []string, 
 
 	checkFeedFilters(t, svc, admin, ids, tok, order)
 }
+
+// checkVotesMergeOnSignIn: a browser's guest upvotes become the account's
+// when it signs in there; an idea both had upvoted keeps one upvote, and a
+// second sign-in moves nothing more. Signed in, the browser votes as the
+// account only, and every stored count matches the votes kept.
+func checkVotesMergeOnSignIn(t *testing.T, svc service) {
+	t.Helper()
+
+	author := guestCookie(t, svc)
+	guestOnly := postIdea(t, svc, author, map[string]any{keyTitle: "Chỉ khách upvote " + token()})
+	both := postIdea(t, svc, author, map[string]any{keyTitle: "Cả hai upvote " + token()})
+	accountOnly := postIdea(t, svc, author, map[string]any{keyTitle: "Chỉ tài khoản upvote " + token()})
+	later := postIdea(t, svc, author, map[string]any{keyTitle: "Upvote sau khi đăng nhập " + token()})
+
+	email := "merge." + token() + "@example.com"
+	elsewhere := bearer(signIn(t, svc, email).Token)
+	jar := guestCookie(t, svc)
+	guestID, _, _ := strings.Cut(strings.TrimPrefix(jar.Get("Cookie"), "fasttrack_guest="), ".")
+
+	vote := func(header http.Header, i ideaResp) {
+		t.Helper()
+		send(t, http.MethodPut, svc.api+"/ideas/"+i.ID+"/vote", header, nil).decode(t, http.StatusOK, &struct{}{})
+	}
+
+	vote(jar, guestOnly)
+	vote(jar, both)
+	vote(elsewhere, both)
+	vote(elsewhere, accountOnly)
+
+	read := func(header http.Header, i ideaResp) ideaResp {
+		t.Helper()
+
+		var got ideaResp
+
+		send(t, http.MethodGet, svc.api+"/ideas/"+i.ID, header, nil).decode(t, http.StatusOK, &got)
+
+		return got
+	}
+
+	if got := read(jar, both); got.VoteCount != 2 {
+		t.Fatalf("before signing in, %d upvotes on the idea both voted, want 2", got.VoteCount)
+	}
+
+	signedIn := func() http.Header {
+		t.Helper()
+
+		// Past the minute between two codes to one address.
+		execSQL(t, svc, "UPDATE identity_sign_in_challenges SET created_at = created_at - interval '2 minutes' WHERE email = $1", email)
+
+		id, code := requestCode(t, svc, email)
+
+		var s session
+
+		send(t, http.MethodPost, svc.api+"/auth/sessions", jar, codeBody(id, code)).decode(t, http.StatusCreated, &s)
+
+		h := bearer(s.Token)
+		h.Set("Cookie", jar.Get("Cookie"))
+
+		return h
+	}
+
+	member := signedIn()
+
+	for _, i := range []ideaResp{guestOnly, both, accountOnly} {
+		if got := read(member, i); got.VoteCount != 1 || !got.Voted {
+			t.Errorf("after signing in, %q: %d upvotes, voted %v; want 1, true", i.Title, got.VoteCount, got.Voted)
+		}
+	}
+
+	if n := countRows(t, svc, "SELECT count(*) FROM idea_votes WHERE guest_id = $1", guestID); n != 0 {
+		t.Errorf("%d guest upvotes left after signing in, want 0", n)
+	}
+
+	vote(member, later)
+
+	if n := countRows(t, svc, "SELECT count(*) FROM idea_votes WHERE idea_id = $1 AND guest_id IS NOT NULL", later.ID); n != 0 {
+		t.Errorf("signed in, the vote was kept as a guest's")
+	}
+
+	signedIn()
+
+	for _, i := range []ideaResp{guestOnly, both, accountOnly, later} {
+		if got := read(elsewhere, i); got.VoteCount != 1 || !got.Voted {
+			t.Errorf("after a second sign-in, %q: %d upvotes, voted %v; want 1, true", i.Title, got.VoteCount, got.Voted)
+		}
+	}
+
+	if n := countRows(t, svc, `SELECT count(*) FROM idea_ideas i
+		WHERE vote_count <> (SELECT count(*) FROM idea_votes v WHERE v.idea_id = i.id)`); n != 0 {
+		t.Errorf("%d ideas whose stored upvotes differ from a recount", n)
+	}
+}
