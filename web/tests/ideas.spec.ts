@@ -1,0 +1,314 @@
+import { copyFileSync, mkdirSync } from "node:fs"
+
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test"
+
+import { issueCode } from "./fasttrack.ts"
+
+// The feed, the composer and the idea page against the sample data `fasttrack seed -sample` adds (tests/serve.ts).
+
+// A composer shot is of the screen around it: a full-page shot draws the sticky bar where the page was scrolled to.
+async function shot(page: Page, info: TestInfo, name: string, fullPage = true) {
+  if (!fullPage)
+    await page.getByTestId("composer").evaluate((el) => {
+      const view = el.ownerDocument.defaultView!
+      view.scrollTo({ top: el.getBoundingClientRect().top + view.scrollY - 140 })
+    })
+  await page.screenshot({
+    path: `test-results/screens/${info.project.name}-${name}.png`,
+    fullPage,
+    animations: "disabled",
+  })
+}
+
+// A frame of a short recording of one element, for the pull request's GIFs.
+async function frame(target: Locator, info: TestInfo, name: string, n: number) {
+  await target.screenshot({
+    path: `test-results/frames/${info.project.name}-${name}-${String(n).padStart(2, "0")}.png`,
+  })
+}
+
+function unique(info: TestInfo, words: string) {
+  return `${words} ${info.project.name} ${Date.now().toString(36)}`
+}
+
+const feedApi = /\/api\/ideas(\?|$)/
+
+async function openComposer(page: Page) {
+  await page.getByPlaceholder("Bạn có ý tưởng gì?").click()
+  await expect(page.getByRole("textbox", { name: "Tên ý tưởng, ngắn gọn" })).toBeFocused()
+}
+
+async function signIn(page: Page, info: TestInfo, name: string) {
+  const email = `${name.split(" ").pop()!.toLowerCase()}.${info.project.name}.${Date.now()}@example.com`
+  await page.goto("/")
+  await page.getByRole("button", { name: "Đăng nhập" }).click()
+  await page.getByLabel("Email của bạn").fill(email)
+  await page.getByRole("button", { name: "Gửi mã" }).click()
+  await expect(page.getByText(`Nhập mã 6 số quản trị viên đưa cho ${email}`)).toBeVisible()
+  await page.getByRole("textbox", { name: "Mã đăng nhập" }).fill(issueCode(email))
+  await expect(page.getByText("Giới thiệu bạn một chút")).toBeVisible()
+  await page.getByLabel("Tên hiển thị").fill(name)
+  await page.getByLabel("Nhóm / phòng ban").fill("Nhóm Sản phẩm")
+  await page.getByRole("button", { name: "Bắt đầu" }).click()
+  await expect(page).toHaveURL(/\/$/)
+}
+
+test("the feed shows the sample ideas, sorts, searches and filters", async ({ page }, info) => {
+  await page.goto("/")
+  await expect(page.getByRole("heading", { name: "Có ý tưởng công nghệ? Đưa nó đi nhanh hơn." })).toBeVisible()
+  const feed = page.getByTestId("feed")
+  await expect(feed.getByTestId("idea-card").first()).toBeVisible()
+  await expect(page.getByTestId("headline-numbers")).toContainText("lượt upvote")
+  await expect(page.getByTestId("challenge-card").first()).toBeVisible()
+  await page.waitForTimeout(1500)
+  await shot(page, info, "feed")
+
+  await page.getByRole("button", { name: "Nhiều upvote" }).click()
+  await expect(page).toHaveURL(/sort=top/)
+  // The sample idea with the most upvotes comes first.
+  await expect(feed.getByTestId("idea-card").first()).toContainText("Hỏi đáp quy trình bằng tiếng Việt")
+
+  await page.getByRole("button", { name: "Mới nhất" }).click()
+  await expect(page).toHaveURL(/sort=new/)
+
+  await page.getByRole("searchbox", { name: "Tìm ý tưởng" }).fill("biểu mẫu")
+  await expect(page).toHaveURL(/q=/)
+  await expect(feed.getByTestId("idea-card").first()).toContainText("Một biểu mẫu cho người mới")
+
+  await page.getByRole("searchbox", { name: "Tìm ý tưởng" }).fill("không có ý tưởng nào như thế này")
+  await expect(page.getByText("Không tìm thấy ý tưởng nào khớp.")).toBeVisible()
+  await shot(page, info, "feed-empty-search")
+  await page.getByRole("button", { name: "Xoá bộ lọc" }).click()
+  await expect(feed.getByTestId("idea-card").first()).toBeVisible()
+
+  if (info.project.name === "phone") {
+    await page.getByRole("button", { name: "Lọc ý tưởng" }).click()
+    await expect(page.getByRole("dialog", { name: "Lọc ý tưởng" })).toBeVisible()
+    await shot(page, info, "feed-filter-sheet")
+  }
+  await page.getByRole("button", { name: "Đã lên kế hoạch" }).click()
+  await expect(page).toHaveURL(/status=planned/)
+  await expect(feed.getByTestId("idea-card")).toHaveCount(1)
+  await expect(feed.getByTestId("idea-card")).toContainText("Hỏi đáp quy trình bằng tiếng Việt")
+
+  if (info.project.name === "phone") await page.getByRole("button", { name: "Lọc ý tưởng" }).click()
+  await page.getByRole("button", { name: "Đề tự do" }).click()
+  await expect(page).toHaveURL(/challenge=free/)
+  await expect(page.getByText("Không tìm thấy ý tưởng nào khớp.")).toBeVisible()
+})
+
+test("the feed shows skeleton cards while it loads, and its empty state", async ({ page }, info) => {
+  await page.route(feedApi, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 4000))
+    await route.continue()
+  })
+  await page.goto("/")
+  await expect(page.getByTestId("idea-card-skeleton").first()).toBeVisible()
+  await shot(page, info, "feed-loading")
+
+  await page.unroute(feedApi)
+  // A new deployment starts with no ideas at all.
+  await page.route(feedApi, (route) => route.fulfill({ json: { items: [] } }))
+  await page.goto("/")
+  await expect(page.getByText("Chưa có ý tưởng nào. Bạn đăng ý tưởng đầu tiên nhé.")).toBeVisible()
+  await shot(page, info, "feed-empty")
+  await page.getByTestId("feed-empty").getByRole("button", { name: "Đăng ý tưởng" }).click()
+  await expect(page.getByRole("textbox", { name: "Tên ý tưởng, ngắn gọn" })).toBeFocused()
+})
+
+// Recorded, so the pull request can show the composer and a vote moving.
+test.use({ video: "on" })
+
+test("a guest posts an idea, votes, comments, replies and reports", async ({ page }, info) => {
+  await page.goto("/")
+  await expect(page.getByTestId("feed").getByTestId("idea-card").first()).toBeVisible()
+  const composer = page.getByTestId("composer")
+  await frame(composer, info, "composer", 0)
+  await openComposer(page)
+  await expect(composer.getByText(/Bạn đang là .+/)).toBeVisible()
+  await expect(composer.getByText("Bạn chưa đăng nhập nên bài sẽ hiện dưới tên con vật.")).toBeVisible()
+  await expect(composer.getByRole("combobox", { name: "Thuộc đề bài nào" })).toHaveValue("Đề tự do")
+
+  // The guest's nickname can be rerolled.
+  const nicknameLine = composer.getByText(/Bạn đang là .+/)
+  const before = await nicknameLine.textContent()
+  await composer.getByRole("button", { name: "Đổi tên khác" }).click()
+  await expect(nicknameLine).not.toHaveText(before!)
+
+  // Similar ideas show from five characters on.
+  await page.getByRole("textbox", { name: "Tên ý tưởng, ngắn gọn" }).pressSequentially("Bảng theo dõi thiết bị", {
+    delay: 30,
+  })
+  await expect(composer.getByTestId("similar-ideas")).toContainText("Bảng theo dõi thiết bị cho mượn")
+  await page.waitForTimeout(300)
+  await frame(composer, info, "composer", 1)
+  await shot(page, info, "composer-similar", false)
+
+  const title = unique(info, "Sổ tay thiết bị cho nhóm kỹ thuật")
+  await page.getByRole("textbox", { name: "Tên ý tưởng, ngắn gọn" }).fill(title)
+  await composer.getByRole("textbox", { name: "Mô tả ý tưởng" }).fill("Ai cần thiết bị thì gọi 0912 345 678.")
+  await composer.getByRole("textbox", { name: "Cần gì để làm" }).fill("Danh sách thiết bị hiện có")
+  await composer.getByRole("textbox", { name: "Cần gì để làm" }).press("Enter")
+  await composer.getByRole("combobox", { name: "Loại" }).click()
+  await page.getByRole("option", { name: "Người", exact: true }).click()
+  await composer.getByRole("textbox", { name: "Cần gì để làm" }).fill("Một bạn làm giao diện")
+  await composer.getByRole("button", { name: "Thêm thứ cần" }).click()
+  await expect(composer.getByRole("list", { name: "Những thứ cần" }).getByRole("listitem")).toHaveCount(2)
+
+  // The server's filter refuses a phone number; its words show in the composer.
+  await composer.getByRole("button", { name: "Đăng", exact: true }).click()
+  await expect(composer.getByRole("alert")).toHaveText("Nội dung có số điện thoại. Bạn bỏ số đó đi rồi gửi lại.")
+  await page.waitForTimeout(400)
+  await shot(page, info, "composer-filter-error", false)
+
+  await composer
+    .getByRole("textbox", { name: "Mô tả ý tưởng" })
+    .fill("Một trang ghi ai đang giữ thiết bị nào. Đo bằng số lần phải hỏi trong nhóm chat.")
+  await composer.getByRole("button", { name: "Đăng", exact: true }).click()
+  await expect(page.getByText("Đã đăng ý tưởng")).toBeVisible()
+  await page.getByRole("button", { name: "Xem", exact: true }).click()
+
+  const detail = page.getByTestId("idea-detail")
+  await expect(detail.getByRole("heading", { name: title })).toBeVisible()
+  await expect(detail.getByText("Danh sách thiết bị hiện có")).toBeVisible()
+
+  // An upvote counts at once and stays after a reload.
+  const vote = detail.getByTestId("vote-button").first()
+  await expect(vote).toHaveAttribute("aria-pressed", "false")
+  await expect(vote.getByTestId("vote-count")).toHaveText("0")
+  await vote.click()
+  await expect(vote).toHaveAttribute("aria-pressed", "true")
+  await expect(vote.getByTestId("vote-count")).toHaveText("1")
+  await page.reload()
+  await expect(detail.getByTestId("vote-button").first().getByTestId("vote-count")).toHaveText("1")
+
+  // A guest cannot join: the page says why.
+  await detail.getByRole("button", { name: "Tôi muốn tham gia" }).click()
+  await expect(detail.getByText("Đăng nhập để tham gia, để người đăng biết liên hệ ai.")).toBeVisible()
+
+  const commentText = "Nhóm mình có sẵn bảng kê thiết bị, mình gửi được."
+  await detail.getByPlaceholder("Góp ý, hỏi thêm, hoặc nói bạn giúp được gì").fill(commentText)
+  await detail.getByRole("button", { name: "Gửi", exact: true }).click()
+  const comment = detail.getByTestId("comment").filter({ hasText: commentText })
+  await expect(comment).toBeVisible()
+
+  await comment.getByRole("button", { name: "Trả lời" }).click()
+  await comment.getByPlaceholder("Góp ý, hỏi thêm, hoặc nói bạn giúp được gì").fill("Cảm ơn bạn, gửi giúp mình nhé.")
+  await comment.getByRole("button", { name: "Gửi", exact: true }).click()
+  await expect(comment.getByTestId("comment").filter({ hasText: "Cảm ơn bạn, gửi giúp mình nhé." })).toBeVisible()
+  await expect(detail.getByRole("heading", { name: /Bình luận · 2/ })).toBeVisible()
+  await shot(page, info, "idea-detail-comments")
+
+  await detail.getByRole("button", { name: "Báo cáo" }).first().click()
+  const dialog = page.getByRole("dialog", { name: "Báo cáo nội dung này?" })
+  await dialog.getByRole("radio", { name: "Spam" }).click()
+  await shot(page, info, "report-dialog")
+  await dialog.getByRole("button", { name: "Gửi báo cáo" }).click()
+  await expect(page.getByText("Đã gửi báo cáo, cảm ơn bạn.")).toBeVisible()
+  await expect(dialog).toBeHidden()
+
+  await comment.getByRole("button", { name: "Báo cáo" }).first().click()
+  await dialog.getByRole("radio", { name: "Lộ thông tin cá nhân" }).click()
+  await dialog.getByRole("button", { name: "Gửi báo cáo" }).click()
+  await expect(page.getByText("Đã gửi báo cáo, cảm ơn bạn.").first()).toBeVisible()
+
+  await keepVideo(page, info, "guest")
+})
+
+test("a vote shows hover, pending and voted, and rolls back when refused", async ({ page }, info) => {
+  // Each project votes on a sample idea of its own, so the two do not move each other's count.
+  const sample = info.project.name === "phone" ? "Tóm tắt góp ý của khách hàng" : "Nhắc lịch họp kèm tài liệu"
+  await page.goto("/?sort=new")
+  const card = page.getByTestId("feed").getByTestId("idea-card").filter({ hasText: sample })
+  const vote = card.getByTestId("vote-button")
+  await expect(vote).toBeVisible()
+  const count = Number(await vote.getByTestId("vote-count").textContent())
+  await frame(card, info, "vote", 0)
+  await vote.hover()
+  await page.waitForTimeout(250)
+  await frame(card, info, "vote", 1)
+
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(/\/api\/ideas\/[^/]+\/vote$/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await vote.click()
+  // Pending: the count has moved already and the button waits.
+  await expect(vote.getByTestId("vote-count")).toHaveText(String(count + 1))
+  await expect(vote).toHaveAttribute("aria-busy", "true")
+  await frame(card, info, "vote", 2)
+  release()
+  await expect(vote).not.toHaveAttribute("aria-busy", "true")
+  await expect(vote).toHaveAttribute("aria-pressed", "true")
+  await page.mouse.move(0, 0)
+  await page.waitForTimeout(300)
+  await frame(card, info, "vote", 3)
+  await page.unroute(/\/api\/ideas\/[^/]+\/vote$/)
+
+  // A refused unvote puts the count back.
+  await page.route(/\/api\/ideas\/[^/]+\/vote$/, (route) =>
+    route.fulfill({
+      status: 429,
+      contentType: "application/problem+json",
+      json: { status: 429, code: "RATE_LIMITED", title: "Too Many Requests", detail: "Bạn thao tác nhanh quá." },
+    }),
+  )
+  await vote.click()
+  await expect(page.getByText("Bạn thao tác nhanh quá.")).toBeVisible()
+  await expect(vote.getByTestId("vote-count")).toHaveText(String(count + 1))
+  await expect(vote).toHaveAttribute("aria-pressed", "true")
+  await page.unroute(/\/api\/ideas\/[^/]+\/vote$/)
+  // Leave the sample idea as it was.
+  await vote.click()
+  await expect(vote.getByTestId("vote-count")).toHaveText(String(count))
+  await keepVideo(page, info, "vote")
+})
+
+test("a signed-in member posts anonymously and joins an idea", async ({ page }, info) => {
+  await signIn(page, info, "Trần Minh Anh")
+
+  const composer = page.getByTestId("composer")
+  await openComposer(page)
+  await expect(composer.getByText("Mọi người sẽ thấy tên con vật thay cho tên bạn.")).toBeVisible()
+  const title = unique(info, "Gợi ý người duyệt mã theo phần đã sửa")
+  await page.getByRole("textbox", { name: "Tên ý tưởng, ngắn gọn" }).fill(title)
+  await composer.getByRole("combobox", { name: "Thuộc đề bài nào" }).click()
+  await page.getByRole("option", { name: "Tự động hoá báo cáo tuần" }).click()
+  await expect(composer.getByRole("combobox", { name: "Thuộc đề bài nào" })).toHaveValue("Tự động hoá báo cáo tuần")
+  await composer.getByRole("checkbox", { name: "Đăng ẩn danh" }).click()
+  await shot(page, info, "composer-member", false)
+  await composer.getByRole("button", { name: "Đăng", exact: true }).click()
+  await expect(page.getByText("Đã đăng ý tưởng")).toBeVisible()
+  await page.getByRole("button", { name: "Xem", exact: true }).click()
+
+  const detail = page.getByTestId("idea-detail")
+  await expect(detail.getByRole("heading", { name: title })).toBeVisible()
+  // Posted anonymously: the page shows an animal nickname, never the member's name.
+  await expect(detail).not.toContainText("Trần Minh Anh")
+  await expect(detail.getByRole("link", { name: "Tự động hoá báo cáo tuần" }).first()).toBeVisible()
+
+  await detail.getByRole("button", { name: "Tôi muốn tham gia" }).click()
+  const joined = detail.getByRole("button", { name: "Đã tham gia. Bấm để rời" })
+  await expect(joined).toBeVisible()
+  await expect(detail.getByTestId("join-panel")).toContainText("Trần Minh Anh")
+  await expect(detail.getByTestId("join-panel")).toContainText("Nhóm Sản phẩm")
+  await joined.hover()
+  await expect(joined).toContainText("Rời")
+  await page.mouse.move(0, 0)
+  await shot(page, info, "idea-detail-joined")
+
+  await joined.click()
+  await expect(detail.getByRole("button", { name: "Tôi muốn tham gia" })).toBeVisible()
+  await expect(detail.getByTestId("join-panel")).not.toContainText("Trần Minh Anh")
+})
+
+// keepVideo copies the page's recording under test-results/videos, for the pull request.
+async function keepVideo(page: Page, info: TestInfo, name: string) {
+  const video = page.video()
+  if (!video) return
+  await page.close()
+  mkdirSync("test-results/videos", { recursive: true })
+  copyFileSync(await video.path(), `test-results/videos/${info.project.name}-${name}.webm`)
+}

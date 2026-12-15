@@ -85,12 +85,14 @@ function ChallengeView({ challenge }: { challenge: ChallengeBody }) {
           <div className="flex flex-col gap-4 rounded-[14px] border bg-card px-[18px] py-4 lg:sticky lg:top-24">
             <ChallengeFacts challenge={challenge} />
             {!closed && (
-              <a
-                href={`/?challenge=${challenge.id}#composer`}
+              <Link
+                to="/"
+                search={{ challenge: challenge.slug }}
+                hash="composer"
                 className={buttonVariants({ size: "lg", className: "h-11 w-full" })}
               >
                 Đăng ý tưởng cho đề này
-              </a>
+              </Link>
             )}
           </div>
         </aside>

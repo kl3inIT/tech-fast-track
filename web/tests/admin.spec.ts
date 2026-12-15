@@ -95,11 +95,12 @@ test("an admin runs challenges, statuses, reports, author looks and the site's w
   await expect(page.getByRole("heading", { level: 1, name: challengeTitle })).toBeVisible()
   await expect(page.getByRole("complementary").getByText("Nhóm Vận hành")).toBeVisible()
   await expect(page.getByRole("link", { name: new RegExp(ideaTitle) })).toBeVisible()
-  await expect(page.getByRole("link", { name: "Đăng ý tưởng cho đề này" })).toHaveAttribute(
-    "href",
-    `/?challenge=${challenge.id}#composer`,
-  )
   await shot(page, info, "challenge")
+  await page.getByRole("link", { name: "Đăng ý tưởng cho đề này" }).click()
+  await expect(page).toHaveURL(`/?challenge=${challenge.slug}#composer`)
+  await expect(page.getByTestId("composer").getByRole("combobox", { name: "Thuộc đề bài nào" })).toHaveValue(
+    challengeTitle,
+  )
 
   // The idea's status, then a look at its anonymous author, which the audit trail lists with its reason.
   await page.goto("/admin/ideas")

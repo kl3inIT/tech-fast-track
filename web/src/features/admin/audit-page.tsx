@@ -7,7 +7,7 @@ import { listAuditEventsInfiniteOptions } from "@/api/generated/@tanstack/react-
 import { DataTable } from "@/components/data-table/data-table"
 import type { DataTableFeatures } from "@/components/data-table/data-table-features"
 import { Button } from "@/components/ui/button"
-import { ideaStatuses } from "@/lib/idea-status"
+import { statuses } from "@/features/ideas/meta"
 
 import { AdminPageHeader } from "./admin-page"
 import { TableSkeleton } from "./ideas-page"
@@ -31,7 +31,7 @@ const actionLabels: Record<string, string> = {
   "site_settings.change": "Đổi cài đặt trang",
 }
 
-const statusLabel = (v: unknown) => ideaStatuses.find((s) => s.value === v)?.label ?? String(v)
+const statusLabel = (v: unknown) => statuses.find((s) => s.value === v)?.label ?? String(v)
 
 function detailOf(e: Event): string {
   const d = e.details ?? {}

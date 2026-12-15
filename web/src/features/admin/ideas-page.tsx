@@ -9,20 +9,20 @@ import { setIdeaHidden, setIdeaStatus, type IdeaBody } from "@/api/generated"
 import { listAdminIdeasInfiniteOptions } from "@/api/generated/@tanstack/react-query.gen"
 import { DataTable } from "@/components/data-table/data-table"
 import type { DataTableFeatures } from "@/components/data-table/data-table-features"
-import { StatusBadge } from "@/components/status-badge"
+import { StatusBadge } from "@/features/ideas/status-badge"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatDate } from "@/features/challenges/deadline"
-import { ideaStatuses, ideaStatusOf, type IdeaStatus } from "@/lib/idea-status"
+import { statuses, statusOf, type IdeaStatus } from "@/features/ideas/meta"
 
 import { AdminPageHeader } from "./admin-page"
 import { RevealAuthorDialog } from "./reveal-author-dialog"
 
 const allStatuses = "all"
-const statusFilterItems = [{ value: allStatuses, label: "Mọi trạng thái" }, ...ideaStatuses]
+const statusFilterItems = [{ value: allStatuses, label: "Mọi trạng thái" }, ...statuses]
 const visibilityItems = [
   { value: "all", label: "Cả ý tưởng đang ẩn" },
   { value: "hidden", label: "Chỉ ý tưởng đang ẩn" },
@@ -142,7 +142,7 @@ function useIdeaColumns() {
     mutationFn: async ({ id, status }: { id: string; status: IdeaStatus }) =>
       (await setIdeaStatus({ path: { ideaId: id }, body: { status } })).data,
     onSuccess: (idea) => {
-      toast.success(`Đã chuyển sang "${ideaStatusOf(idea.status).label}"`)
+      toast.success(`Đã chuyển sang "${statusOf(idea.status).label}"`)
       void refresh()
     },
     onError: (error) => toast.error(messageOf(error)),
@@ -189,23 +189,19 @@ function useIdeaColumns() {
         const idea = row.original
         return (
           <Select
-            items={ideaStatuses}
+            items={statuses}
             value={idea.status}
             onValueChange={(v) =>
               v && v !== idea.status && changeStatus.mutate({ id: idea.id, status: v as IdeaStatus })
             }
           >
             <SelectTrigger className="h-10 w-44 sm:h-8" aria-label={`Trạng thái của "${idea.title}"`}>
-              <SelectValue>
-                {(value: IdeaStatus) => (
-                  <StatusBadge name={ideaStatusOf(value).label} color={ideaStatusOf(value).color} />
-                )}
-              </SelectValue>
+              <SelectValue>{(value: IdeaStatus) => <StatusBadge status={value} />}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {ideaStatuses.map((s) => (
+              {statuses.map((s) => (
                 <SelectItem key={s.value} value={s.value}>
-                  <StatusBadge name={s.label} color={s.color} />
+                  <StatusBadge status={s.value} />
                 </SelectItem>
               ))}
             </SelectContent>
