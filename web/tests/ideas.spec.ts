@@ -366,6 +366,38 @@ test("signing in from an idea both the account and the guest upvoted shows one u
   await expect(vote.getByTestId("vote-count")).toHaveText("1")
 })
 
+test("signing out clears the cached voted state without a reload", async ({ page }, info) => {
+  await signIn(page, info, "Nguyễn Văn Nam")
+  const title = unique(info, "Danh sách thiết bị dùng chung")
+  const res = await page.request.post("/api/ideas", { data: { title } })
+  expect(res.status(), await res.text()).toBe(201)
+  const { id } = (await res.json()) as { id: string }
+
+  await page.goto(`/ideas/${id}`)
+  const vote = page.getByTestId("idea-detail").getByTestId("vote-button").first()
+  await vote.click()
+  await expect(vote).toHaveAttribute("aria-pressed", "true")
+  await expect(vote.getByTestId("vote-count")).toHaveText("1")
+
+  await page.getByRole("button", { name: "Mở menu tài khoản" }).click()
+  await page.getByRole("menuitem", { name: "Đăng xuất" }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole("button", { name: "Đăng nhập" })).toBeVisible()
+
+  // Still inside the SPA, with no reload: the feed and the idea page both show not-voted.
+  await page.getByRole("searchbox", { name: "Tìm ý tưởng" }).fill(title)
+  const card = page.getByTestId("feed").getByTestId("idea-card").filter({ hasText: title })
+  await expect(card).toBeVisible()
+  await expect(card.getByTestId("vote-button")).toHaveAttribute("aria-pressed", "false")
+  await expect(card.getByTestId("vote-count")).toHaveText("1")
+
+  await card.getByRole("link", { name: title }).click()
+  await expect(page).toHaveURL(new RegExp(`/ideas/${id}$`))
+  await expect(vote).toHaveAttribute("aria-pressed", "false")
+  await expect(vote.getByTestId("vote-count")).toHaveText("1")
+  await shot(page, info, "idea-detail-after-sign-out")
+})
+
 // keepVideo copies the page's recording under test-results/videos, for the pull request.
 async function keepVideo(page: Page, info: TestInfo, name: string) {
   const video = page.video()
