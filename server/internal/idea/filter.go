@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -58,35 +59,45 @@ var blockedWords = func() []blockedWord {
 	return out
 }()
 
-const octet = `(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)`
+const (
+	octet   = `(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)`
+	dmyDate = `(?:3[01]|[12]\d|0?[1-9])[/.\-](?:1[0-2]|0?[1-9])[/.\-](?:19|20)\d\d`
+)
 
 var (
 	emailPattern = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}`)
-	// Dates and IPv4 addresses are not numbers to join; libphonenumber's
-	// matcher drops slash dates and time stamps too.
-	notNumberPattern = regexp.MustCompile(`(?P<pre>^|[^\d.])(?:` +
-		`\d{1,2}[/.\-]\d{1,2}[/.\-]\d{4}|` +
-		octet + `(?:\.` + octet + `){3}` +
-		`)(?P<post>\D|$)`)
-	// An ISO date, month/year or year range, as libphonenumber's TIME_STAMPS
-	// bounds them. Longer alternatives come first so a match ends on a whole
-	// group; maskDates keeps one that is part of a longer number.
-	datePattern = regexp.MustCompile(`(?:19|20)\d\d[/.\-](?:1[0-2]|0?[1-9])[/.\-](?:3[01]|[12]\d|0?[1-9])|` +
-		`(?:19|20)\d\d(?:[ \t]*[/\-–][ \t]*(?:19|20)\d\d)+|` +
-		`(?:1[0-2]|0?[1-9])[/.\-](?:19|20)\d\d`)
+	// IPv4 addresses are not numbers to join.
+	ipv4Pattern = regexp.MustCompile(`(?P<pre>^|[^\d.])` + octet + `(?:\.` + octet + `){3}(?P<post>[^\d.]|$)`)
+	// Dates (dd/mm/yyyy, ISO, year ranges, month/year), as libphonenumber's
+	// SLASH_SEPARATED_DATES and TIME_STAMPS bound them. Longer alternatives come
+	// first so a match ends on a whole group; maskDates keeps one that is joined
+	// to more digits.
+	datePattern = regexp.MustCompile(
+		dmyDate + `(?:[ \t]*[\-–][ \t]*` + dmyDate + `)?|` +
+			`(?:19|20)\d\d[/.\-](?:1[0-2]|0?[1-9])[/.\-](?:3[01]|[12]\d|0?[1-9])|` +
+			`(?:19|20)\d\d(?:[ \t]*[/\-–][ \t]*(?:19|20)\d\d)+|` +
+			`(?:1[0-2]|0?[1-9])[/.\-](?:19|20)\d\d`)
+	// Percentages (libphonenumber PhoneNumberMatcher.isInvalidPunctuationSymbol)
+	// and decimal or thousand-grouped atoms that never join neighboring numbers.
+	percentPattern = regexp.MustCompile(`\d+(?:[.,]\d+)*%`)
+	// A dot- or comma-decimal or thousand-grouped amount, matched as a whole
+	// dot/comma-joined atom.
+	atomPattern = regexp.MustCompile(`\d+(?:\.\d+)+|\d+,\d+`)
+	// A thousand-grouped amount such as 500.000 or 50.000.000.
+	amountPattern = regexp.MustCompile(`^[1-9]\d{0,2}(\.\d{3})+$`)
 	// A run of digits with spaces, dots, dashes, brackets, slashes or "+"
 	// between them, within one line: libphonenumber's VALID_PUNCTUATION.
-	digitRunPattern = regexp.MustCompile(`\d(?:[ \t\x{a0}.\-()/+]*\d)*`)
-	// A hyphen or "+" with a space beside it parts two numbers, as in
-	// libphonenumber's matcher ("12345 - 332-445-1234").
-	rangeBreakPattern = regexp.MustCompile(`[ \t\x{a0}]+[\-+–]|[\-+–][ \t\x{a0}]+`)
-	// An amount with dots between thousands, such as 100.000.000, or a group
-	// of digits.
-	digitGroupPattern = regexp.MustCompile(`[1-9]\d{0,2}(?:\.\d{3})+|\d+`)
-	amountPattern     = regexp.MustCompile(`^[1-9]\d{0,2}(\.\d{3})+$`)
-	// A Vietnamese number with 0 or 84 before it: a mobile number has nine
-	// digits after that, a landline ten starting with 2 (libphonenumber VN).
-	phonePattern = regexp.MustCompile(`^(84|0)([35789]\d{8}|2\d{9})$`)
+	digitRunPattern = regexp.MustCompile(`(?:\(\+?|\+)?\d(?:[ \t\x{a0}.\-()/+]*\d)*\)?`)
+	// Breaks between separate numbers, from libphonenumber's INNER_MATCHES:
+	// hyphens, slashes or "+" with space beside them, wide hyphens, or a full
+	// stop followed by space ("1. 0912 345 678").
+	partBreakPattern = regexp.MustCompile(`[ \t\x{a0}]+[\-–/]|[\-+–/][ \t\x{a0}]+|[\x{2012}-\x{2015}\x{ff0d}]|\.[ \t\x{a0}]+`)
+	// Vietnamese mobile (9 digits after 0/84) and fixed-line (10 digits after
+	// 0/84) prefixes, from libphonenumber resources/PhoneNumberMetadata.xml.
+	phonePattern = regexp.MustCompile(`^(?:84|0)(?:` +
+		`(?:3\d\d|5(?:[1689]\d|2[238]|59)|7[06-9]\d|8(?:[1-8]\d|9[6-9])|9(?:[0-8]\d|9[013-9]))\d{6}|` +
+		`2(?:0[3-9]|1[0-689]|2[0-25-9]|[38][2-9]|4[2-8]|5[124-9]|6[0-39]|7[0-7]|9[0-4679])\d{7}` +
+		`)$`)
 	// An identity card number: 9 digits (CMND) or 12 (CCCD).
 	idNumberPattern = regexp.MustCompile(`^(\d{12}|\d{9})$`)
 )
@@ -118,15 +129,15 @@ func checkContent(texts ...string) error {
 	return nil
 }
 
-// checkNumbers reads each run of digits as groups and tries every span of
-// whole groups as a phone or ID number, so a number before one ("1. 0912 345
-// 678") does not hide it. An amount alone is not read as a number. A phone
-// number wins over the ID number some of its digits make.
+// checkNumbers masks non-number atoms (IPs, dates, percentages, decimals and
+// thousand-grouped amounts), splits each remaining digit run on libphonenumber
+// INNER_MATCHES boundaries, and checks whitespace-separated tokens for phone
+// numbers and whole parts for ID numbers. A phone number wins over an ID.
 func checkNumbers(text string) error {
 	id := false
 
 	for {
-		masked := notNumberPattern.ReplaceAllString(text, "${pre} , ${post}")
+		masked := ipv4Pattern.ReplaceAllString(text, "${pre} , ${post}")
 		if masked == text {
 			break
 		}
@@ -135,19 +146,25 @@ func checkNumbers(text string) error {
 	}
 
 	text = maskDates(text)
+	text = percentPattern.ReplaceAllString(text, " , ")
+	text = maskAtoms(text)
 
 	for _, loc := range digitRunPattern.FindAllStringIndex(text, -1) {
-		// "+84.912.345.678" reads as an amount without its "+".
-		plus := loc[0] > 0 && text[loc[0]-1] == '+'
+		// Skip runs immediately preceded by a letter (version strings like
+		// "v1.12.345678", codes like "ABC123"), per PhoneNumberMatcher.java.
+		if loc[0] > 0 && isDigit(text[loc[0]]) {
+			if r, _ := utf8.DecodeLastRuneInString(text[:loc[0]]); unicode.IsLetter(r) {
+				continue
+			}
+		}
 
-		for _, part := range rangeBreakPattern.Split(text[loc[0]:loc[1]], -1) {
-			err := checkGroups(digitGroupPattern.FindAllString(part, -1), plus)
+		for _, part := range splitParts(text[loc[0]:loc[1]]) {
+			err := checkPart(part)
 			if errors.Is(err, ErrPhone) {
 				return err
 			}
 
 			id = id || err != nil
-			plus = false
 		}
 	}
 
@@ -158,34 +175,173 @@ func checkNumbers(text string) error {
 	return nil
 }
 
-// checkGroups tries every span of whole groups as a phone or ID number.
-func checkGroups(groups []string, plus bool) error {
-	var id error
+// maskAtoms replaces decimals and thousand-grouped amounts with a separator so
+// they never join neighboring numbers. A "+84.xxx.xxx.xxx" that matches a
+// Vietnamese phone prefix and does not end in ".000.000" is kept as a phone.
+func maskAtoms(text string) string {
+	var b strings.Builder
 
-	for i := range groups {
+	last := 0
+
+	for _, loc := range atomPattern.FindAllStringIndex(text, -1) {
+		atom := text[loc[0]:loc[1]]
+		if !isNonNumberAtom(atom, loc[0] > 0 && text[loc[0]-1] == '+') {
+			continue
+		}
+
+		b.WriteString(text[last:loc[0]])
+		b.WriteString(" , ")
+
+		last = loc[1]
+	}
+
+	b.WriteString(text[last:])
+
+	return b.String()
+}
+
+func isNonNumberAtom(atom string, plus bool) bool {
+	if i := strings.IndexByte(atom, ','); i >= 0 {
+		// Comma decimal (e.g. 1,5 or 21,028511), not two long numbers joined by a comma.
+		return i <= 6 && len(atom)-i-1 <= 8
+	}
+
+	if amountPattern.MatchString(atom) {
+		if plus && !strings.HasSuffix(atom, ".000.000") && phonePattern.MatchString(strings.ReplaceAll(atom, ".", "")) {
+			return false
+		}
+
+		return true
+	}
+
+	// Standalone single-dot decimal whose fractional part is not 3 digits
+	// (e.g. coordinates 21.028511 or 99.95).
+	if strings.Count(atom, ".") == 1 {
+		i := strings.IndexByte(atom, '.')
+		if len(atom)-i-1 != 3 && !phonePattern.MatchString(atom[:i]+atom[i+1:]) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// splitParts splits a digit run on operator/range breaks and parenthesis
+// boundaries (PhoneNumberMatcher.java INNER_MATCHES and MATCHING_BRACKETS).
+func splitParts(run string) []string {
+	var parts []string
+
+	for _, seg := range partBreakPattern.Split(run, -1) {
+		var (
+			cur   strings.Builder
+			depth int
+		)
+
+		for i := range len(seg) {
+			c := seg[i]
+			switch c {
+			case '(':
+				if depth == 0 {
+					prefix := digitsOnly(cur.String())
+					if prefix != "" && prefix != "84" {
+						parts = append(parts, cur.String())
+						cur.Reset()
+					}
+				}
+
+				depth++
+
+				cur.WriteByte(c)
+			case ')':
+				if depth == 0 {
+					if cur.Len() > 0 {
+						parts = append(parts, cur.String())
+						cur.Reset()
+					}
+
+					continue
+				}
+
+				depth--
+
+				cur.WriteByte(c)
+			default:
+				cur.WriteByte(c)
+			}
+		}
+
+		if cur.Len() > 0 {
+			parts = append(parts, cur.String())
+		}
+	}
+
+	return parts
+}
+
+// checkPart checks spans of whitespace-separated tokens for a Vietnamese phone
+// number, and the whole part (or a standalone pure-digit token) for an ID
+// number so segmented 13+ digit codes are never sliced into a 9- or 12-digit ID.
+func checkPart(part string) error {
+	rawTokens := strings.Fields(part)
+	if len(rawTokens) == 0 {
+		return nil
+	}
+
+	tokens := make([]string, 0, len(rawTokens))
+	pureDigits := make([]bool, 0, len(rawTokens))
+
+	var all strings.Builder
+
+	for _, raw := range rawTokens {
+		d := digitsOnly(raw)
+		if d == "" {
+			continue
+		}
+
+		tokens = append(tokens, d)
+		pureDigits = append(pureDigits, len(d) == len(raw))
+		all.WriteString(d)
+	}
+
+	for i := range tokens {
 		var digits strings.Builder
 
-		amounts := true
-
-		for _, g := range groups[i:] {
-			digits.WriteString(strings.ReplaceAll(g, ".", ""))
-			amounts = amounts && amountPattern.MatchString(g)
+		for _, tok := range tokens[i:] {
+			digits.WriteString(tok)
 
 			if digits.Len() > 12 {
 				break
 			}
 
-			switch {
-			case amounts && (!plus || i > 0):
-			case phonePattern.MatchString(digits.String()):
+			if phonePattern.MatchString(digits.String()) {
 				return ErrPhone
-			case !amounts && idNumberPattern.MatchString(digits.String()):
-				id = ErrIDNumber
 			}
 		}
 	}
 
-	return id
+	if idNumberPattern.MatchString(all.String()) {
+		return ErrIDNumber
+	}
+
+	for i, tok := range tokens {
+		if pureDigits[i] && idNumberPattern.MatchString(tok) {
+			return ErrIDNumber
+		}
+	}
+
+	return nil
+}
+
+func digitsOnly(s string) string {
+	var b strings.Builder
+
+	for i := range len(s) {
+		if isDigit(s[i]) {
+			b.WriteByte(s[i])
+		}
+	}
+
+	return b.String()
 }
 
 // maskDates hides the dates in text that stand alone: one joined to a digit
@@ -247,20 +403,47 @@ func words(text string) []string {
 			continue
 		}
 
-		f = readLeet(f)
+		if ch, ok := singleLetter(f, single); ok {
+			if single {
+				out[len(out)-1] += ch
+				continue
+			}
 
-		one := len([]rune(f)) == 1 && strings.ContainsFunc(f, unicode.IsLetter)
-		if one && single {
-			out[len(out)-1] += f
+			single = true
+
+			out = append(out, ch)
+
 			continue
 		}
 
-		single = one
+		single = false
 
-		out = append(out, f)
+		out = append(out, readLeet(f))
 	}
 
 	return out
+}
+
+// singleLetter returns the letter a single-rune field stands for in a spelled-out
+// word. A leet symbol ("$", "@") can start one ("$ h i t"), while a leet digit
+// joins only inside an existing run ("s h 1 t") so "1. d m" stays separate.
+func singleLetter(f string, inRun bool) (string, bool) {
+	runes := []rune(f)
+	if len(runes) != 1 {
+		return "", false
+	}
+
+	r := runes[0]
+	if unicode.IsLetter(r) {
+		return f, true
+	}
+
+	l, ok := leet[r]
+	if !ok || (!inRun && unicode.IsDigit(r)) {
+		return "", false
+	}
+
+	return string(l), true
 }
 
 func readLeet(word string) string {
