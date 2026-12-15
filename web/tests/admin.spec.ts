@@ -29,7 +29,11 @@ async function loadReportsUntilVisible(page: Page, card: Locator) {
   await expect(async () => {
     // Wait for the current page to render before checking visibility so we don't click "Tải thêm" while loading.
     await expect(card.or(more).first()).toBeVisible({ timeout: 2000 })
-    if (!(await card.isVisible())) await more.click({ timeout: 2000 })
+    if (!(await card.isVisible())) {
+      // On phone the bottom toast sits over "Tải thêm", and retrying click() hovers it and pauses its auto-dismiss.
+      await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 6000 })
+      await more.click({ timeout: 2000 })
+    }
     await expect(card).toBeVisible({ timeout: 2000 })
   }).toPass({ timeout: 60_000 })
 }
@@ -140,9 +144,14 @@ test("an admin runs challenges, statuses, reports, author looks and the site's w
   await loadReportsUntilVisible(page, commentCard)
   await shot(page, info, "admin-reports")
   await commentCard.getByRole("button", { name: "Ẩn" }).click()
+  const commentRefetch = page.waitForResponse(
+    (r) => r.url().includes("/api/admin/reports") && r.request().method() === "GET" && r.ok(),
+  )
   await page.getByRole("alertdialog").getByRole("button", { name: "Ẩn" }).click()
   await expect(page.getByText("Đã ẩn bình luận")).toBeVisible()
-  await loadReportsUntilVisible(page, commentCard.getByText("Đã ẩn"))
+  await commentRefetch
+  await loadReportsUntilVisible(page, commentCard)
+  await expect(commentCard.getByText("Đã ẩn")).toBeVisible()
   const ideaCard = page.getByRole("listitem").filter({ hasText: ideaTitle }).filter({ hasText: "Spam" })
   await loadReportsUntilVisible(page, ideaCard)
   await ideaCard.getByRole("button", { name: "Bỏ qua" }).click()
@@ -321,13 +330,96 @@ test("the reports page loads past its first 100 reports and words each decision 
       .getByRole("alertdialog")
       .getByText("Mọi người sẽ không thấy ý tưởng này nữa. Bạn có thể hiện lại ở trang Ý tưởng."),
   ).toBeVisible()
+  const ideaRefetch = page.waitForResponse(
+    (r) => r.url().includes("/api/admin/reports") && r.request().method() === "GET" && r.ok(),
+  )
   await page.getByRole("alertdialog").getByRole("button", { name: "Ẩn" }).click()
-  await loadReportsUntilVisible(page, ideaCard.getByText("Đã ẩn"))
+  await expect(page.getByText("Đã ẩn ý tưởng")).toBeVisible()
+  await ideaRefetch
+  await loadReportsUntilVisible(page, ideaCard)
+  await expect(ideaCard.getByText("Đã ẩn")).toBeVisible()
   await ideaCard.getByRole("button", { name: "Bỏ qua" }).click()
   await expect(
     page.getByRole("alertdialog").getByText("Nội dung vẫn ẩn như cũ và báo cáo rời khỏi danh sách."),
   ).toBeVisible()
   await shot(page, info, "admin-reports-dismiss-hidden")
+})
+
+test("hiding a report does not lose its refetch if load more is clicked while refreshing", async ({
+  page,
+  playwright,
+}, info) => {
+  test.slow()
+  const tok = `${info.project.name === "phone" ? "P" : "D"}${Date.now().toString(36)}`
+  const member = await playwright.request.newContext({ baseURL: info.project.use.baseURL })
+  await signInByApi(member, uniqueEmail(info, "reports.refetch"))
+  const fillerRes = await member.post("/api/ideas", {
+    data: { title: `Ý tưởng nền báo cáo ${tok}`, description: "Ý tưởng tạo trang tiếp theo cho danh sách báo cáo." },
+  })
+  expect(fillerRes.status(), await fillerRes.text()).toBe(201)
+  const filler = await fillerRes.json()
+  const targetTitle = `Ý tưởng cần giữ trạng thái ẩn ${tok}`
+  const targetRes = await member.post("/api/ideas", {
+    data: { title: targetTitle, description: "Ý tưởng được ẩn khi đang có trang sau." },
+  })
+  expect(targetRes.status(), await targetRes.text()).toBe(201)
+  const target = await targetRes.json()
+  await member.dispose()
+
+  const report = async (ideaId: string) => {
+    const guest = await playwright.request.newContext({ baseURL: info.project.use.baseURL })
+    const res = await guest.post(`/api/ideas/${ideaId}/reports`, { data: { reason: "spam" } })
+    expect(res.status(), await res.text()).toBe(204)
+    await guest.dispose()
+  }
+  // 101 older reports guarantee a next page ("Tải thêm") after the page holding targetTitle.
+  await report(filler.id)
+  for (let batch = 0; batch < 4; batch++) await Promise.all(Array.from({ length: 25 }, () => report(filler.id)))
+  await report(target.id)
+
+  const adminEmail = uniqueEmail(info, "reports.refetch.admin")
+  grantAdmin(adminEmail)
+  await signInByApi(page.request, adminEmail)
+  await page.goto("/admin/reports")
+  const targetCard = page.getByRole("listitem").filter({ hasText: targetTitle })
+  await loadReportsUntilVisible(page, targetCard)
+  const more = page.getByRole("button", { name: "Tải thêm" })
+  await expect(more).toBeVisible()
+
+  let held = false
+  let markStarted!: () => void
+  let releaseRefetch!: () => void
+  const refetchStarted = new Promise<void>((resolve) => {
+    markStarted = resolve
+  })
+  const holdRefetch = new Promise<void>((resolve) => {
+    releaseRefetch = resolve
+  })
+  await page.route("**/api/admin/reports*", async (route) => {
+    if (route.request().method() === "GET" && !held) {
+      held = true
+      markStarted()
+      await holdRefetch
+    }
+    await route.continue().catch(() => undefined)
+  })
+
+  await targetCard.getByRole("button", { name: "Ẩn" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Ẩn" }).click()
+  await expect(page.getByText("Đã ẩn ý tưởng")).toBeVisible()
+  await refetchStarted
+
+  if (await more.isEnabled()) await more.click()
+  const refetchDone = page.waitForResponse(
+    (r) => r.url().includes("/api/admin/reports") && r.request().method() === "GET" && r.ok(),
+  )
+  releaseRefetch()
+  await page.unroute("**/api/admin/reports*")
+  await refetchDone
+
+  await loadReportsUntilVisible(page, targetCard)
+  await expect(targetCard.getByText("Đã ẩn")).toBeVisible()
+  await expect(more).toBeEnabled()
 })
 
 test.describe("site settings", () => {

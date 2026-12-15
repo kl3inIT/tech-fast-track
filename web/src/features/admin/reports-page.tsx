@@ -85,8 +85,8 @@ export function AdminReportsPage() {
         <Button
           variant="outline"
           className="self-center"
-          disabled={reports.isFetchingNextPage}
-          onClick={() => void reports.fetchNextPage()}
+          disabled={reports.isFetching}
+          onClick={() => void reports.fetchNextPage({ cancelRefetch: false })}
         >
           Tải thêm
         </Button>
