@@ -2,12 +2,15 @@ import type { ReactNode } from "react"
 
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 
-// What a page shows until its feature is built: shadcn's empty state with the page's own words.
+// What a page shows until its feature is built: shadcn's empty state with the page's own words, on a card edged and
+// raised as the sign-in card is.
 export function Placeholder({ icon, title, description }: { icon: ReactNode; title: string; description?: string }) {
   return (
-    <Empty className="border">
+    <Empty className="bg-card shadow-raise ring-1 ring-foreground/10">
       <EmptyHeader>
-        <EmptyMedia variant="icon">{icon}</EmptyMedia>
+        <EmptyMedia variant="icon" className="bg-accent text-brand-dark">
+          {icon}
+        </EmptyMedia>
         <EmptyTitle>{title}</EmptyTitle>
         {description && <EmptyDescription>{description}</EmptyDescription>}
       </EmptyHeader>

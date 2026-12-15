@@ -1,12 +1,12 @@
 // Changed from shadcn: sidebar-07's sample data, team switcher and projects are gone; the header names the product,
-// the menu lists the admin pages in the owner's words and the footer is the signed-in account.
+// the menu lists the admin pages in the owner's words and the footer is the signed-in account; the logo is the brand mark.
 import * as React from "react"
 import { Link } from "@tanstack/react-router"
-import { ZapIcon } from "lucide-react"
 
 import type { AccountBody } from "@/api/generated"
 import { NavMain } from "@/components/nav-main"
 import { adminPages } from "@/features/admin/pages"
+import { BrandMark } from "@/features/shell/brand-mark"
 import { NavUser } from "@/components/nav-user"
 import {
   Sidebar,
@@ -26,9 +26,7 @@ export function AppSidebar({ account, ...props }: React.ComponentProps<typeof Si
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" render={<Link to="/" />}>
-              <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-                <ZapIcon className="size-4" />
-              </div>
+              <BrandMark />
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-medium">Technology Fast Track</span>
                 <span className="truncate text-xs">Quản trị</span>

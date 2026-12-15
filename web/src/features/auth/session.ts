@@ -35,3 +35,17 @@ export function initialsOf(account: AccountBody): string {
   const last = words.length > 1 ? (words[words.length - 1]?.[0] ?? "") : ""
   return (first + last).toUpperCase()
 }
+
+const avatarTones = [
+  "bg-avatar-clay text-avatar-foreground",
+  "bg-avatar-rose text-avatar-foreground",
+  "bg-avatar-indigo text-avatar-foreground",
+  "bg-avatar-olive text-avatar-foreground",
+] as const
+
+// The colour of a person's initials, chosen from their id so it never changes (second-bite DESIGN.md:350).
+export function avatarToneOf(account: AccountBody): string {
+  let sum = 0
+  for (const char of account.id) sum = (sum * 31 + char.charCodeAt(0)) >>> 0
+  return avatarTones[sum % avatarTones.length]!
+}
