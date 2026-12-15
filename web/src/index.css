@@ -398,3 +398,90 @@
     animation-duration: 0.01ms !important;
   }
 }
+
+/*
+ * From QuackbackIO/quackback apps/web/src/globals.css:572-599 @6ca7a1f (AGPL-3.0): the composer lifts while it is
+ * open, and a card's title link stretches over the whole card while its other controls stay above it.
+ */
+@layer components {
+  .portal-card--lifted {
+    box-shadow:
+      0 4px 6px -1px rgb(0 0 0 / 0.1),
+      0 2px 4px -2px rgb(0 0 0 / 0.1);
+  }
+  .post-card__link {
+    outline: none;
+  }
+  .post-card__link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .post-card__link:focus-visible::after {
+    box-shadow: inset 0 0 0 2px var(--ring);
+    border-radius: inherit;
+  }
+  .post-card :is(button, a, [role="link"]):not(.post-card__link) {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+/*
+ * From hodylabs/Upvora public/pages/Home/components/PostsContainer.scss:124-145 and :263-265 @cf85aef (AGPL-3.0): a
+ * card lifts 1 px on hover, its edge takes the brand at 40 % and its title the brand.
+ * Changed: the brand as text is --brand-ink, the shade that reads on a card.
+ */
+@layer components {
+  .idea-card {
+    transition:
+      border-color 0.16s ease,
+      box-shadow 0.16s ease,
+      transform 0.16s ease;
+  }
+  .idea-card:hover {
+    border-color: color-mix(in srgb, var(--brand) 40%, transparent);
+    box-shadow: 0 14px 34px -22px rgba(0, 0, 0, 0.35);
+    transform: translateY(-1px);
+  }
+  .idea-card:hover .idea-card__title {
+    color: var(--brand-ink);
+  }
+}
+
+/*
+ * From hodylabs/Upvora public/pages/Home/Home.page.scss:192-200 and :294-312 @cf85aef (AGPL-3.0): the rail's call to
+ * action breathes, stops on hover and stays still under reduced motion.
+ * Changed: Upvora's --brand-glow (public/assets/styles/index.scss:32) is written out, as no glow token is kept (owner, 2026-12-15).
+ */
+@layer components {
+  .cta-pulse {
+    animation: cta-pulse 3.2s ease-in-out infinite;
+  }
+  .cta-pulse:hover {
+    animation: none;
+  }
+}
+
+@keyframes cta-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 10px 26px -10px color-mix(in srgb, var(--brand) 32%, transparent),
+      0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  }
+  50% {
+    box-shadow:
+      0 10px 34px -8px color-mix(in srgb, var(--brand) 55%, transparent),
+      0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cta-pulse {
+    animation: none;
+  }
+  .idea-card:hover {
+    transform: none;
+  }
+}
