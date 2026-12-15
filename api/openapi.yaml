@@ -1,0 +1,498 @@
+components:
+  schemas:
+    AccountBody:
+      additionalProperties: false
+      properties:
+        displayName:
+          description: Empty until the person sets it
+          type: string
+        email:
+          type: string
+        id:
+          type: string
+        role:
+          enum:
+            - member
+            - admin
+          type: string
+        team:
+          description: Empty until the person sets it
+          type: string
+      required:
+        - id
+        - email
+        - role
+        - displayName
+        - team
+      type: object
+    EmailSettingsBody:
+      additionalProperties: false
+      properties:
+        brevoApiKeySet:
+          description: Whether a Brevo API key is stored; it is never returned
+          type: boolean
+        provider:
+          enum:
+            - smtp
+            - brevo
+          type: string
+        senderAddress:
+          format: email
+          maxLength: 254
+          type: string
+        senderName:
+          maxLength: 100
+          type: string
+        smtpHost:
+          maxLength: 253
+          type: string
+        smtpPasswordSet:
+          description: Whether an SMTP password is stored; it is never returned
+          type: boolean
+        smtpPort:
+          format: int64
+          maximum: 65535
+          minimum: 0
+          type: integer
+        smtpSecurity:
+          enum:
+            - starttls
+            - tls
+            - none
+          type: string
+        smtpUsername:
+          maxLength: 254
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+        - provider
+        - senderAddress
+        - senderName
+        - smtpHost
+        - smtpPort
+        - smtpSecurity
+        - smtpUsername
+        - smtpPasswordSet
+        - brevoApiKeySet
+        - updatedAt
+      type: object
+    Problem:
+      additionalProperties: false
+      properties:
+        code:
+          description: Stable machine-readable reason
+          type: string
+        detail:
+          type: string
+        errors:
+          description: One entry per invalid member or parameter
+          items:
+            $ref: "#/components/schemas/Violation"
+          type:
+            - array
+            - "null"
+        requestId:
+          description: The identifier returned in X-Request-Id
+          type: string
+        status:
+          format: int64
+          type: integer
+        title:
+          type: string
+        type:
+          description: urn:fasttrack:failure:<code in kebab case>
+          type: string
+      required:
+        - type
+        - title
+        - status
+        - code
+      type: object
+    RequestCodeInputBody:
+      additionalProperties: false
+      properties:
+        email:
+          description: The address to send the code to
+          maxLength: 254
+          minLength: 3
+          type: string
+      required:
+        - email
+      type: object
+    RequestCodeOutputBody:
+      additionalProperties: false
+      properties:
+        challengeId:
+          description: Send it back with the code
+          type: string
+        expiresAt:
+          format: date-time
+          type: string
+      required:
+        - challengeId
+        - expiresAt
+      type: object
+    SaveEmailSettingsInputBody:
+      additionalProperties: false
+      properties:
+        brevoApiKey:
+          description: Empty keeps the stored key
+          maxLength: 1024
+          type: string
+        provider:
+          enum:
+            - smtp
+            - brevo
+          type: string
+        senderAddress:
+          format: email
+          maxLength: 254
+          type: string
+        senderName:
+          maxLength: 100
+          minLength: 1
+          type: string
+        smtpHost:
+          maxLength: 253
+          type: string
+        smtpPassword:
+          description: Empty keeps the stored password
+          maxLength: 1024
+          type: string
+        smtpPort:
+          format: int64
+          maximum: 65535
+          minimum: 0
+          type: integer
+        smtpSecurity:
+          enum:
+            - starttls
+            - tls
+            - none
+          type: string
+        smtpUsername:
+          maxLength: 254
+          type: string
+      required:
+        - provider
+        - senderAddress
+        - senderName
+      type: object
+    SendTestEmailInputBody:
+      additionalProperties: false
+      properties:
+        to:
+          description: Who receives it; the admin sending it when empty
+          format: email
+          maxLength: 254
+          type: string
+      type: object
+    SessionOutputBody:
+      additionalProperties: false
+      properties:
+        account:
+          $ref: "#/components/schemas/AccountBody"
+        expiresAt:
+          description: The session ends then unless it is used; each use moves the end 30 days on
+          format: date-time
+          type: string
+        token:
+          description: "Send it as Authorization: Bearer <token>; it is shown only now, and not when the cookie was asked for"
+          type: string
+      required:
+        - expiresAt
+        - account
+      type: object
+    SetProfileInputBody:
+      additionalProperties: false
+      properties:
+        displayName:
+          description: 1 to 50 characters once trimmed
+          maxLength: 200
+          type: string
+        team:
+          description: At most 50 characters once trimmed; may be empty
+          maxLength: 200
+          type: string
+      required:
+        - displayName
+        - team
+      type: object
+    SignInInputBody:
+      additionalProperties: false
+      properties:
+        challengeId:
+          description: The challenge of an emailed code; without it, email names the address whose live code it is
+          type: string
+        code:
+          description: The six digits
+          pattern: ^[0-9]{6}$
+          type: string
+        email:
+          description: The address of a code an operator issued, when there is no challengeId
+          maxLength: 254
+          type: string
+        session:
+          default: token
+          description: "token: the token in the body; cookie: the session cookie instead (the web)"
+          enum:
+            - token
+            - cookie
+          type: string
+      required:
+        - code
+      type: object
+    Violation:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        detail:
+          type: string
+        parameter:
+          description: The invalid parameter, for example query.limit
+          type: string
+        pointer:
+          description: "JSON Pointer to the body member, for example #/priceVnd"
+          type: string
+      required:
+        - detail
+        - code
+      type: object
+  securitySchemes:
+    bearer:
+      description: A session token from POST /auth/sessions.
+      scheme: bearer
+      type: http
+    cookie:
+      description: "The web's session, set by signing in with \"session\": \"cookie\"."
+      in: cookie
+      name: fasttrack_session
+      type: apiKey
+info:
+  description: The API of Technology Fast Track, where people post ideas, answer challenges and ask for perks.
+  title: Technology Fast Track API
+  version: 0.1.0
+openapi: 3.1.0
+paths:
+  /accounts/me:
+    get:
+      operationId: getMyAccount
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: The signed-in account
+      tags:
+        - Accounts
+    put:
+      description: Both are trimmed; the name holds 1 to 50 characters, the team at most 50, and neither a control character.
+      operationId: setMyProfile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetProfileInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Set the signed-in account's display name and team
+      tags:
+        - Accounts
+  /admin/email-settings:
+    get:
+      operationId: getEmailSettings
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmailSettingsBody"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                description: The settings' version, sent back in If-Match to save them
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Read who delivers email
+      tags:
+        - Admin
+    put:
+      description: "If-Match carries the ETag read, or If-None-Match: * saves the first settings; when someone saved since, the answer is 412 and nothing changes. Without either the answer is 400."
+      operationId: saveEmailSettings
+      parameters:
+        - description: The ETag of the settings read
+          in: header
+          name: If-Match
+          schema:
+            description: The ETag of the settings read
+            type: string
+        - description: "* to save the first settings, when none were read"
+          in: header
+          name: If-None-Match
+          schema:
+            description: "* to save the first settings, when none were read"
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveEmailSettingsInputBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Choose who delivers email; the next email uses it
+      tags:
+        - Admin
+  /admin/email-settings/test:
+    post:
+      operationId: sendTestEmail
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendTestEmailInputBody"
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Send one email through the settings saved, to an address or to oneself
+      tags:
+        - Admin
+  /auth/sessions:
+    post:
+      description: Creates the account on its first sign-in. The web asks for the session in a cookie.
+      operationId: signIn
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignInInputBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionOutputBody"
+          description: Created
+          headers:
+            Set-Cookie:
+              schema:
+                description: The session cookie, when it was asked for
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: Sign in with the code
+      tags:
+        - Sign-in
+  /auth/sessions/current:
+    delete:
+      operationId: signOut
+      responses:
+        "204":
+          description: No Content
+          headers:
+            Set-Cookie:
+              schema:
+                description: Clears the session cookie
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: "Sign out: end this session and clear its cookie"
+      tags:
+        - Sign-in
+  /auth/sign-in-codes:
+    post:
+      description: "The answer is the same whether or not the address has an account. 503 NOTIFICATION_EMAIL_NOT_CONFIGURED while no email provider is configured: an operator then issues the code."
+      operationId: requestSignInCode
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestCodeInputBody"
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RequestCodeOutputBody"
+          description: Accepted
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: Email a six-digit sign-in code
+      tags:
+        - Sign-in
+servers:
+  - url: /api

@@ -1,0 +1,247 @@
+// Changed from shadcn: login-03's form became the email-code sign-in (email, then the six digits with input-otp, then
+// the profile on a first sign-in); the Apple and Google buttons, the password field and the sign-up link are gone and
+// the words are Vietnamese.
+import { useForm } from "@tanstack/react-form"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { cn } from "cn"
+import { REGEXP_ONLY_DIGITS } from "input-otp"
+import { useState } from "react"
+
+import { messageOf, problemOf } from "@/api/client"
+import { requestSignInCode, signIn, type AccountBody } from "@/api/generated"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
+import { ProfileForm } from "@/features/auth/profile-form"
+import { meQuery } from "@/features/auth/session"
+
+type Step =
+  | { kind: "email" }
+  | { kind: "code"; email: string; challengeId?: string; issued: boolean }
+  | { kind: "profile"; account: AccountBody }
+
+export function LoginForm({
+  className,
+  onSignedIn,
+  ...props
+}: React.ComponentProps<"div"> & { onSignedIn: () => void }) {
+  const [step, setStep] = useState<Step>({ kind: "email" })
+
+  return (
+    <div className={cn("flex flex-col gap-6", className)} {...props}>
+      <Card>
+        {step.kind === "email" && (
+          <EmailStep
+            onSent={(email, challengeId) => setStep({ kind: "code", email, challengeId, issued: false })}
+            onNoEmail={(email) => setStep({ kind: "code", email, issued: true })}
+          />
+        )}
+        {step.kind === "code" && (
+          <CodeStep
+            step={step}
+            onBack={() => setStep({ kind: "email" })}
+            onSignedIn={(account) => (account.displayName ? onSignedIn() : setStep({ kind: "profile", account }))}
+          />
+        )}
+        {step.kind === "profile" && (
+          <>
+            <CardHeader className="text-center">
+              <CardTitle className="text-xl">Giới thiệu bạn một chút</CardTitle>
+              <CardDescription>
+                Tên và nhóm hiện cạnh ý tưởng bạn đăng. Bạn sửa được sau trong menu tài khoản.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ProfileForm account={step.account} submitLabel="Bắt đầu" onSaved={onSignedIn} />
+            </CardContent>
+          </>
+        )}
+      </Card>
+      <FieldDescription className="px-6 text-center">
+        Không cần đăng nhập để đọc, bình chọn hay đăng ý tưởng ẩn danh. Đăng nhập để đăng bằng tên của bạn và tham gia ý
+        tưởng.
+      </FieldDescription>
+    </div>
+  )
+}
+
+function EmailStep({
+  onSent,
+  onNoEmail,
+}: {
+  onSent: (email: string, challengeId: string) => void
+  onNoEmail: (email: string) => void
+}) {
+  const send = useMutation({
+    mutationFn: async (email: string) => (await requestSignInCode({ body: { email } })).data,
+  })
+
+  const form = useForm({
+    defaultValues: { email: "" },
+    onSubmit: async ({ value }) => {
+      const email = value.email.trim()
+      try {
+        const sent = await send.mutateAsync(email)
+        onSent(email, sent.challengeId)
+      } catch (error) {
+        // Before email is configured an operator issues the code (`fasttrack auth issue-code`).
+        if (problemOf(error).code === "NOTIFICATION_EMAIL_NOT_CONFIGURED") onNoEmail(email)
+      }
+    },
+  })
+
+  return (
+    <>
+      <CardHeader className="text-center">
+        <CardTitle className="text-xl">Đăng nhập</CardTitle>
+        <CardDescription>Nhập email công việc, chúng tôi gửi bạn mã 6 số.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault()
+            void form.handleSubmit()
+          }}
+        >
+          <FieldGroup>
+            <form.Field
+              name="email"
+              validators={{
+                onSubmit: ({ value }) =>
+                  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
+                    ? undefined
+                    : "Nhập một địa chỉ email, ví dụ ten@example.com.",
+              }}
+            >
+              {(field) => (
+                <Field data-invalid={field.state.meta.errors.length > 0 || undefined}>
+                  <FieldLabel htmlFor="email">Email</FieldLabel>
+                  <Input
+                    id="email"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="ten@example.com"
+                    value={field.state.value}
+                    onBlur={field.handleBlur}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                    aria-invalid={field.state.meta.errors.length > 0 || undefined}
+                  />
+                  <FieldError>{field.state.meta.errors[0]}</FieldError>
+                </Field>
+              )}
+            </form.Field>
+            {send.isError && problemOf(send.error).code !== "NOTIFICATION_EMAIL_NOT_CONFIGURED" && (
+              <FieldError>{messageOf(send.error)}</FieldError>
+            )}
+            <Field>
+              <Button type="submit" disabled={send.isPending}>
+                Gửi mã
+              </Button>
+            </Field>
+          </FieldGroup>
+        </form>
+      </CardContent>
+    </>
+  )
+}
+
+function CodeStep({
+  step,
+  onBack,
+  onSignedIn,
+}: {
+  step: Extract<Step, { kind: "code" }>
+  onBack: () => void
+  onSignedIn: (account: AccountBody) => void
+}) {
+  const queryClient = useQueryClient()
+  const [code, setCode] = useState("")
+
+  const verify = useMutation({
+    mutationFn: async (digits: string) =>
+      (
+        await signIn({
+          body: step.challengeId
+            ? { challengeId: step.challengeId, code: digits, session: "cookie" }
+            : { email: step.email, code: digits, session: "cookie" },
+        })
+      ).data,
+    onSuccess: (session) => {
+      queryClient.setQueryData(meQuery.queryKey, session.account)
+      onSignedIn(session.account)
+    },
+  })
+
+  const submit = (digits: string) => {
+    if (digits.length === 6 && !verify.isPending) verify.mutate(digits)
+  }
+
+  return (
+    <>
+      <CardHeader className="text-center">
+        <CardTitle className="text-xl">Nhập mã đăng nhập</CardTitle>
+        <CardDescription>
+          {step.issued ? (
+            <>Chưa gửi được email lúc này. Nhập mã 6 số quản trị viên cấp cho {step.email}.</>
+          ) : (
+            <>Chúng tôi đã gửi mã 6 số đến {step.email}. Mã dùng được trong 15 phút.</>
+          )}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault()
+            submit(code)
+          }}
+        >
+          <FieldGroup>
+            <Field data-invalid={verify.isError || undefined} className="items-center">
+              <FieldLabel htmlFor="code" className="sr-only">
+                Mã đăng nhập
+              </FieldLabel>
+              <InputOTP
+                id="code"
+                maxLength={6}
+                pattern={REGEXP_ONLY_DIGITS}
+                value={code}
+                onChange={(value) => {
+                  setCode(value)
+                  // The sixth digit sends the code; a new mutate replaces the earlier error.
+                  if (value.length === 6) submit(value)
+                  else if (verify.isError) verify.reset()
+                }}
+                aria-invalid={verify.isError || undefined}
+              >
+                <InputOTPGroup>
+                  <InputOTPSlot index={0} />
+                  <InputOTPSlot index={1} />
+                  <InputOTPSlot index={2} />
+                  <InputOTPSlot index={3} />
+                  <InputOTPSlot index={4} />
+                  <InputOTPSlot index={5} />
+                </InputOTPGroup>
+              </InputOTP>
+              {verify.isError && <FieldError className="text-center">{messageOf(verify.error)}</FieldError>}
+            </Field>
+            <Field>
+              <Button type="submit" disabled={code.length !== 6 || verify.isPending}>
+                Đăng nhập
+              </Button>
+              <FieldDescription className="text-center">
+                Sai email?{" "}
+                <button type="button" className="underline underline-offset-4" onClick={onBack}>
+                  Nhập lại email
+                </button>
+              </FieldDescription>
+            </Field>
+          </FieldGroup>
+        </form>
+      </CardContent>
+    </>
+  )
+}

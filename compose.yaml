@@ -1,0 +1,52 @@
+# Local development only: the database the backend runs against on a
+# developer's machine, Mailpit, which catches every email it sends, and the
+# server built from server/Dockerfile with the web app embedded. The tests
+# start the same images, read from this file. The password and keys below are
+# local placeholders, not secrets of any deployed environment.
+name: fasttrack
+
+services:
+  postgres:
+    image: postgres:18.4-alpine
+    environment:
+      POSTGRES_DB: fasttrack
+      POSTGRES_USER: fasttrack
+      POSTGRES_PASSWORD: fasttrack-local
+    ports:
+      - "127.0.0.1:${FASTTRACK_POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "fasttrack", "-d", "fasttrack"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:v1.33.1
+    ports:
+      - "127.0.0.1:${FASTTRACK_MAILPIT_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${FASTTRACK_MAILPIT_WEB_PORT:-8025}:8025"
+
+  # `docker compose up --build server` runs the image as production does; for
+  # development with hot reload, run the server with `go run` and `pnpm dev`
+  # instead (README.md).
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      FASTTRACK_DATABASE_URL: postgres://fasttrack@postgres:5432/fasttrack?sslmode=disable
+      FASTTRACK_DATABASE_PASSWORD: fasttrack-local
+      FASTTRACK_EMAIL_SETTINGS_KEY: bG9jYWwtZGV2ZWxvcG1lbnQtb25seS1lbWFpbC1rZXk=
+      FASTTRACK_SIGN_IN_CODE_KEY: bG9jYWwtZGV2ZWxvcG1lbnQtb25seS1jb2RlLWtleSE=
+      FASTTRACK_ADMIN_EMAILS: ${FASTTRACK_ADMIN_EMAILS:-admin@example.com}
+      FASTTRACK_LOG_FORMAT: text
+    ports:
+      - "127.0.0.1:${FASTTRACK_SERVER_PORT:-8080}:8080"
+
+volumes:
+  postgres-data:
