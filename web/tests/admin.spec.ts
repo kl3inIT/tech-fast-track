@@ -486,6 +486,7 @@ test("hiding an idea disables load more while the list refetches and shows the n
     await refetchStarted
 
     await expect(more).toBeDisabled()
+    await shot(page, info, "admin-ideas-refetch-held")
 
     const refetchDone = page.waitForResponse(
       (r) => r.url().includes("/api/admin/ideas") && r.request().method() === "GET" && r.ok(),
@@ -497,6 +498,7 @@ test("hiding an idea disables load more while the list refetches and shows the n
     await expect(targetRow.getByText("Đang ẩn")).toBeVisible()
     await expect(targetRow.getByRole("button", { name: "Hiện lại" })).toBeVisible()
     await expect(more).toBeEnabled()
+    await shot(page, info, "admin-ideas-refetch-done")
   } finally {
     releaseRefetch()
     await page.unroute("**/api/admin/ideas*").catch(() => undefined)
