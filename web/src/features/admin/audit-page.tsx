@@ -86,6 +86,8 @@ const columns = column.columns([
 export function AdminAuditPage() {
   const events = useInfiniteQuery({
     ...listAuditEventsInfiniteOptions({ query: { limit: 100 } }),
+    // Every admin page writes audit rows, so the trail refetches each time it opens rather than after 30 s.
+    staleTime: 0,
     initialPageParam: undefined as unknown as string,
     getNextPageParam: (last) => last.nextCursor || undefined,
   })

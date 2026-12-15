@@ -48,6 +48,7 @@ export function AdminChallengesPage() {
     onSuccess: (c) => {
       toast.success(c.status === "closed" ? "Đã đóng đề bài" : "Đã mở lại đề bài")
       void queryClient.invalidateQueries({ queryKey: [{ _id: "listChallenges" }] })
+      void queryClient.invalidateQueries({ queryKey: [{ _id: "getChallenge" }] })
     },
     onError: (error) => toast.error(messageOf(error)),
   })

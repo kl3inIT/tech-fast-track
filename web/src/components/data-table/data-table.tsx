@@ -1,6 +1,7 @@
 // Copied from shadcn/ui apps/v4/app/(app)/examples/tasks/components/data-table.tsx @e6e247e (MIT); changed: the
 // toolbar is the page's own (passed as a render prop), no row selection or column visibility (so rows list all their cells), the empty row says
-// `emptyText`, imports point at this repository's ui components.
+// `emptyText`, a page past the last one (rows removed or refiltered while on it) moves back to the last, imports point
+// at this repository's ui components.
 import * as React from "react"
 import {
   useTable,
@@ -52,6 +53,12 @@ export function DataTable<TData extends RowData>({
     onSortingChange: setSorting,
     onColumnFiltersChange: setColumnFilters,
   })
+
+  const pageIndex = table.state.pagination.pageIndex
+  const pageCount = table.getPageCount()
+  React.useEffect(() => {
+    if (pageIndex > 0 && pageIndex >= pageCount) table.setPageIndex(Math.max(pageCount - 1, 0))
+  }, [table, pageIndex, pageCount])
 
   return (
     <div className="flex flex-col gap-4">

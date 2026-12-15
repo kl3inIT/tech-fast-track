@@ -84,7 +84,12 @@ function ReportCard({ target }: { target: Target }) {
   const r = target.latest
   const isIdea = r.targetType === "idea"
   const queryClient = useQueryClient()
-  const refresh = () => queryClient.invalidateQueries({ queryKey: [{ _id: "listReports" }] })
+  const refresh = () =>
+    Promise.all(
+      ["listReports", "listAdminIdeas", "listIdeas", "getIdea", "listComments"].map((_id) =>
+        queryClient.invalidateQueries({ queryKey: [{ _id }] }),
+      ),
+    )
 
   const hide = useMutation({
     mutationFn: async () => {

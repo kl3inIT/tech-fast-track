@@ -197,7 +197,10 @@ test("the ideas table keeps to its pages and the audit trail shows what was just
   await expect(page.getByText("Trang 1 / 1")).toBeVisible()
 
   // Hiding it is in the audit trail opened again from the menu, within the queries' stale time.
-  await page.getByRole("row", { name: new RegExp(`Ý tưởng số 0 ${tok}`) }).getByRole("button", { name: "Ẩn" }).click()
+  await page
+    .getByRole("row", { name: new RegExp(`Ý tưởng số 0 ${tok}`) })
+    .getByRole("button", { name: "Ẩn" })
+    .click()
   await expect(page.getByText("Đã ẩn ý tưởng")).toBeVisible()
   await openAdminPage(page, info, "Nhật ký")
   await expect(page.getByRole("row", { name: new RegExp(`Ẩn nội dung.*Ý tưởng số 0 ${tok}`) })).toBeVisible()

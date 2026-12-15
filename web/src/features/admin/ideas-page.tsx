@@ -92,6 +92,7 @@ export function AdminIdeasPage() {
         <TableSkeleton />
       ) : (
         <DataTable
+          key={`${q}\0${status}\0${visibility}`}
           columns={columns}
           data={rows}
           getRowId={(i) => i.id}
@@ -130,7 +131,12 @@ const column = createColumnHelper<DataTableFeatures, IdeaBody>()
 
 function useIdeaColumns() {
   const queryClient = useQueryClient()
-  const refresh = () => queryClient.invalidateQueries({ queryKey: [{ _id: "listAdminIdeas" }] })
+  const refresh = () =>
+    Promise.all(
+      ["listAdminIdeas", "listIdeas", "getIdea", "listReports"].map((_id) =>
+        queryClient.invalidateQueries({ queryKey: [{ _id }] }),
+      ),
+    )
 
   const changeStatus = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: IdeaStatus }) =>
