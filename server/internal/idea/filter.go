@@ -177,12 +177,14 @@ func checkNumbers(text string) error {
 
 	for _, loc := range digitRunPattern.FindAllStringIndex(text, -1) {
 		run := text[loc[0]:loc[1]]
-		// Skip runs immediately preceded by a letter (version strings like
-		// "v1.12.345678", order/invoice codes like "INV0912345678"), per
+		// Skip the code token immediately preceded by a letter (version strings
+		// like "v1.12.345678", order/invoice codes like "INV0912345678"), per
 		// PhoneNumberMatcher.java:402-419, unless the preceding word is a
 		// contact or ID word (e.g. "sđt0912345678", "CCCD0010.92.00.1234").
-		if loc[0] > 0 && isDigit(text[loc[0]]) {
-			if r, _ := utf8.DecodeLastRuneInString(text[:loc[0]]); unicode.IsLetter(r) && !hasContactPrefix(text[:loc[0]]) {
+		// Anything after the first break in the run is checked as usual.
+		if isLetterCodePrefix(text[:loc[0]], run) {
+			run = trimLetterCode(run)
+			if run == "" {
 				continue
 			}
 		}
@@ -314,6 +316,35 @@ func hasContactPrefix(before string) bool {
 	}
 
 	return false
+}
+
+func isLetterCodePrefix(before, run string) bool {
+	if before == "" || !isDigit(run[0]) {
+		return false
+	}
+
+	r, _ := utf8.DecodeLastRuneInString(before)
+
+	return unicode.IsLetter(r) && !hasContactPrefix(before)
+}
+
+// trimLetterCode drops the leading code token stuck to a letter prefix
+// (digits with optional internal dots or hyphens) and returns the remainder
+// from the first space, slash, bracket or "+" break.
+func trimLetterCode(run string) string {
+	for i, r := range run {
+		if (r >= '0' && r <= '9') || r == '.' || r == '-' {
+			continue
+		}
+
+		if r == '/' {
+			return run[i+1:]
+		}
+
+		return run[i:]
+	}
+
+	return ""
 }
 
 // splitParts splits a digit run on operator/range breaks and parenthesis

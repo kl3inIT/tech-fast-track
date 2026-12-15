@@ -76,6 +76,16 @@ var contentCases = []struct {
 	{"cmnd001092001234", ErrIDNumber},
 	{"cmnd123456789", ErrIDNumber},
 	{"căn cước001092001234", ErrIDNumber},
+	// A phone or ID number following a letter-prefixed code after a break.
+	{"Mua iPhone15 0912345678", ErrPhone},
+	{"Mã SP01 - 0912345678", ErrPhone},
+	{"Mã đơn DH01 0912345678", ErrPhone},
+	{"Liên hệ A12 0912 345 678", ErrPhone},
+	{"Mã SP01/0912345678", ErrPhone},
+	{"Mã SP01 (0912 345 678)", ErrPhone},
+	{"Mã SP01 +84 912 345 678", ErrPhone},
+	{"Mã SP01 - 001203004005", ErrIDNumber},
+	{"Phiên bản v1.12.345678 0912345678", ErrPhone},
 	{"Đồ đĩ", ErrProfanity},
 	{"what the FUCK", ErrProfanity},
 	// Decomposed diacritics match the list as composed ones do.
