@@ -21,6 +21,32 @@ import (
 	"github.com/kl3inIT/tech-fast-track/server/internal/platform/platformtest"
 )
 
+func newVoteTestServices(t *testing.T, pool *pgxpool.Pool) (*idea.Service, *guest.Service) {
+	t.Helper()
+
+	logger := platformtest.Logger()
+	trail := audit.NewService(pool, logger)
+
+	guests, err := guest.NewService(pool, make([]byte, 32), logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	accounts, err := identity.NewService(pool, nil, trail, identity.Config{CodeKey: make([]byte, 32)}, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	challenges := challenge.NewService(pool, trail, logger)
+	svc := idea.NewService(
+		pool, guests, accounts, challenges, trail,
+		idea.Config{Limits: platform.Limits{IdeasPerHour: 1000, CommentsPerHour: 1000, VotesPerHour: 1000}},
+		logger,
+	)
+
+	return svc, guests
+}
+
 func guestContext(t *testing.T, guests *guest.Service) (context.Context, uuid.UUID) {
 	t.Helper()
 
@@ -29,18 +55,18 @@ func guestContext(t *testing.T, guests *guest.Service) (context.Context, uuid.UU
 		t.Fatal(err)
 	}
 
-	req := httptest.NewRequest(http.MethodPost, "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
 	for _, c := range cookies {
 		req.AddCookie(&c)
 	}
 
-	var got context.Context
+	ch := make(chan context.Context, 1)
 
 	guests.Identify(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		got = r.Context()
+		ch <- r.Context()
 	})).ServeHTTP(httptest.NewRecorder(), req)
 
-	return got, g.ID
+	return <-ch, g.ID
 }
 
 func waitForBlockedLock(t *testing.T, pool *pgxpool.Pool, query string, done <-chan struct{}) {
@@ -69,6 +95,22 @@ func waitForBlockedLock(t *testing.T, pool *pgxpool.Pool, query string, done <-c
 	t.Fatalf("timed out waiting for lock: %s", query)
 }
 
+func assertVoteCountsMatch(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+
+	var mismatched int
+	if err := pool.QueryRow(t.Context(), `
+		SELECT count(*) FROM idea_ideas i
+		WHERE vote_count <> (SELECT count(*) FROM idea_votes v WHERE v.idea_id = i.id)
+	`).Scan(&mismatched); err != nil {
+		t.Fatal(err)
+	}
+
+	if mismatched != 0 {
+		t.Fatalf("%d ideas have stored vote_count different from idea_votes rows", mismatched)
+	}
+}
+
 // TestMergeGuestVotesConcurrentGuestVote checks that a guest upvote arriving
 // from the same browser while MergeGuestVotes runs never fails the sign-in
 // with a unique violation (23505) and leaves stored vote counts exact.
@@ -76,26 +118,7 @@ func TestMergeGuestVotesConcurrentGuestVote(t *testing.T) {
 	t.Parallel()
 
 	pool := platformtest.StartPostgres(t)
-	logger := platformtest.Logger()
-	trail := audit.NewService(pool, logger)
-
-	guests, err := guest.NewService(pool, make([]byte, 32), logger)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	accounts, err := identity.NewService(pool, nil, trail, identity.Config{CodeKey: make([]byte, 32)}, logger)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	challenges := challenge.NewService(pool, trail, logger)
-
-	svc := idea.NewService(
-		pool, guests, accounts, challenges, trail,
-		idea.Config{Limits: platform.Limits{IdeasPerHour: 1000, CommentsPerHour: 1000, VotesPerHour: 1000}},
-		logger,
-	)
+	svc, guests := newVoteTestServices(t, pool)
 
 	author, _ := guestContext(t, guests)
 	accountID := uuid.New()
@@ -154,16 +177,13 @@ func TestMergeGuestVotesConcurrentGuestVote(t *testing.T) {
 		voteErr  error
 	)
 
-	wg.Add(1)
-
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		defer close(mergeDone)
 
 		mergeErr = pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
 			return svc.MergeGuestVotes(gCtx, tx, accountID)
 		})
-	}()
+	})
 
 	// Wait until MergeGuestVotes is paused on the row lock inside DropCollidingGuestVotes.
 	waitForBlockedLock(t, pool,
@@ -171,14 +191,11 @@ func TestMergeGuestVotesConcurrentGuestVote(t *testing.T) {
 		mergeDone,
 	)
 
-	wg.Add(1)
-
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		defer close(voteDone)
 
 		_, _, voteErr = svc.Vote(gCtx, second.ID)
-	}()
+	})
 
 	// Wait until the concurrent guest vote either completes (without a guest
 	// lock) or blocks on the guest's advisory lock.
@@ -201,15 +218,5 @@ func TestMergeGuestVotesConcurrentGuestVote(t *testing.T) {
 		t.Fatalf("MergeGuestVotes failed during concurrent guest vote: %v", mergeErr)
 	}
 
-	var mismatched int
-	if err := pool.QueryRow(t.Context(), `
-		SELECT count(*) FROM idea_ideas i
-		WHERE vote_count <> (SELECT count(*) FROM idea_votes v WHERE v.idea_id = i.id)
-	`).Scan(&mismatched); err != nil {
-		t.Fatal(err)
-	}
-
-	if mismatched != 0 {
-		t.Fatalf("%d ideas have stored vote_count different from idea_votes rows", mismatched)
-	}
+	assertVoteCountsMatch(t, pool)
 }
