@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"maps"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -101,8 +103,59 @@ func checkPerks(t *testing.T, svc service) {
 		t.Error("the perk featured before is still featured")
 	}
 
+	checkFeaturingRace(t, svc, admin, first, second)
 	checkPerkLogo(t, svc, admin, first)
 	checkPerkRequests(t, svc, admin, first, second)
+}
+
+// checkFeaturingRace: two admins featuring two perks at once both succeed,
+// the later one wins, and one perk stays featured.
+func checkFeaturingRace(t *testing.T, svc service, admin http.Header, a, b perkResp) {
+	t.Helper()
+
+	feature := func(p perkResp) int {
+		body, err := json.Marshal(map[string]any{keyName: p.Name, "featured": true})
+		if err != nil {
+			return 0
+		}
+
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, svc.api+"/admin/perks/"+p.ID, bytes.NewReader(body))
+		if err != nil {
+			return 0
+		}
+
+		maps.Copy(req.Header, admin)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(forwardedFor, nextAddress())
+
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return 0
+		}
+
+		_ = resp.Body.Close()
+
+		return resp.StatusCode
+	}
+
+	for range 20 {
+		var (
+			wg       sync.WaitGroup
+			statuses [2]int
+		)
+
+		wg.Go(func() { statuses[0] = feature(a) })
+		wg.Go(func() { statuses[1] = feature(b) })
+		wg.Wait()
+
+		if statuses != [2]int{http.StatusOK, http.StatusOK} {
+			t.Fatalf("featuring two perks at once: %v, want both 200", statuses)
+		}
+
+		if n := countRows(t, svc, "SELECT count(*) FROM perk_perks WHERE featured AND id IN ($1, $2)", a.ID, b.ID); n != 1 {
+			t.Fatalf("%d of the two perks featured, want 1", n)
+		}
+	}
 }
 
 func checkPerkLogo(t *testing.T, svc service, admin http.Header, p perkResp) {
@@ -224,8 +277,15 @@ func checkPerkDecisions(t *testing.T, svc service, admin, member http.Header, fi
 
 	checkMyPerkRequests(t, svc, member)
 
-	// Decided, the perk may be requested again; one with requests is not deleted.
-	requestPerk(t, svc, member, first.ID, body).decode(t, http.StatusCreated, &req)
+	// Approved, the perk is granted and is not requested again; declined, it may be.
+	if p := requestPerk(t, svc, member, first.ID, body).problem(t, http.StatusConflict); p.Code != "PERK_REQUEST_APPROVED" {
+		t.Errorf("requesting an approved perk again: %s", p.Code)
+	}
+
+	requestPerk(t, svc, member, second.ID, map[string]any{keyPurpose: "Dựng bản mẫu, lần hai"}).
+		decode(t, http.StatusCreated, &req)
+
+	// One with requests is not deleted.
 
 	if p := send(t, http.MethodDelete, svc.api+"/admin/perks/"+first.ID, admin, nil).problem(t, http.StatusConflict); p.Code != "PERK_HAS_REQUESTS" {
 		t.Errorf("deleting a requested perk: %s", p.Code)
@@ -269,7 +329,16 @@ func checkArchivedPerk(t *testing.T, svc service, admin, member http.Header, p p
 		Items []perkResp `json:"items"`
 	}
 
-	send(t, http.MethodGet, svc.api+"/perks", nil, nil).decode(t, http.StatusOK, &public)
+	listed := send(t, http.MethodGet, svc.api+"/perks", nil, nil)
+	listed.decode(t, http.StatusOK, &public)
+
+	if bytes.Contains(listed.body, []byte("pendingRequests")) {
+		t.Error("the public list tells how many requests wait")
+	}
+
+	if admins := send(t, http.MethodGet, svc.api+"/admin/perks", admin, nil); !bytes.Contains(admins.body, []byte(`"pendingRequests"`)) {
+		t.Errorf("the admin list has no pendingRequests: %s", admins.body)
+	}
 
 	for _, item := range public.Items {
 		if item.ID == p.ID {
