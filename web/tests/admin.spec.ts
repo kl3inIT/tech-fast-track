@@ -263,7 +263,7 @@ test("the reports page loads past its first 100 reports and words each decision 
   playwright,
 }, info) => {
   test.slow()
-  const tok = `${info.project.name === "phone" ? "P" : "D"}${Date.now() % 100000}`
+  const tok = `${info.project.name === "phone" ? "P" : "D"}${Date.now().toString(36)}`
   const member = await playwright.request.newContext({ baseURL: info.project.use.baseURL })
   await signInByApi(member, uniqueEmail(info, "many.reports"))
   const ideaRes = await member.post("/api/ideas", {
@@ -298,10 +298,11 @@ test("the reports page loads past its first 100 reports and words each decision 
   await expect(ideaCard.getByText("101 báo cáo")).toBeVisible()
   await expect(ideaCard.getByText(`Báo cáo đầu tiên ${tok}`)).toHaveCount(0)
   const more = page.getByRole("button", { name: "Tải thêm" })
-  while (!(await ideaCard.getByText(`Báo cáo đầu tiên ${tok}`).isVisible())) {
-    await more.click()
-    await expect(more).toBeEnabled()
-  }
+  // Other tests report too, so the first report may be on any later page; the button leaves with the last one.
+  await expect(async () => {
+    if (!(await ideaCard.getByText(`Báo cáo đầu tiên ${tok}`).isVisible())) await more.click({ timeout: 2000 })
+    await expect(ideaCard.getByText(`Báo cáo đầu tiên ${tok}`)).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 60_000 })
 
   const commentCard = page.getByRole("listitem").filter({ hasText: `Bình luận bị báo cáo ${tok}` })
   await commentCard.getByRole("button", { name: "Ẩn" }).click()
