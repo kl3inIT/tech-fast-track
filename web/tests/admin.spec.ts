@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test"
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test"
 import { join } from "node:path"
 
 import { grantAdmin } from "./fasttrack.ts"
@@ -6,9 +6,9 @@ import { enterCode, shot, signInByApi, uniqueEmail } from "./support.ts"
 
 const cover = join(import.meta.dirname, "fixtures", "cover.jpg")
 
-// An admin made on the command line signs in through the page, once per run of a project.
+// An admin made on the command line signs in through the page, with a fresh email per call to stay under the per-email code limit.
 async function signInAdmin(page: Page, info: TestInfo, who = "content") {
-  const email = `e2e.${who}.admin.${info.project.name}@example.com`
+  const email = `e2e.${who}.admin.${info.project.name}.${info.repeatEachIndex}.${Date.now().toString(36)}@example.com`
   grantAdmin(email)
   await page.goto("/admin")
   const code = await enterCode(page, email)
@@ -21,6 +21,17 @@ async function signInAdmin(page: Page, info: TestInfo, who = "content") {
     await page.getByRole("button", { name: "Bắt đầu" }).click()
   }
   await expect(page).toHaveURL(/\/admin\/ideas$/)
+}
+
+// Other tests report too, so a card may sit on any page of the list; "Tải thêm" leaves with the last page.
+async function loadReportsUntilVisible(page: Page, card: Locator) {
+  const more = page.getByRole("button", { name: "Tải thêm" })
+  await expect(async () => {
+    // Wait for the current page to render before checking visibility so we don't click "Tải thêm" while loading.
+    await expect(card.or(more).first()).toBeVisible({ timeout: 2000 })
+    if (!(await card.isVisible())) await more.click({ timeout: 2000 })
+    await expect(card).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 60_000 })
 }
 
 async function openAdminPage(page: Page, info: TestInfo, name: string) {
@@ -126,13 +137,14 @@ test("an admin runs challenges, statuses, reports, author looks and the site's w
   // The reported comment is hidden; the idea's report is dismissed.
   await page.goto("/admin/reports")
   const commentCard = page.getByRole("listitem").filter({ hasText: commentText })
-  await expect(commentCard).toBeVisible()
+  await loadReportsUntilVisible(page, commentCard)
   await shot(page, info, "admin-reports")
   await commentCard.getByRole("button", { name: "Ẩn" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Ẩn" }).click()
   await expect(page.getByText("Đã ẩn bình luận")).toBeVisible()
-  await expect(commentCard.getByText("Đã ẩn")).toBeVisible()
+  await loadReportsUntilVisible(page, commentCard.getByText("Đã ẩn"))
   const ideaCard = page.getByRole("listitem").filter({ hasText: ideaTitle }).filter({ hasText: "Spam" })
+  await loadReportsUntilVisible(page, ideaCard)
   await ideaCard.getByRole("button", { name: "Bỏ qua" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Bỏ qua" }).click()
   await expect(page.getByText("Đã bỏ qua báo cáo")).toBeVisible()
@@ -146,12 +158,10 @@ test("an admin runs challenges, statuses, reports, author looks and the site's w
   await expect(page.getByRole("row", { name: new RegExp(`Bỏ qua báo cáo.*${ideaTitle}`) })).toBeVisible()
   await shot(page, info, "admin-audit")
 
-  // The site's words, saved as they are.
+  // The site's words load on both projects; writes live in the serial desktop-only group below so they cannot race.
   await page.goto("/admin/settings")
   await expect(page.getByLabel("Tên sản phẩm")).toHaveValue(/.+/)
   await shot(page, info, "admin-settings")
-  await page.getByRole("button", { name: "Lưu" }).click()
-  await expect(page.getByText("Đã lưu cài đặt trang")).toBeVisible()
 
   await member.dispose()
   await guest.dispose()
@@ -295,14 +305,9 @@ test("the reports page loads past its first 100 reports and words each decision 
   await signInAdmin(page, info, "reports")
   await openAdminPage(page, info, "Báo cáo")
   const ideaCard = page.getByRole("listitem").filter({ hasText: `Ý tưởng bị báo cáo nhiều ${tok}` })
-  await expect(ideaCard.getByText("101 báo cáo")).toBeVisible()
+  await loadReportsUntilVisible(page, ideaCard.getByText("101 báo cáo"))
   await expect(ideaCard.getByText(`Báo cáo đầu tiên ${tok}`)).toHaveCount(0)
-  const more = page.getByRole("button", { name: "Tải thêm" })
-  // Other tests report too, so the first report may be on any later page; the button leaves with the last one.
-  await expect(async () => {
-    if (!(await ideaCard.getByText(`Báo cáo đầu tiên ${tok}`).isVisible())) await more.click({ timeout: 2000 })
-    await expect(ideaCard.getByText(`Báo cáo đầu tiên ${tok}`)).toBeVisible({ timeout: 2000 })
-  }).toPass({ timeout: 60_000 })
+  await loadReportsUntilVisible(page, ideaCard.getByText(`Báo cáo đầu tiên ${tok}`))
 
   const commentCard = page.getByRole("listitem").filter({ hasText: `Bình luận bị báo cáo ${tok}` })
   await commentCard.getByRole("button", { name: "Ẩn" }).click()
@@ -317,7 +322,7 @@ test("the reports page loads past its first 100 reports and words each decision 
       .getByText("Mọi người sẽ không thấy ý tưởng này nữa. Bạn có thể hiện lại ở trang Ý tưởng."),
   ).toBeVisible()
   await page.getByRole("alertdialog").getByRole("button", { name: "Ẩn" }).click()
-  await expect(ideaCard.getByText("Đã ẩn")).toBeVisible()
+  await loadReportsUntilVisible(page, ideaCard.getByText("Đã ẩn"))
   await ideaCard.getByRole("button", { name: "Bỏ qua" }).click()
   await expect(
     page.getByRole("alertdialog").getByText("Nội dung vẫn ẩn như cũ và báo cáo rời khỏi danh sách."),
@@ -325,40 +330,47 @@ test("the reports page loads past its first 100 reports and words each decision 
   await shot(page, info, "admin-reports-dismiss-hidden")
 })
 
-test("the product name shows in the top bar and a change of the site's words reads in the audit trail", async ({
-  page,
-}, info) => {
-  const name = `Fast Track ${info.project.name} ${Date.now() % 100000}`
-  await signInAdmin(page, info, "settings")
-  await page.goto("/admin/settings")
-  await expect(page.getByText("Hiện ở thanh trên cùng.")).toBeVisible()
-  await page.getByLabel("Tên sản phẩm").fill(name)
-  await page.getByRole("button", { name: "Lưu" }).click()
-  await expect(page.getByText("Đã lưu cài đặt trang")).toBeVisible()
+test.describe("site settings", () => {
+  // site_settings is a single global row shared across projects; keep every test that writes it serial in the desktop
+  // project only (phone hides the top-bar product name anyway).
+  test.describe.configure({ mode: "serial" })
+  test.skip(({ isMobile }) => isMobile, "site_settings is a single global row shared across projects")
 
-  try {
-    await page.goto("/")
-    if (info.project.name === "desktop") await expect(page.getByRole("banner").getByText(name)).toBeVisible()
-    await page.goto("/admin/audit")
-    await expect(
-      page
-        .getByRole("row", { name: /Đổi cài đặt trang/ })
-        .first()
-        .getByText("Tên sản phẩm"),
-    ).toBeVisible()
-    await shot(page, info, "admin-audit-settings")
-  } finally {
-    // Both projects put back the migration's default, so neither leaves the other's name behind.
-    const back = await page.request.get("/api/site-settings")
-    const settings = await back.json()
-    const res = await page.request.put("/api/admin/site-settings", {
-      data: {
-        productName: "Technology Fast Track",
-        heroEyebrow: settings.heroEyebrow,
-        heroTitle: settings.heroTitle,
-        heroSubtitle: settings.heroSubtitle,
-      },
-    })
-    expect(res.status(), await res.text()).toBe(200)
-  }
+  test("the product name shows in the top bar and a change of the site's words reads in the audit trail", async ({
+    page,
+  }, info) => {
+    const name = `Fast Track ${info.project.name} ${Date.now().toString(36)}-${info.repeatEachIndex}`
+    await signInAdmin(page, info, "settings")
+    await page.goto("/admin/settings")
+    await expect(page.getByText("Hiện ở thanh trên cùng.")).toBeVisible()
+    await page.getByLabel("Tên sản phẩm").fill(name)
+    await page.getByRole("button", { name: "Lưu" }).click()
+    await expect(page.getByText("Đã lưu cài đặt trang")).toBeVisible()
+
+    try {
+      await page.goto("/")
+      await expect(page.getByRole("banner").getByText(name)).toBeVisible()
+      await page.goto("/admin/audit")
+      await expect(
+        page
+          .getByRole("row", { name: /Đổi cài đặt trang/ })
+          .first()
+          .getByText("Tên sản phẩm"),
+      ).toBeVisible()
+      await shot(page, info, "admin-audit-settings")
+    } finally {
+      // Restore the migration's default so later tests and runs see the original product name.
+      const back = await page.request.get("/api/site-settings")
+      const settings = await back.json()
+      const res = await page.request.put("/api/admin/site-settings", {
+        data: {
+          productName: "Technology Fast Track",
+          heroEyebrow: settings.heroEyebrow,
+          heroTitle: settings.heroTitle,
+          heroSubtitle: settings.heroSubtitle,
+        },
+      })
+      expect(res.status(), await res.text()).toBe(200)
+    }
+  })
 })
