@@ -56,6 +56,8 @@ var contentCases = []struct {
 	{"Gọi 0912-12-2026", ErrPhone},
 	{"Bàn 0243-82-61-234", ErrPhone},
 	{"Zalo +84.912.345.678", ErrPhone},
+	{"Liên hệ +84 912.345.678", ErrPhone},
+	{"Liên hệ (+84) 912.345.678", ErrPhone},
 	{"CCCD 0010.92.00.1234", ErrIDNumber},
 	{"CCCD 0010-92-00-1234", ErrIDNumber},
 	{"CCCD 0010/92/00/1234", ErrIDNumber},

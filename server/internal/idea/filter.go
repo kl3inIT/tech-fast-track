@@ -84,7 +84,8 @@ var (
 	// dot/comma-joined atom.
 	atomPattern = regexp.MustCompile(`\d+(?:\.\d+)+|\d+,\d+`)
 	// A thousand-grouped amount such as 500.000 or 50.000.000.
-	amountPattern = regexp.MustCompile(`^[1-9]\d{0,2}(\.\d{3})+$`)
+	amountPattern          = regexp.MustCompile(`^[1-9]\d{0,2}(\.\d{3})+$`)
+	vnCountryPrefixPattern = regexp.MustCompile(`(?:\(\+?|\+)?84\)?[ \t\x{a0}\-/]+$`)
 	// A run of digits with spaces, dots, dashes, brackets, slashes or "+"
 	// between them, within one line: libphonenumber's VALID_PUNCTUATION.
 	digitRunPattern = regexp.MustCompile(`(?:\(\+?|\+)?\d(?:[ \t\x{a0}.\-()/+]*\d)*\)?`)
@@ -185,7 +186,7 @@ func maskAtoms(text string) string {
 
 	for _, loc := range atomPattern.FindAllStringIndex(text, -1) {
 		atom := text[loc[0]:loc[1]]
-		if !isNonNumberAtom(atom, loc[0] > 0 && text[loc[0]-1] == '+') {
+		if !isNonNumberAtom(atom, text[:loc[0]]) {
 			continue
 		}
 
@@ -200,18 +201,14 @@ func maskAtoms(text string) string {
 	return b.String()
 }
 
-func isNonNumberAtom(atom string, plus bool) bool {
+func isNonNumberAtom(atom, before string) bool {
 	if i := strings.IndexByte(atom, ','); i >= 0 {
 		// Comma decimal (e.g. 1,5 or 21,028511), not two long numbers joined by a comma.
 		return i <= 6 && len(atom)-i-1 <= 8
 	}
 
 	if amountPattern.MatchString(atom) {
-		if plus && !strings.HasSuffix(atom, ".000.000") && phonePattern.MatchString(strings.ReplaceAll(atom, ".", "")) {
-			return false
-		}
-
-		return true
+		return !isDottedVNPhone(atom, before)
 	}
 
 	// Standalone single-dot decimal whose fractional part is not 3 digits
@@ -224,6 +221,19 @@ func isNonNumberAtom(atom string, plus bool) bool {
 	}
 
 	return false
+}
+
+func isDottedVNPhone(atom, before string) bool {
+	if strings.HasSuffix(atom, ".000.000") {
+		return false
+	}
+
+	digits := strings.ReplaceAll(atom, ".", "")
+	if strings.HasSuffix(before, "+") && phonePattern.MatchString(digits) {
+		return true
+	}
+
+	return vnCountryPrefixPattern.MatchString(before) && phonePattern.MatchString("84"+digits)
 }
 
 // splitParts splits a digit run on operator/range breaks and parenthesis
