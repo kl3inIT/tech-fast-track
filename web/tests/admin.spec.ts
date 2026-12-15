@@ -213,3 +213,151 @@ test("a member is refused the admin pages", async ({ page }, info) => {
   await expect(page).toHaveURL(/\/$/)
   await expect(page.getByRole("link", { name: "Ý tưởng", exact: true }).first()).toBeVisible()
 })
+
+test("a challenge saved before its cover fails stays saved, and the retry changes it", async ({ page }, info) => {
+  const title = `Đề bài có ảnh bìa lỗi ${info.project.name} ${Date.now() % 100000}`
+  await signInAdmin(page, info, "challenge.cover")
+  await openAdminPage(page, info, "Đề bài")
+  await page.getByRole("button", { name: "Thêm đề bài" }).click()
+  await page.getByLabel("Tên đề bài").fill(title)
+  await page.getByLabel("Ảnh bìa").setInputFiles(cover)
+
+  await page.route("**/api/admin/challenges/*/cover", (route) => route.abort())
+  await page.getByRole("button", { name: "Lưu đề bài" }).click()
+  const sheet = page.getByRole("dialog")
+  await expect(sheet.getByText("Đã lưu đề bài nhưng chưa tải được ảnh bìa.")).toBeVisible()
+  await expect(sheet.getByRole("heading", { name: "Sửa đề bài" })).toBeVisible()
+  await shot(page, info, "admin-challenge-cover-failed")
+
+  await page.unroute("**/api/admin/challenges/*/cover")
+  await page.getByRole("button", { name: "Lưu đề bài" }).click()
+  await expect(page.getByText("Đã lưu đề bài", { exact: true })).toBeVisible()
+  await expect(sheet).toHaveCount(0)
+  const list = await (await page.request.get("/api/challenges")).json()
+  const made = list.items.filter((c: { title: string }) => c.title === title)
+  expect(made).toHaveLength(1)
+  expect(made[0].coverUrl).toBeTruthy()
+})
+
+test("the challenge lists show an error, not the empty state, when they cannot load", async ({ page }, info) => {
+  await signInAdmin(page, info, "challenge.error")
+  await page.route("**/api/challenges", (route) => route.abort())
+
+  await page.goto("/challenges")
+  await expect(page.getByText("Chưa tải được đề bài.")).toBeVisible()
+  await expect(page.getByText("Chưa có đề bài nào")).toHaveCount(0)
+  await shot(page, info, "challenges-error")
+
+  await page.goto("/admin/challenges")
+  await expect(page.getByText("Chưa tải được đề bài.")).toBeVisible()
+  await expect(page.getByText("Chưa có đề bài nào")).toHaveCount(0)
+  await shot(page, info, "admin-challenges-error")
+
+  await page.unroute("**/api/challenges")
+  await page.getByRole("button", { name: "Thử lại" }).click()
+  await expect(page.getByText("Chưa tải được đề bài.")).toHaveCount(0)
+})
+
+test("the reports page loads past its first 100 reports and words each decision for its target", async ({
+  page,
+  playwright,
+}, info) => {
+  test.slow()
+  const tok = `${info.project.name === "phone" ? "P" : "D"}${Date.now() % 100000}`
+  const member = await playwright.request.newContext({ baseURL: info.project.use.baseURL })
+  await signInByApi(member, uniqueEmail(info, "many.reports"))
+  const ideaRes = await member.post("/api/ideas", {
+    data: { title: `Ý tưởng bị báo cáo nhiều ${tok}`, description: "Một ý tưởng để lật trang báo cáo." },
+  })
+  expect(ideaRes.status(), await ideaRes.text()).toBe(201)
+  const idea = await ideaRes.json()
+  const commentRes = await member.post(`/api/ideas/${idea.id}/comments`, {
+    data: { body: `Bình luận bị báo cáo ${tok}` },
+  })
+  expect(commentRes.status(), await commentRes.text()).toBe(201)
+  const comment = await commentRes.json()
+  await member.dispose()
+
+  // 101 browsers report the idea, the first one with its own note, which the first page of 100 leaves out.
+  const report = async (target: string, note: string) => {
+    const guest = await playwright.request.newContext({ baseURL: info.project.use.baseURL })
+    const res = await guest.post(target, { data: { reason: "spam", note } })
+    expect(res.status(), await res.text()).toBe(204)
+    await guest.dispose()
+  }
+  await report(`/api/ideas/${idea.id}/reports`, `Báo cáo đầu tiên ${tok}`)
+  for (let batch = 0; batch < 4; batch++)
+    await Promise.all(
+      Array.from({ length: 25 }, (_, i) => report(`/api/ideas/${idea.id}/reports`, `Báo cáo ${batch * 25 + i} ${tok}`)),
+    )
+  await report(`/api/comments/${comment.id}/reports`, "")
+
+  await signInAdmin(page, info, "reports")
+  await openAdminPage(page, info, "Báo cáo")
+  const ideaCard = page.getByRole("listitem").filter({ hasText: `Ý tưởng bị báo cáo nhiều ${tok}` })
+  await expect(ideaCard.getByText("101 báo cáo")).toBeVisible()
+  await expect(ideaCard.getByText(`Báo cáo đầu tiên ${tok}`)).toHaveCount(0)
+  const more = page.getByRole("button", { name: "Tải thêm" })
+  while (!(await ideaCard.getByText(`Báo cáo đầu tiên ${tok}`).isVisible())) {
+    await more.click()
+    await expect(more).toBeEnabled()
+  }
+
+  const commentCard = page.getByRole("listitem").filter({ hasText: `Bình luận bị báo cáo ${tok}` })
+  await commentCard.getByRole("button", { name: "Ẩn" }).click()
+  await expect(page.getByRole("alertdialog").getByText("Mọi người sẽ không thấy bình luận này nữa.")).toBeVisible()
+  await shot(page, info, "admin-reports-hide-comment")
+  await page.getByRole("alertdialog").getByRole("button", { name: "Huỷ" }).click()
+
+  await ideaCard.getByRole("button", { name: "Ẩn" }).click()
+  await expect(
+    page
+      .getByRole("alertdialog")
+      .getByText("Mọi người sẽ không thấy ý tưởng này nữa. Bạn có thể hiện lại ở trang Ý tưởng."),
+  ).toBeVisible()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Ẩn" }).click()
+  await expect(ideaCard.getByText("Đã ẩn")).toBeVisible()
+  await ideaCard.getByRole("button", { name: "Bỏ qua" }).click()
+  await expect(
+    page.getByRole("alertdialog").getByText("Nội dung vẫn ẩn như cũ và báo cáo rời khỏi danh sách."),
+  ).toBeVisible()
+  await shot(page, info, "admin-reports-dismiss-hidden")
+})
+
+test("the product name shows in the top bar and a change of the site's words reads in the audit trail", async ({
+  page,
+}, info) => {
+  const name = `Fast Track ${info.project.name} ${Date.now() % 100000}`
+  await signInAdmin(page, info, "settings")
+  await page.goto("/admin/settings")
+  await expect(page.getByText("Hiện ở thanh trên cùng.")).toBeVisible()
+  await page.getByLabel("Tên sản phẩm").fill(name)
+  await page.getByRole("button", { name: "Lưu" }).click()
+  await expect(page.getByText("Đã lưu cài đặt trang")).toBeVisible()
+
+  try {
+    await page.goto("/")
+    if (info.project.name === "desktop") await expect(page.getByRole("banner").getByText(name)).toBeVisible()
+    await page.goto("/admin/audit")
+    await expect(
+      page
+        .getByRole("row", { name: /Đổi cài đặt trang/ })
+        .first()
+        .getByText("Tên sản phẩm"),
+    ).toBeVisible()
+    await shot(page, info, "admin-audit-settings")
+  } finally {
+    // Both projects put back the migration's default, so neither leaves the other's name behind.
+    const back = await page.request.get("/api/site-settings")
+    const settings = await back.json()
+    const res = await page.request.put("/api/admin/site-settings", {
+      data: {
+        productName: "Technology Fast Track",
+        heroEyebrow: settings.heroEyebrow,
+        heroTitle: settings.heroTitle,
+        heroSubtitle: settings.heroSubtitle,
+      },
+    })
+    expect(res.status(), await res.text()).toBe(200)
+  }
+})
