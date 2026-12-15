@@ -201,6 +201,8 @@ function CodeStep({
         })
       ).data,
     onSuccess: (session) => {
+      // Signing in merges this browser's guest votes into the account, so what was cached as the guest is stale.
+      queryClient.clear()
       queryClient.setQueryData(meQuery.queryKey, session.account)
       onSignedIn(session.account)
     },
