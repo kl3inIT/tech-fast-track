@@ -1,0 +1,164 @@
+name: Deploy
+
+# Deploys a release to production on the shared host (docs/runbooks/deploy.md). Adapted from second-bite's
+# .github/workflows/deploy.yml and deploy-production.yml, with one environment: a successful Release run on main
+# deploys at once, and workflow_dispatch deploys the release of a named Release run again, or rolls back to it.
+# The host, user, host key and deployment key belong to the GitHub environment production.
+"on":
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ci_run_id:
+        description: Successful main Release run whose release to deploy
+        required: true
+        type: string
+      allow_older_release:
+        description: Roll back on purpose to a release older than the one running; refused otherwise
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read # Check out the deployment files of the release.
+  actions: read # Verify the Release run and download its release.
+  packages: read # Let the server pull the private image.
+
+# A running deployment always finishes; the next one waits behind it.
+concurrency:
+  group: fasttrack-production
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deploy:
+    name: Deploy
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: https://fasttrack.vadan.app
+    steps:
+      - name: Resolve a successful main release
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CI_RUN_ID: ${{ inputs.ci_run_id || github.event.workflow_run.id }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          [[ "$CI_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          base="repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID"
+          gh api "$base" > "$RUNNER_TEMP/ci-run.json"
+          jq --exit-status --arg repo "$GITHUB_REPOSITORY" '
+            .repository.full_name == $repo and .head_repository.full_name == $repo
+            and .head_branch == "main" and .event == "push" and .status == "completed"
+            and .conclusion == "success" and .path == ".github/workflows/release.yml"
+          ' "$RUNNER_TEMP/ci-run.json" > /dev/null
+          sha=$(jq --raw-output .head_sha "$RUNNER_TEMP/ci-run.json")
+          attempt=$(jq --raw-output .run_attempt "$RUNNER_TEMP/ci-run.json")
+          [[ "$sha" =~ ^[0-9a-f]{40}$ && "$attempt" =~ ^[1-9][0-9]*$ ]]
+          gh api "$base/attempts/$attempt/jobs?per_page=100" | jq --exit-status '
+            [.jobs[] | select(.name == "Publish release")] | length == 1 and all(.[]; .conclusion == "success")
+          ' > /dev/null
+          # A newer release of main is running or done and deploys after this one, which it would undo.
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&event=push&per_page=1" \
+            --jq '.workflow_runs[0].head_sha')
+          if [[ "$EVENT_NAME" == workflow_run && "$newest" != "$sha" ]]; then
+            echo "Release $sha skipped: a newer release, $newest, follows it." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          printf 'sha=%s\nrun_id=%s\nrelease=%s-%s-%s\nready=true\n' \
+            "$sha" "$CI_RUN_ID" "$sha" "$CI_RUN_ID" "$attempt" >> "$GITHUB_OUTPUT"
+
+      # deploy.sh and rollout.sh come from this workflow's own revision (main), so a release built before a fix to them
+      # is still deployed, refused or recovered by the current scripts.
+      - name: Check out the deployment scripts of this workflow
+        if: steps.release.outputs.ready == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: infrastructure/deployment
+          persist-credentials: false
+
+      # The compositions describe the release's own containers, so they come from its commit.
+      - name: Check out the compositions of the release
+        if: steps.release.outputs.ready == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.release.outputs.sha }}
+          path: release-source
+          sparse-checkout: infrastructure/deployment
+          persist-credentials: false
+
+      - name: Download the release
+        if: steps.release.outputs.ready == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ steps.release.outputs.sha }}
+          path: release
+          run-id: ${{ steps.release.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Prepare the deployment identity and the trusted host key
+        if: steps.release.outputs.ready == 'true'
+        env:
+          DEPLOY_HOST: ${{ vars.PRODUCTION_HOST }}
+          DEPLOY_USER: ${{ vars.PRODUCTION_USER }}
+          KNOWN_HOSTS: ${{ vars.PRODUCTION_KNOWN_HOSTS }}
+          DEPLOY_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}
+        run: |
+          [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]+$ ]]
+          [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          test -n "$KNOWN_HOSTS"
+          test -n "$DEPLOY_KEY"
+          umask 077
+          mkdir "$RUNNER_TEMP/deploy-ssh"
+          printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/deploy-ssh/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/deploy-ssh/known_hosts"
+          cat > "$RUNNER_TEMP/deploy-ssh/config" <<EOF
+          Host deploy-target
+            HostName $DEPLOY_HOST
+            User $DEPLOY_USER
+            IdentityFile $RUNNER_TEMP/deploy-ssh/key
+            IdentitiesOnly yes
+            UserKnownHostsFile $RUNNER_TEMP/deploy-ssh/known_hosts
+            StrictHostKeyChecking yes
+            BatchMode yes
+            ConnectTimeout 15
+            ServerAliveInterval 15
+            ServerAliveCountMax 4
+          EOF
+
+      - name: Upload the release and roll it out
+        if: steps.release.outputs.ready == 'true'
+        env:
+          RELEASE: ${{ steps.release.outputs.release }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ALLOW_OLDER_RELEASE: ${{ inputs.allow_older_release == true }}
+        run: bash infrastructure/deployment/rollout.sh upload release release-source
+
+      - name: Ask the public address whether it is ready
+        if: steps.release.outputs.ready == 'true'
+        run: bash infrastructure/deployment/rollout.sh check
+
+      # The second layer behind deploy.sh's own restore: a cancelled or failed job asks the host to run the release
+      # deployments/current.env records. GitHub gives a cancelled job's last steps five minutes.
+      - name: Bring back the recorded release after an interrupted deployment
+        if: ${{ (failure() || cancelled()) && steps.release.outputs.ready == 'true' }}
+        timeout-minutes: 5
+        env:
+          RELEASE: ${{ steps.release.outputs.release }}
+        run: bash infrastructure/deployment/rollout.sh recover
+
+      - name: Remove the deployment identity
+        if: ${{ always() }}
+        run: rm -rf -- "$RUNNER_TEMP/deploy-ssh"
