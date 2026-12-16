@@ -260,7 +260,16 @@ function DeclineButton({
   const [error, setError] = useState("")
   const reasonId = useId()
   return (
-    <AlertDialog open={open} onOpenChange={setOpen}>
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) {
+          setReason("")
+          setError("")
+        }
+      }}
+    >
       <AlertDialogTrigger render={<Button variant="outline" size="sm" />}>Từ chối</AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
