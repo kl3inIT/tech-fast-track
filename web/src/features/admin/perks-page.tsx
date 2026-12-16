@@ -33,7 +33,7 @@ export function AdminPerksPage() {
   const [editing, setEditing] = useState<AdminPerkBody | "new" | null>(null)
   const queryClient = useQueryClient()
   const refresh = () => {
-    for (const _id of ["listAdminPerks", "listPerkRequests"])
+    for (const _id of ["listAdminPerks", "listPerkRequests", "getPerk"])
       void queryClient.invalidateQueries({ queryKey: [{ _id }] })
     void queryClient.invalidateQueries({ queryKey: ["perks"] })
   }

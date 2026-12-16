@@ -110,7 +110,7 @@ export function PerkForm({ perk, onSaved }: { perk?: AdminPerkBody; onSaved: () 
       return next
     },
     onSettled: () => {
-      for (const _id of ["listAdminPerks", "listPerkRequests"])
+      for (const _id of ["listAdminPerks", "listPerkRequests", "getPerk"])
         void queryClient.invalidateQueries({ queryKey: [{ _id }] })
       void queryClient.invalidateQueries({ queryKey: ["perks"] })
     },
