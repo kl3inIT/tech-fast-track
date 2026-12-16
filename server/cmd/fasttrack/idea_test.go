@@ -23,6 +23,7 @@ const (
 	reasonCheck  = "Kiểm tra"
 	codePhone    = "IDEA_CONTENT_PHONE"
 	kindNickname = "nickname"
+	kindMember   = "member"
 )
 
 type ideaResp struct {
@@ -63,6 +64,7 @@ type commentResp struct {
 	Author   struct {
 		Kind  string `json:"kind"`
 		Name  string `json:"name"`
+		Team  string `json:"team"`
 		Guest bool   `json:"guest"`
 	} `json:"author"`
 }
@@ -1008,6 +1010,140 @@ func checkMemberAnonymousNicknameLazy(t *testing.T, svc service) {
 	}
 
 	assertAccountNicknameRows(t, svc, s2.Account.ID, 1, "after anonymous comment")
+}
+
+// checkMemberEmptyDisplayNameFallback: a member with an empty display name who
+// posts or comments by name shows the email local part as a non-guest member
+// and never leaks "@" in any public response; anonymous posts and members with
+// a display name are unchanged.
+func checkMemberEmptyDisplayNameFallback(t *testing.T, svc service) {
+	t.Helper()
+
+	tok := token()
+	local := "lan.nguyen." + tok
+	email := local + "@mail.example.com"
+	auth := bearer(signIn(t, svc, email).Token)
+	auth.Set(forwardedFor, "203.0.113.87")
+
+	title := "Ý tưởng thành viên chưa đặt tên " + tok
+	createResp := send(t, http.MethodPost, svc.api+"/ideas", auth, map[string]any{keyTitle: title})
+	assertNoAt(t, "create named idea", createResp)
+
+	var created ideaResp
+	createResp.decode(t, http.StatusCreated, &created)
+	assertMemberAuthor(t, "create named idea", created.Author.Kind, created.Author.Name, created.Author.Team, created.Author.Guest, local, "")
+
+	getResp := send(t, http.MethodGet, svc.api+"/ideas/"+created.ID, nil, nil)
+	assertNoAt(t, "get named idea", getResp)
+
+	var fetched ideaResp
+	getResp.decode(t, http.StatusOK, &fetched)
+	assertMemberAuthor(t, "get named idea", fetched.Author.Kind, fetched.Author.Name, fetched.Author.Team, fetched.Author.Guest, local, "")
+
+	listResp := send(t, http.MethodGet, svc.api+"/ideas?q="+tok, nil, nil)
+	assertNoAt(t, "list named ideas", listResp)
+
+	var page ideaPage
+	listResp.decode(t, http.StatusOK, &page)
+
+	if len(page.Items) != 1 {
+		t.Fatalf("list named ideas: got %d items, want 1", len(page.Items))
+	}
+
+	assertMemberAuthor(t, "list named idea", page.Items[0].Author.Kind, page.Items[0].Author.Name, page.Items[0].Author.Team, page.Items[0].Author.Guest, local, "")
+
+	commentRespRaw := send(t, http.MethodPost, svc.api+"/ideas/"+created.ID+"/comments", auth, map[string]any{
+		keyBody: "Bình luận thành viên chưa đặt tên " + tok,
+	})
+	assertNoAt(t, "create named comment", commentRespRaw)
+
+	var createdComment commentResp
+	commentRespRaw.decode(t, http.StatusCreated, &createdComment)
+	assertMemberAuthor(t, "create named comment", createdComment.Author.Kind, createdComment.Author.Name, createdComment.Author.Team, createdComment.Author.Guest, local, "")
+
+	commentsRespRaw := send(t, http.MethodGet, svc.api+"/ideas/"+created.ID+"/comments", nil, nil)
+	assertNoAt(t, "list named comments", commentsRespRaw)
+
+	var comments struct {
+		Items []commentResp `json:"items"`
+	}
+	commentsRespRaw.decode(t, http.StatusOK, &comments)
+
+	if len(comments.Items) != 1 {
+		t.Fatalf("list named comments: got %d items, want 1", len(comments.Items))
+	}
+
+	assertMemberAuthor(t, "list named comment", comments.Items[0].Author.Kind, comments.Items[0].Author.Name, comments.Items[0].Author.Team, comments.Items[0].Author.Guest, local, "")
+
+	checkMemberEmptyDisplayNameVariants(t, svc, auth, created.ID, local, tok)
+}
+
+func checkMemberEmptyDisplayNameVariants(t *testing.T, svc service, auth http.Header, ideaID, local, tok string) {
+	t.Helper()
+
+	// Anonymous writes by the same nameless member still show a non-guest nickname and never "@".
+	anonIdeaResp := send(t, http.MethodPost, svc.api+"/ideas", auth, map[string]any{
+		keyTitle:     "Ý tưởng ẩn danh thành viên chưa đặt tên " + tok,
+		keyAnonymous: true,
+	})
+	assertNoAt(t, "create anonymous idea", anonIdeaResp)
+
+	var anonIdea ideaResp
+	anonIdeaResp.decode(t, http.StatusCreated, &anonIdea)
+
+	if anonIdea.Author.Kind != kindNickname || anonIdea.Author.Name == "" || anonIdea.Author.Name == local || anonIdea.Author.Guest {
+		t.Errorf("anonymous idea author = %+v, want non-guest nickname != %q", anonIdea.Author, local)
+	}
+
+	anonCommentResp := send(t, http.MethodPost, svc.api+"/ideas/"+ideaID+"/comments", auth, map[string]any{
+		keyBody:      "Bình luận ẩn danh " + tok,
+		keyAnonymous: true,
+	})
+	assertNoAt(t, "create anonymous comment", anonCommentResp)
+
+	var anonComment commentResp
+	anonCommentResp.decode(t, http.StatusCreated, &anonComment)
+
+	if anonComment.Author.Kind != kindNickname || anonComment.Author.Name == "" || anonComment.Author.Name == local || anonComment.Author.Guest {
+		t.Errorf("anonymous comment author = %+v, want non-guest nickname != %q", anonComment.Author, local)
+	}
+
+	// Once a display name is set, named reads and writes show it unchanged.
+	send(t, http.MethodPut, svc.api+"/accounts/me", auth, profileBody("Trần Lan", "Nhóm Sản phẩm")).
+		decode(t, http.StatusOK, &struct{}{})
+
+	afterIdeaResp := send(t, http.MethodGet, svc.api+"/ideas/"+ideaID, nil, nil)
+	assertNoAt(t, "get idea after setting display name", afterIdeaResp)
+
+	var afterIdea ideaResp
+	afterIdeaResp.decode(t, http.StatusOK, &afterIdea)
+	assertMemberAuthor(t, "get idea after display name", afterIdea.Author.Kind, afterIdea.Author.Name, afterIdea.Author.Team, afterIdea.Author.Guest, "Trần Lan", "Nhóm Sản phẩm")
+
+	afterCommentResp := send(t, http.MethodPost, svc.api+"/ideas/"+ideaID+"/comments", auth, map[string]any{
+		keyBody: "Bình luận sau khi đặt tên " + tok,
+	})
+	assertNoAt(t, "create comment after display name", afterCommentResp)
+
+	var afterComment commentResp
+	afterCommentResp.decode(t, http.StatusCreated, &afterComment)
+	assertMemberAuthor(t, "create comment after display name", afterComment.Author.Kind, afterComment.Author.Name, afterComment.Author.Team, afterComment.Author.Guest, "Trần Lan", "Nhóm Sản phẩm")
+}
+
+func assertNoAt(t *testing.T, label string, resp response) {
+	t.Helper()
+
+	if bytes.Contains(resp.body, []byte("@")) {
+		t.Errorf("%s: response leaked '@': %s", label, resp.body)
+	}
+}
+
+func assertMemberAuthor(t *testing.T, label, kind, name, team string, guest bool, wantName, wantTeam string) {
+	t.Helper()
+
+	if kind != kindMember || name != wantName || team != wantTeam || guest {
+		t.Errorf("%s: author = {Kind:%q Name:%q Team:%q Guest:%v}, want {Kind:%q Name:%q Team:%q Guest:false}",
+			label, kind, name, team, guest, kindMember, wantName, wantTeam)
+	}
 }
 
 func assertAccountNicknameRows(t *testing.T, svc service, accountID string, want int, phase string) {
