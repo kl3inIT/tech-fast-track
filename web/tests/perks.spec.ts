@@ -301,9 +301,9 @@ test("a coming soon perk shows its badge and disabled button after active perks,
   const perkName = `Gói GPU sắp mở ${tok}`
   const adminEmail = `e2e.perk.soon.${info.project.name}@example.com`
   grantAdmin(adminEmail)
+  await signInByApi(page.request, adminEmail)
 
   await page.goto("/admin/perks")
-  await finishAdminSignIn(page, await enterCode(page, adminEmail))
   await expect(page.getByRole("main").getByRole("heading", { name: "Perk", exact: true })).toBeVisible()
 
   await page.getByRole("button", { name: "Thêm perk" }).click()
