@@ -34,6 +34,7 @@ export const env = {
   // and repeated runs (--repeat-each) share the same 1-hour window.
   FASTTRACK_LIMIT_IDEAS_PER_HOUR: "10000",
   FASTTRACK_LIMIT_REPORTS_PER_HOUR: "10000",
+  FASTTRACK_LIMIT_PERK_SUBMISSIONS_PER_HOUR: "10000",
 }
 
 // build copies web/dist into the server's embed directory and builds the binary.
