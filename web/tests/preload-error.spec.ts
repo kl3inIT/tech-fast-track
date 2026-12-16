@@ -82,3 +82,36 @@ test("does not loop when a lazy route chunk keeps returning 404", async ({ page 
   expect(reloads).toBe(1)
   await shot(page, info, "preload-error-stopped")
 })
+
+test("does not loop when a lazy route chunk returns a slow 404 after reload", async ({ page }) => {
+  await page.goto("/")
+  await expect(page.getByRole("heading", { name: homeHeading })).toBeVisible()
+
+  let reloads = 0
+  page.on("load", () => {
+    reloads += 1
+  })
+  let missingChunkRequests = 0
+  await page.route("**/assets/challenges.index-*.js", async (route) => {
+    missingChunkRequests += 1
+    const delayMs = reloads === 0 ? 300 : 10_500
+    await new Promise((resolve) => setTimeout(resolve, delayMs))
+    await route.fulfill({ status: 404, contentType: "text/plain", body: "Not Found" })
+  })
+
+  await page.getByRole("link", { name: "Xem tất cả" }).click()
+  await expect.poll(() => reloads).toBe(1)
+
+  const requestsAfterReload = missingChunkRequests
+  if (new URL(page.url()).pathname !== "/challenges") {
+    await expect(page.getByRole("heading", { name: homeHeading })).toBeVisible()
+    await page.getByRole("link", { name: "Xem tất cả" }).click()
+    await expect.poll(() => missingChunkRequests).toBeGreaterThan(requestsAfterReload)
+  }
+
+  await expect(page.getByText(/Something went wrong|Failed to fetch dynamically imported module/i).first()).toBeVisible(
+    { timeout: 15_000 },
+  )
+  await page.waitForTimeout(500)
+  expect(reloads).toBe(1)
+})
