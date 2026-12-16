@@ -1,7 +1,7 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test"
 
 import { grantAdmin } from "./fasttrack.ts"
-import { enterCode, signInByApi, uniqueEmail } from "./support.ts"
+import { signInByApi, uniqueEmail } from "./support.ts"
 
 // Screenshots of issue #56's screens at the project's viewport (1440x900 or 390x844), not the full page.
 async function view(page: Page, info: TestInfo, name: string) {
@@ -24,12 +24,12 @@ test("a guest signs in to suggest a perk, fixes the form, sends it and reads it 
   await expect(page).toHaveURL(/\/sign-in\?.*reason=submit/)
   await expect(page.getByText("Đăng nhập để đề xuất perk")).toBeVisible()
 
-  const email = uniqueEmail(info, "perk.suggester")
-  await page.getByRole("textbox", { name: "Mã đăng nhập" }).fill(await enterCode(page, email))
-  const profile = page.getByText("Giới thiệu bạn một chút")
+  // Signed in by API, as the code form's sends count against the network's sign-in limit; the page's redirect
+  // brings the member back to the open form.
+  await expect(page).toHaveURL(/redirect=%2Fperks%3Fsubmit%3Dtrue/)
+  await signInByApi(page.request, uniqueEmail(info, "perk.suggester"))
+  await page.goto("/perks?submit=true")
   const dialog = page.getByRole("dialog", { name: "Đề xuất perk" })
-  await expect(profile.or(dialog)).toBeVisible()
-  if (await profile.isVisible()) await page.getByRole("button", { name: "Bỏ qua" }).click()
 
   // Back on the perks page, the form is open.
   await expect(page).toHaveURL(/\/perks\?.*submit=true/)
@@ -99,15 +99,9 @@ test("an admin approves one submission into a coming-soon perk and declines anot
 
   const adminEmail = `e2e.perk.submissions.admin.${info.project.name}@example.com`
   grantAdmin(adminEmail)
+  await signInByApi(page.request, adminEmail)
   await page.goto("/admin/perks?tab=submissions")
-  await page.getByRole("textbox", { name: "Mã đăng nhập" }).fill(await enterCode(page, adminEmail))
-  const profile = page.getByText("Giới thiệu bạn một chút")
   const tab = page.getByRole("tab", { name: /Đề xuất chờ duyệt/ })
-  await expect(profile.or(tab)).toBeVisible()
-  if (await profile.isVisible()) {
-    await page.getByLabel("Tên hiển thị").fill("Quản trị viên")
-    await page.getByRole("button", { name: "Bắt đầu" }).click()
-  }
   await expect(tab).toHaveAttribute("aria-selected", "true")
   await expect(page.getByTestId("pending-submissions")).toBeVisible()
 
