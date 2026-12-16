@@ -48,7 +48,7 @@ const questions = [
     label: "Which clouds are you on?",
     type: "choices",
     help: null,
-    options: ["AWS", "Google Cloud", "Microsoft Azure"],
+    options: ["Cloud A", "Cloud B", "Cloud C"],
     other: true,
     required: true,
     fill: null,
@@ -159,7 +159,7 @@ test("a perk's page shows it in full, its dialog asks its questions, and an admi
   await dialog.getByLabel("Company name").fill("Nhóm Mẫu")
   await dialog.getByLabel("Country").fill("Việt")
   await member.getByRole("option", { name: "Việt Nam" }).click()
-  await dialog.getByRole("checkbox", { name: "Microsoft Azure" }).check()
+  await dialog.getByRole("checkbox", { name: "Cloud C" }).check()
   await dialog.getByRole("checkbox", { name: "Khác" }).check()
   await dialog.getByLabel("Câu trả lời khác cho “Which clouds are you on?”").fill("Máy chủ riêng")
   await dialog.getByRole("combobox", { name: "Stage" }).click()
@@ -181,7 +181,7 @@ test("a perk's page shows it in full, its dialog asks its questions, and an admi
   await expect(sheet.getByText("Company name")).toBeVisible()
   await expect(sheet.getByText("Nhóm Mẫu")).toBeVisible()
   await expect(sheet.getByText("Việt Nam")).toBeVisible()
-  await expect(sheet.getByText(/Microsoft Azure\s+Máy chủ riêng/)).toBeVisible()
+  await expect(sheet.getByText(/Cloud C\s+Máy chủ riêng/)).toBeVisible()
   await shots(page, info, "admin-perk-request-answers")
   await page.keyboard.press("Escape")
 

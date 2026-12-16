@@ -53,7 +53,7 @@ const perkQuestionsJSON = `[
  {"id":"q-site","label":"Website","type":"url","help":null,"options":[],"other":false,"required":false,"fill":"website","multiline":false,"accountEmail":false},
  {"id":"q-country","label":"Country","type":"country","help":null,"options":[],"other":false,"required":true,"fill":"country","multiline":false,"accountEmail":false},
  {"id":"q-size","label":"Number of employees","type":"number","help":null,"options":[],"other":false,"required":false,"fill":null,"multiline":false,"accountEmail":false},
- {"id":"q-cloud","label":"Which clouds are you on?","type":"choices","help":null,"options":["AWS","Google Cloud","Microsoft Azure"],"other":true,"required":true,"fill":null,"multiline":false,"accountEmail":false},
+ {"id":"q-cloud","label":"Which clouds are you on?","type":"choices","help":null,"options":["Cloud A","Cloud B","Cloud C"],"other":true,"required":true,"fill":null,"multiline":false,"accountEmail":false},
  {"id":"q-stage","label":"Stage","type":"choice","help":null,"options":["Idea","Live"],"other":false,"required":true,"fill":null,"multiline":false,"accountEmail":false},
  {"id":"q-ok","label":"I agree to share these details","type":"consent","help":"Shared with the partner.","options":[],"other":false,"required":true,"fill":null,"multiline":false,"accountEmail":false},
  {"id":"q-notes","label":"Anything else","help":null,"options":[],"other":false,"required":false,"fill":null,"multiline":true,"accountEmail":false}
@@ -64,7 +64,7 @@ func validPerkAnswers() map[string]string {
 		"q-name":    "Công ty Mẫu",
 		"q-mail":    "  someone@example.com ",
 		"q-country": "vn",
-		"q-cloud":   "Microsoft Azure\naws\nOn-premise",
+		"q-cloud":   "Cloud C\ncloud a\nOn-premise",
 		"q-stage":   "Live",
 		"q-ok":      "yes",
 		"q-notes":   "Dòng một\nDòng hai",
@@ -96,7 +96,7 @@ func checkPerkQuestions(t *testing.T, svc service) {
 		decode(t, http.StatusCreated, &req)
 
 	if n := countRows(t, svc, `SELECT count(*) FROM perk_requests WHERE id = $1 AND answers->>'q-mail' = 'someone@example.com'
-		AND answers->>'q-country' = 'VN' AND answers->>'q-cloud' = E'AWS\nMicrosoft Azure\nOn-premise'
+		AND answers->>'q-country' = 'VN' AND answers->>'q-cloud' = E'Cloud A\nCloud C\nOn-premise'
 		AND NOT answers ? 'q-site'`, req.ID); n != 1 {
 		t.Error("the answers were not kept as checked")
 	}
@@ -187,7 +187,7 @@ func checkPerkAnswersRefused(t *testing.T, svc service, header http.Header, perk
 		"a number that is not one":   func(a map[string]string) { a["q-size"] = "12a" },
 		"a country that is not one":  func(a map[string]string) { a["q-country"] = "XX" },
 		"a choice not offered":       func(a map[string]string) { a["q-stage"] = "Scaling" },
-		"two typed choices":          func(a map[string]string) { a["q-cloud"] = "AWS\nOne\nTwo" },
+		"two typed choices":          func(a map[string]string) { a["q-cloud"] = "Cloud A\nOne\nTwo" },
 		"a consent not given":        func(a map[string]string) { a["q-ok"] = "no" },
 		"an answer to no question":   func(a map[string]string) { a["q-other"] = "x" },
 		"a line longer than 200":     func(a map[string]string) { a["q-name"] = strings.Repeat("a", 201) },
@@ -308,7 +308,7 @@ func checkPerkCSV(t *testing.T, r response) {
 	}
 
 	if cell("Work email") != "someone@example.com" || cell("Country") != "Vietnam" ||
-		cell("Which clouds are you on?") != "AWS\nMicrosoft Azure\nOn-premise" {
+		cell("Which clouds are you on?") != "Cloud A\nCloud C\nOn-premise" {
 		t.Errorf("csv row %v", row)
 	}
 }
