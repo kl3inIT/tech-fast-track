@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { join } from "node:path"
 
 import { grantAdmin } from "./fasttrack.ts"
-import { enterCode, shot, signInByApi, uniqueEmail } from "./support.ts"
+import { enterCode, shot, signInAdminByApi, signInByApi, uniqueEmail } from "./support.ts"
 
 const logo = join(import.meta.dirname, "fixtures", "logo.png")
 const perksApi = "**/api/perks"
@@ -78,8 +78,8 @@ test("an admin adds a featured perk with a logo, approves one request and declin
 
   const adminEmail = `e2e.perk.admin.${info.project.name}@example.com`
   grantAdmin(adminEmail)
+  await signInAdminByApi(page.request, adminEmail)
   await page.goto("/admin/perks")
-  await finishAdminSignIn(page, await enterCode(page, adminEmail))
   await expect(page.getByRole("main").getByRole("heading", { name: "Perk", exact: true })).toBeVisible()
 
   await page.getByRole("button", { name: "Thêm perk" }).click()
@@ -187,16 +187,6 @@ test("an admin adds a featured perk with a logo, approves one request and declin
   }
 })
 
-async function finishAdminSignIn(page: Page, code: string) {
-  await page.getByRole("textbox", { name: "Mã đăng nhập" }).fill(code)
-  const profile = page.getByText("Giới thiệu bạn một chút")
-  await expect(profile.or(page.getByRole("heading", { name: "Perk", exact: true }))).toBeVisible()
-  if (await profile.isVisible()) {
-    await page.getByLabel("Tên hiển thị").fill("Quản trị viên")
-    await page.getByRole("button", { name: "Bắt đầu" }).click()
-  }
-}
-
 test("the perks page shows skeleton cards while it loads, and its empty states", async ({ page }, info) => {
   // Hold /api/perks until the skeleton state is captured, then release it and wait for the in-flight handler before
   // unrouting so Playwright's unroute cannot race route.continue().
@@ -242,8 +232,8 @@ test("an admin whose logo the server refuses fixes it and saves the same perk, n
   const perkName = `Gói dữ liệu thử ${info.project.name === "phone" ? "P" : "D"}${Date.now() % 100000}`
   const adminEmail = `e2e.perk.retry.${info.project.name}@example.com`
   grantAdmin(adminEmail)
+  await signInAdminByApi(page.request, adminEmail)
   await page.goto("/admin/perks")
-  await finishAdminSignIn(page, await enterCode(page, adminEmail))
 
   await page.getByRole("button", { name: "Thêm perk" }).click()
   await page.getByLabel("Tên perk").fill(perkName)

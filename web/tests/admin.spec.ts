@@ -2,24 +2,18 @@ import { expect, test, type Locator, type Page, type TestInfo } from "@playwrigh
 import { join } from "node:path"
 
 import { grantAdmin } from "./fasttrack.ts"
-import { enterCode, shot, signInByApi, uniqueEmail } from "./support.ts"
+import { shot, signInAdminByApi, signInByApi, uniqueEmail } from "./support.ts"
 
 const cover = join(import.meta.dirname, "fixtures", "cover.jpg")
 
-// An admin made on the command line signs in through the page, with a fresh email per call to stay under the per-email code limit.
+// An admin made on the command line signs in by the API, with a fresh email per call to stay under the per-email code
+// limit. The sign-in form is sign-in.spec.ts's subject, and each code it asks for spends the one network's budget the
+// parallel tests share.
 async function signInAdmin(page: Page, info: TestInfo, who = "content") {
   const email = `e2e.${who}.admin.${info.project.name}.${info.repeatEachIndex}.${Date.now().toString(36)}@example.com`
   grantAdmin(email)
+  await signInAdminByApi(page.request, email)
   await page.goto("/admin")
-  const code = await enterCode(page, email)
-  await page.getByRole("textbox", { name: "Mã đăng nhập" }).fill(code)
-  await expect(
-    page.getByText("Giới thiệu bạn một chút").or(page.getByRole("heading", { name: "Ý tưởng" })),
-  ).toBeVisible()
-  if (await page.getByText("Giới thiệu bạn một chút").isVisible()) {
-    await page.getByLabel("Tên hiển thị").fill("Quản trị viên")
-    await page.getByRole("button", { name: "Bắt đầu" }).click()
-  }
   await expect(page).toHaveURL(/\/admin\/ideas$/)
 }
 
