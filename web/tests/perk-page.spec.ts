@@ -389,3 +389,87 @@ test("the perk page side panel shows its heading, why line, xl button and review
   await expect(panel2.getByText(reviewNote)).toBeVisible()
   await ctx2.close()
 })
+
+test("dialog focuses the first choice on a required choices error and the other input with aria-invalid when blank", async ({
+  page,
+}, info) => {
+  const tok = `${info.project.name === "phone" ? "P" : "D"}${Date.now().toString(36)}`
+  const adminEmail = `e2e.perk.focus.${info.project.name}@example.com`
+  grantAdmin(adminEmail)
+  await signInByApi(page.request, adminEmail)
+
+  const created = await page.request.post("/api/admin/perks", { data: { name: `Perk focus ${tok}` } })
+  expect(created.status(), await created.text()).toBe(201)
+  const perk = await created.json()
+  runSQL(
+    "UPDATE perk_perks SET questions = $2::jsonb WHERE id = $1",
+    perk.id,
+    JSON.stringify([
+      {
+        id: "q-cloud",
+        label: "Which clouds are you on?",
+        type: "choices",
+        help: null,
+        options: ["Cloud A", "Cloud B"],
+        other: true,
+        required: true,
+        fill: null,
+        multiline: false,
+        accountEmail: false,
+      },
+      {
+        id: "q-stage",
+        label: "Stage",
+        type: "choice",
+        help: null,
+        options: ["Idea", "Live"],
+        other: true,
+        required: true,
+        fill: null,
+        multiline: false,
+        accountEmail: false,
+      },
+    ]),
+  )
+
+  await page.goto(`/perks/${perk.id}`)
+  await page.getByRole("button", { name: "Xin perk" }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByLabel("Bạn sẽ dùng để làm gì").fill("Kiểm tra focus khi thiếu lựa chọn.")
+
+  await dialog.getByRole("button", { name: "Xin perk" }).click()
+  await expect(dialog.getByRole("checkbox", { name: "Cloud A" })).toBeFocused()
+
+  await dialog.getByRole("checkbox", { name: "Khác" }).check()
+  await dialog.getByRole("button", { name: "Xin perk" }).click()
+  const choicesOther = dialog.getByLabel("Câu trả lời khác cho “Which clouds are you on?”")
+  await expect(choicesOther).toBeFocused()
+  await expect(choicesOther).toHaveAttribute("aria-invalid", "true")
+  await shots(page, info, "perk-dialog-choices-other-error")
+
+  await choicesOther.fill("Cloud riêng")
+  await dialog.getByRole("combobox", { name: "Stage" }).click()
+  await page.getByRole("option", { name: "Khác" }).click()
+  await dialog.getByRole("button", { name: "Xin perk" }).click()
+  const choiceOther = dialog.getByLabel("Câu trả lời khác cho “Stage”")
+  await expect(choiceOther).toBeFocused()
+  await expect(choiceOther).toHaveAttribute("aria-invalid", "true")
+  await shots(page, info, "perk-dialog-choice-other-error")
+})
+
+test("admin perk requests export links encode the perk id", async ({ page }, info) => {
+  const adminEmail = `e2e.perk.export.${info.project.name}@example.com`
+  grantAdmin(adminEmail)
+  await signInByApi(page.request, adminEmail)
+
+  const rawId = "a/b?c#d"
+  await page.goto(`/admin/perk-requests?perk=${encodeURIComponent(rawId)}`)
+  await expect(page.getByRole("link", { name: "Tải XLSX" })).toHaveAttribute(
+    "href",
+    `/api/admin/perks/${encodeURIComponent(rawId)}/requests/export?format=xlsx`,
+  )
+  await expect(page.getByRole("link", { name: "Tải CSV" })).toHaveAttribute(
+    "href",
+    `/api/admin/perks/${encodeURIComponent(rawId)}/requests/export?format=csv`,
+  )
+})

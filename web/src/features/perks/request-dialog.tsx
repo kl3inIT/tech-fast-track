@@ -3,7 +3,7 @@ import { useDeferredValue, useState } from "react"
 import { toast } from "sonner"
 
 import { messageOf, problemOf } from "@/api/client"
-import { listIdeas, requestPerk, type PerkBody, type PerkRequestBody } from "@/api/generated"
+import { listIdeas, requestPerk, type PerkBody, type PerkRequestBody, type Question } from "@/api/generated"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -21,7 +21,7 @@ import { useMe } from "@/features/auth/session"
 import { cn } from "@/lib/utils"
 
 import { requestStatusLabel } from "./meta"
-import { answerOf, answerProblem, type Held, startingHeld } from "./perk-answers"
+import { answerOf, answerProblem, empty, type Held, OTHER, startingHeld } from "./perk-answers"
 import { statusText } from "./perk-card"
 import { PerkLogo } from "./perk-logo"
 import { QuestionField } from "./perk-questions"
@@ -123,7 +123,7 @@ function RequestForm({ perk, again, onSent }: { perk: PerkBody; again: boolean; 
   )
   const [checked, setChecked] = useState(false)
   const [answersError, setAnswersError] = useState("")
-  const problems = Object.fromEntries(questions.map((q) => [q.id, answerProblem(q, held[q.id]!)]))
+  const problems = Object.fromEntries(questions.map((q) => [q.id, answerProblem(q, held[q.id] ?? empty)]))
 
   // The server searches every visible idea, as the feed's search does; the list shows the top 20 that match.
   const ideas = useQuery({
@@ -144,7 +144,7 @@ function RequestForm({ perk, again, onSent }: { perk: PerkBody; again: boolean; 
             ...(idea && { ideaId: idea.value }),
             ...(questions.length > 0 && {
               answers: Object.fromEntries(
-                questions.map((q) => [q.id, answerOf(q, held[q.id]!)] as const).filter(([, a]) => a !== ""),
+                questions.map((q) => [q.id, answerOf(q, held[q.id] ?? empty)] as const).filter(([, a]) => a !== ""),
               ),
             }),
           },
@@ -178,7 +178,7 @@ function RequestForm({ perk, again, onSent }: { perk: PerkBody; again: boolean; 
         setError(purposeMissing ? "Bạn ghi ngắn bạn sẽ dùng perk để làm gì." : "")
         const firstWrong = questions.find((q) => problems[q.id])
         if (purposeMissing || firstWrong) {
-          const target = purposeMissing ? "perk-purpose" : `perk-q-${firstWrong!.id}`
+          const target = purposeMissing ? "perk-purpose" : focusTargetId(firstWrong!, held[firstWrong!.id] ?? empty)
           document.getElementById(target)?.focus()
           return
         }
@@ -232,7 +232,7 @@ function RequestForm({ perk, again, onSent }: { perk: PerkBody; again: boolean; 
           <QuestionField
             key={q.id}
             question={q}
-            held={held[q.id]!}
+            held={held[q.id] ?? empty}
             problem={checked ? problems[q.id]! : ""}
             onChange={(next) => setHeld((h) => ({ ...h, [q.id]: next }))}
           />
@@ -244,4 +244,14 @@ function RequestForm({ perk, again, onSent }: { perk: PerkBody; again: boolean; 
       </Button>
     </form>
   )
+}
+
+function focusTargetId(question: Question, held: Held): string {
+  const id = `perk-q-${question.id}`
+  if (question.type === "choice" && held.text === OTHER) return `${id}-other`
+  if (question.type === "choices") {
+    if (held.otherChosen) return `${id}-other`
+    return (question.options ?? []).length > 0 ? `${id}-0` : `${id}-other-chosen`
+  }
+  return id
 }
