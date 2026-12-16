@@ -40,6 +40,7 @@ export type AdminPerkBody = {
   sortOrder: number;
   status: 'active' | 'coming_soon' | 'archived';
   steps: Array<string> | null;
+  submittedByName?: string;
   terms: string;
   termsUrl: string;
 };
@@ -159,6 +160,14 @@ export type CreateIdeaRequest = {
 export type DecidePerkRequestRequest = {
   /**
    * For the requester
+   */
+  note?: string;
+  status: 'approved' | 'declined';
+};
+
+export type DecidePerkSubmissionRequest = {
+  /**
+   * For the submitter; required to decline
    */
   note?: string;
   status: 'approved' | 'declined';
@@ -411,6 +420,10 @@ export type PerkBody = {
    * How to claim it, in order
    */
   steps: Array<string> | null;
+  /**
+   * The display name of the member who submitted the perk; none when an admin added it or the member has no display name
+   */
+  submittedByName?: string;
   terms: string;
   /**
    * An https address of the full terms; empty for none
@@ -487,6 +500,38 @@ export type PerkRequesterBody = {
 
 export type PerkRequestsBody = {
   items: Array<PerkRequestBody> | null;
+};
+
+export type PerkSubmissionBody = {
+  /**
+   * The reason of a decline, or a note with an approval
+   */
+  adminNote: string;
+  category: string;
+  createdAt: string;
+  decidedAt?: string;
+  description: string;
+  id: string;
+  name: string;
+  offer: string;
+  /**
+   * The coming_soon perk the approval made, while it exists
+   */
+  perkId?: string;
+  status: 'pending' | 'approved' | 'declined';
+  /**
+   * Who submitted it; for admins only
+   */
+  submitter?: PerkRequesterBody;
+  /**
+   * For admins; the submitter reads their own
+   */
+  submitterNote: string;
+  termsUrl: string;
+};
+
+export type PerkSubmissionsBody = {
+  items: Array<PerkSubmissionBody> | null;
 };
 
 export type PerkSummaryBody = {
@@ -731,6 +776,33 @@ export type SimilarBody = {
   status: 'new' | 'under_review' | 'planned' | 'in_progress' | 'done';
   title: string;
   voteCount: number;
+};
+
+export type SubmitPerkRequest = {
+  /**
+   * "Nhóm"
+   */
+  category?: string;
+  /**
+   * "Mô tả ngắn"
+   */
+  description?: string;
+  /**
+   * "Tên nhà cung cấp / perk"
+   */
+  name: string;
+  /**
+   * "Ưu đãi", such as "Miễn phí 3 tháng"
+   */
+  offer: string;
+  /**
+   * "Ghi chú cho quản trị viên", read by admins only
+   */
+  submitterNote?: string;
+  /**
+   * "Liên kết ưu đãi", an https address
+   */
+  termsUrl: string;
 };
 
 export type Violation = {
@@ -1262,6 +1334,60 @@ export type DecidePerkRequestResponses = {
 };
 
 export type DecidePerkRequestResponse = DecidePerkRequestResponses[keyof DecidePerkRequestResponses];
+
+export type ListPerkSubmissionsData = {
+  body?: never;
+  path?: never;
+  query?: {
+    status?: 'pending' | 'approved' | 'declined';
+  };
+  url: '/admin/perk-submissions';
+};
+
+export type ListPerkSubmissionsErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type ListPerkSubmissionsError = ListPerkSubmissionsErrors[keyof ListPerkSubmissionsErrors];
+
+export type ListPerkSubmissionsResponses = {
+  /**
+   * OK
+   */
+  200: PerkSubmissionsBody;
+};
+
+export type ListPerkSubmissionsResponse = ListPerkSubmissionsResponses[keyof ListPerkSubmissionsResponses];
+
+export type DecidePerkSubmissionData = {
+  body: DecidePerkSubmissionRequest;
+  path: {
+    submissionId: string;
+  };
+  query?: never;
+  url: '/admin/perk-submissions/{submissionId}/decision';
+};
+
+export type DecidePerkSubmissionErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type DecidePerkSubmissionError = DecidePerkSubmissionErrors[keyof DecidePerkSubmissionErrors];
+
+export type DecidePerkSubmissionResponses = {
+  /**
+   * OK
+   */
+  200: PerkSubmissionBody;
+};
+
+export type DecidePerkSubmissionResponse = DecidePerkSubmissionResponses[keyof DecidePerkSubmissionResponses];
 
 export type ListAdminPerksData = {
   body?: never;
@@ -2176,6 +2302,56 @@ export type ListMyPerkRequestsResponses = {
 };
 
 export type ListMyPerkRequestsResponse = ListMyPerkRequestsResponses[keyof ListMyPerkRequestsResponses];
+
+export type SubmitPerkData = {
+  body: SubmitPerkRequest;
+  path?: never;
+  query?: never;
+  url: '/perks/submissions';
+};
+
+export type SubmitPerkErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type SubmitPerkError = SubmitPerkErrors[keyof SubmitPerkErrors];
+
+export type SubmitPerkResponses = {
+  /**
+   * Created
+   */
+  201: PerkSubmissionBody;
+};
+
+export type SubmitPerkResponse = SubmitPerkResponses[keyof SubmitPerkResponses];
+
+export type ListMyPerkSubmissionsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/perks/submissions/mine';
+};
+
+export type ListMyPerkSubmissionsErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type ListMyPerkSubmissionsError = ListMyPerkSubmissionsErrors[keyof ListMyPerkSubmissionsErrors];
+
+export type ListMyPerkSubmissionsResponses = {
+  /**
+   * OK
+   */
+  200: PerkSubmissionsBody;
+};
+
+export type ListMyPerkSubmissionsResponse = ListMyPerkSubmissionsResponses[keyof ListMyPerkSubmissionsResponses];
 
 export type GetPerkData = {
   body?: never;

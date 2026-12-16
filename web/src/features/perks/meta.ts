@@ -8,7 +8,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-import type { PerkBody, PerkRequestBody } from "@/api/generated"
+import type { PerkBody, PerkRequestBody, PerkSubmissionBody } from "@/api/generated"
 
 // Categories are free text in admin; the owner picked one lucide icon for each known name (2026-12-16), Gift for the
 // rest.
@@ -58,4 +58,13 @@ export const requestKindLabels: Record<RequestKind, string> = {
 export function requestStatusLabel(request: Pick<PerkRequestBody, "status" | "kind">): string {
   if (request.status === "pending" && request.kind === "preregister") return "Đã đăng ký trước"
   return requestStatusLabels[request.status]
+}
+
+export type SubmissionStatus = PerkSubmissionBody["status"]
+
+// A member's submission's state, in the words of issue #56's approved design.
+export const submissionStatusLabels: Record<SubmissionStatus, string> = {
+  pending: "Chờ duyệt",
+  approved: "Đã duyệt",
+  declined: "Từ chối",
 }

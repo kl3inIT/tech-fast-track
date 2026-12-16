@@ -14,7 +14,9 @@ const (
 	ResourceSiteSettings  = "site_settings"
 	ResourcePerk          = "perk"
 	ResourcePerkRequest   = "perk_request"
-	SingletonID           = "current"
+	// ResourcePerkSubmission is a perk a member submitted.
+	ResourcePerkSubmission = "perk_submission"
+	SingletonID            = "current"
 )
 
 // Change is one setting changed, named as the API names it, with its value
@@ -190,6 +192,23 @@ type PerkRequestsExported struct {
 
 func (PerkRequestsExported) action() string { return "perk.export_requests" }
 
+// PerkSubmissionApproved is a member's submission approved into the
+// coming_soon perk it names.
+type PerkSubmissionApproved struct {
+	PerkID string `json:"perkId"`
+	Note   string `json:"note,omitempty"`
+}
+
+func (PerkSubmissionApproved) action() string { return "perk.submission_approved" }
+
+// PerkSubmissionDeclined is a member's submission declined, with the reason
+// the submitter is told.
+type PerkSubmissionDeclined struct {
+	Note string `json:"note"`
+}
+
+func (PerkSubmissionDeclined) action() string { return "perk.submission_declined" }
+
 // catalog is every action above; a type added there is added here, which
 // TestCatalog checks for shape and uniqueness.
 var catalog = []Action{
@@ -213,6 +232,8 @@ var catalog = []Action{
 	PerkLogoChanged{},
 	PerkRequestDecided{},
 	PerkRequestsExported{},
+	PerkSubmissionApproved{},
+	PerkSubmissionDeclined{},
 }
 
 // ActionNames are the names of the catalog, as events record them.
