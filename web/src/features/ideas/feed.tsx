@@ -71,6 +71,16 @@ export function Feed({ feed, enabled, filtered, onClearFilters, onPost, onPostFr
   }
 
   const ideas = query.data.pages.flatMap((page) => page.items ?? [])
+  // Previous query had no items: show skeletons instead of reusing an empty state (and its CTA) for a new query.
+  if (ideas.length === 0 && query.isPlaceholderData) {
+    return (
+      <div className="flex flex-col gap-3" aria-busy="true" aria-label="Đang tải ý tưởng">
+        {[0, 1, 2, 3].map((i) => (
+          <IdeaCardSkeleton key={i} />
+        ))}
+      </div>
+    )
+  }
   const total = query.data.pages[0]?.facets?.total
   const isLoading = query.isFetching && query.isPlaceholderData && !isFetchingNextPage
 

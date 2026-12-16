@@ -21,6 +21,19 @@ async function shot(page: Page, info: TestInfo, name: string, fullPage = true) {
   })
 }
 
+// Viewport-sized screenshot (1440x900 desktop, 390x844 phone) for PR evidence.
+async function viewportShot(page: Page, info: TestInfo, name: string, clipY?: number) {
+  const viewport = page.viewportSize()!
+  await page.screenshot({
+    path: `test-results/screens/${info.project.name}-${name}.png`,
+    fullPage: clipY !== undefined,
+    ...(clipY !== undefined
+      ? { clip: { x: 0, y: Math.max(0, Math.round(clipY)), width: viewport.width, height: viewport.height } }
+      : {}),
+    animations: "disabled",
+  })
+}
+
 // A frame of a short recording of one element, for the pull request's GIFs.
 async function frame(target: Locator, info: TestInfo, name: string, n: number) {
   await target.screenshot({
@@ -566,7 +579,8 @@ test("the feed shows a Xem thêm button that loads the next page and disappears 
   await expect(feed.getByTestId("idea-card")).toHaveCount(10)
   const more = page.getByRole("button", { name: "Xem thêm" })
   await expect(more).toBeVisible()
-  await shot(page, info, "feed-load-more")
+  const moreBox = await more.boundingBox()
+  await viewportShot(page, info, "feed-load-more", moreBox!.y + moreBox!.height + 40 - page.viewportSize()!.height)
 
   // Focus without scrolling so the sentinel does not race the keyboard activation of Xem thêm.
   await more.evaluate((el) =>
@@ -595,7 +609,8 @@ test("the feed shows per-status counts in the filter panel and announces the tot
   const plannedPill = page.getByRole("button", { name: /^Đã lên kế hoạch \d+$/ })
   await expect(newPill).toBeVisible()
   await expect(plannedPill).toBeVisible()
-  await shot(page, info, "feed-status-counts")
+  if (info.project.name === "desktop") await newPill.scrollIntoViewIfNeeded()
+  await viewportShot(page, info, "feed-status-counts")
 
   await plannedPill.click()
   await expect(page).toHaveURL(/status=planned/)
@@ -637,7 +652,8 @@ test("the feed keeps the previous list dimmed with a loading bar while filtering
   await expect(page.getByTestId("idea-card-skeleton")).toHaveCount(0)
   await expect(feed.getByTestId("idea-card").first()).toHaveText(firstTitle!)
   await page.waitForTimeout(200)
-  await shot(page, info, "feed-filtering")
+  await feed.getByTestId("idea-card").first().scrollIntoViewIfNeeded()
+  await viewportShot(page, info, "feed-filtering")
 
   release()
   await expect(region).toHaveAttribute("aria-busy", "false")
@@ -655,7 +671,8 @@ test("a search with no hits offers to open the composer prefilled with the query
   await expect(empty).toContainText(`Không có ý tưởng nào khớp “${query}”.`)
   const createBtn = empty.getByRole("button", { name: "Đăng ý tưởng này" })
   await expect(createBtn).toBeVisible()
-  await shot(page, info, "feed-search-empty")
+  await empty.scrollIntoViewIfNeeded()
+  await viewportShot(page, info, "feed-search-empty")
 
   await createBtn.click()
   const titleInput = page.getByRole("textbox", { name: "Tên ý tưởng, ngắn gọn" })
@@ -764,7 +781,8 @@ test("a failed next-page fetch keeps loaded items and shows a retry under them",
   const nextError = page.getByTestId("feed-next-page-error")
   await expect(nextError).toBeVisible()
   await expect(feed.getByTestId("idea-card")).toHaveCount(10)
-  await shot(page, info, "feed-next-page-error")
+  await nextError.scrollIntoViewIfNeeded()
+  await viewportShot(page, info, "feed-next-page-error")
 
   failSecondPage = false
   await nextError.getByRole("button", { name: "Thử lại" }).click()
