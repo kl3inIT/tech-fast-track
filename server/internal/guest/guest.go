@@ -166,7 +166,7 @@ func (s *Service) Reroll(ctx context.Context) (Guest, []http.Cookie, error) {
 // any signed-in member's display name). Earlier posts keep the name they were
 // written under.
 func (s *Service) SetNickname(ctx context.Context, raw string) (Guest, []http.Cookie, error) {
-	name := strings.TrimSpace(raw)
+	name := strings.TrimSpace(stripFormat(raw))
 	n := utf8.RuneCountInString(name)
 
 	if !utf8.ValidString(name) || n < minNicknameRunes || n > maxNicknameRunes || strings.ContainsFunc(name, unicode.IsControl) {

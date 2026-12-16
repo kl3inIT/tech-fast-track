@@ -46,7 +46,11 @@ export type AdminPerksBody = {
 
 export type AuthorBody = {
   /**
-   * member: an account by name and team; nickname: an animal nickname
+   * True when written without a signed-in account
+   */
+  guest: boolean;
+  /**
+   * member: an account by name and team; nickname: an animal or chosen nickname
    */
   kind: 'member' | 'nickname';
   name: string;

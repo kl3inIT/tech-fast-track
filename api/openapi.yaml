@@ -100,8 +100,11 @@ components:
     AuthorBody:
       additionalProperties: false
       properties:
+        guest:
+          description: True when written without a signed-in account
+          type: boolean
         kind:
-          description: "member: an account by name and team; nickname: an animal nickname"
+          description: "member: an account by name and team; nickname: an animal or chosen nickname"
           enum:
             - member
             - nickname
@@ -115,6 +118,7 @@ components:
         - kind
         - name
         - team
+        - guest
       type: object
     ChallengeBody:
       additionalProperties: false

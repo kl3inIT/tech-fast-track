@@ -44,7 +44,7 @@ export function AuthorName({ author, className }: { author: AuthorBody; classNam
           <span className="font-normal text-muted-foreground"> · {author.team}</span>
         )}
       </span>
-      {author.kind === "nickname" && (
+      {author.guest && (
         <Badge variant="outline" className="h-4.5 px-1.5 text-[11px] font-normal text-muted-foreground">
           Khách
         </Badge>

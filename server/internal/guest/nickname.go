@@ -29,15 +29,27 @@ var reservedNames = map[string]struct{}{
 	"fast track":    {},
 }
 
+// stripFormat removes Unicode format characters (category Cf, such as
+// zero-width spaces) so they cannot bypass reserved or member name checks.
+func stripFormat(text string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+
+		return r
+	}, text)
+}
+
 // foldName normalizes a display name for case-, accent- and space-insensitive
-// matching: NFKC/NFD with combining marks dropped, đ written as d, lowercased,
-// and repeated whitespace collapsed.
+// matching: format characters dropped, NFKC/NFD with combining marks dropped,
+// đ written as d, lowercased, and repeated whitespace collapsed.
 func foldName(text string) string {
 	var b strings.Builder
 
 	for _, r := range norm.NFD.String(strings.ToLower(norm.NFKC.String(text))) {
 		switch {
-		case unicode.Is(unicode.Mn, r):
+		case unicode.Is(unicode.Mn, r), unicode.Is(unicode.Cf, r):
 		case r == 'đ':
 			b.WriteRune('d')
 		default:

@@ -442,9 +442,7 @@ export function Composer({ challenges, defaultChallengeId, openSignal }: Compose
                       )}
                     </div>
                   )}
-                  <p className="text-xs text-muted-foreground">
-                    Bạn chưa đăng nhập nên bài sẽ hiện dưới tên bạn chọn hoặc tên con vật.
-                  </p>
+                  <p className="text-xs text-muted-foreground">Bài sẽ hiện dưới tên này.</p>
                 </div>
               )}
               <div className="ms-auto flex items-center gap-2">
