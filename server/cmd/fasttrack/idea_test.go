@@ -944,6 +944,96 @@ func checkMemberAnonymousRevealAndRefusals(
 	}
 }
 
+// checkMemberAnonymousNicknameLazy: voting, posting named ideas and posting
+// named comments create no guest_account_nicknames row; an anonymous idea or
+// anonymous comment creates one.
+func checkMemberAnonymousNicknameLazy(t *testing.T, svc service) {
+	t.Helper()
+
+	seedAuth := http.Header{forwardedFor: {"203.0.113.84"}}
+	target := postIdea(t, svc, seedAuth, map[string]any{keyTitle: "Ý tưởng để bình chọn " + token()})
+
+	s := signIn(t, svc, "lazy.member."+token()+"@example.com")
+	auth := bearer(s.Token)
+	auth.Set(forwardedFor, "203.0.113.85")
+
+	send(t, http.MethodPut, svc.api+"/accounts/me", auth, profileBody("Phạm Gia Huy", "Nhóm Sản phẩm")).
+		decode(t, http.StatusOK, &struct{}{})
+
+	// Voting, unvoting, a named idea and a named comment must not create an account nickname row.
+	send(t, http.MethodPut, svc.api+"/ideas/"+target.ID+"/vote", auth, nil).decode(t, http.StatusOK, &struct{}{})
+	send(t, http.MethodDelete, svc.api+"/ideas/"+target.ID+"/vote", auth, nil).decode(t, http.StatusOK, &struct{}{})
+	assertAccountNicknameRows(t, svc, s.Account.ID, 0, "after vote/unvote")
+
+	named := postIdea(t, svc, auth, map[string]any{keyTitle: "Ý tưởng hiện tên " + token()})
+	if named.Author.Kind != "member" || named.Author.Name != "Phạm Gia Huy" {
+		t.Errorf("named idea author = %+v, want member Phạm Gia Huy", named.Author)
+	}
+
+	var namedComment commentResp
+
+	send(t, http.MethodPost, svc.api+"/ideas/"+target.ID+"/comments", auth, map[string]any{
+		keyBody: "Bình luận hiện tên",
+	}).decode(t, http.StatusCreated, &namedComment)
+
+	if namedComment.Author.Kind != "member" || namedComment.Author.Name != "Phạm Gia Huy" {
+		t.Errorf("named comment author = %+v, want member Phạm Gia Huy", namedComment.Author)
+	}
+
+	assertAccountNicknameRows(t, svc, s.Account.ID, 0, "after named idea and comment")
+	assertGuestNickname(t, svc, auth, false, "")
+
+	// An anonymous idea creates the account's nickname row.
+	anonIdea := postIdea(t, svc, auth, map[string]any{keyTitle: "Ý tưởng ẩn danh " + token(), keyAnonymous: true})
+	if anonIdea.Author.Kind != kindNickname || anonIdea.Author.Name == "" || anonIdea.Author.Guest {
+		t.Errorf("anonymous idea author = %+v, want non-guest nickname", anonIdea.Author)
+	}
+
+	assertAccountNicknameRows(t, svc, s.Account.ID, 1, "after anonymous idea")
+	assertGuestNickname(t, svc, auth, true, anonIdea.Author.Name)
+
+	// A second member whose first anonymous write is a comment also gets one row lazily.
+	s2 := signIn(t, svc, "lazy.commenter."+token()+"@example.com")
+	auth2 := bearer(s2.Token)
+	auth2.Set(forwardedFor, "203.0.113.86")
+
+	var anonComment commentResp
+
+	send(t, http.MethodPost, svc.api+"/ideas/"+target.ID+"/comments", auth2, map[string]any{
+		keyBody: "Bình luận ẩn danh đầu tiên", keyAnonymous: true,
+	}).decode(t, http.StatusCreated, &anonComment)
+
+	if anonComment.Author.Kind != kindNickname || anonComment.Author.Name == "" || anonComment.Author.Guest {
+		t.Errorf("anonymous comment author = %+v, want non-guest nickname", anonComment.Author)
+	}
+
+	assertAccountNicknameRows(t, svc, s2.Account.ID, 1, "after anonymous comment")
+}
+
+func assertAccountNicknameRows(t *testing.T, svc service, accountID string, want int, phase string) {
+	t.Helper()
+
+	const q = "SELECT count(*) FROM guest_account_nicknames WHERE account_id = $1"
+	if n := countRows(t, svc, q, accountID); n != want {
+		t.Errorf("%s: %d guest_account_nicknames rows, want %d", phase, n, want)
+	}
+}
+
+func assertGuestNickname(t *testing.T, svc service, auth http.Header, wantExists bool, wantName string) {
+	t.Helper()
+
+	var g struct {
+		Exists   bool   `json:"exists"`
+		Nickname string `json:"nickname"`
+	}
+
+	send(t, http.MethodGet, svc.api+"/guest", auth, nil).decode(t, http.StatusOK, &g)
+
+	if g.Exists != wantExists || g.Nickname != wantName {
+		t.Errorf("GET /guest = %+v, want exists=%v nickname=%q", g, wantExists, wantName)
+	}
+}
+
 // checkIdeaLimitPerNetwork: one network posting more ideas than its limit
 // in an hour is refused with a wait; another network is not.
 func checkIdeaLimitPerNetwork(t *testing.T, svc service) {

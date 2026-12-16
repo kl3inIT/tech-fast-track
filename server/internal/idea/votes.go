@@ -28,7 +28,7 @@ func (s *Service) changeVote(ctx context.Context, id uuid.UUID, up bool) (int, [
 		return 0, nil, err
 	}
 
-	w, err := s.writerOf(ctx)
+	w, err := s.writerOf(ctx, false)
 	if err != nil {
 		return 0, nil, err
 	}

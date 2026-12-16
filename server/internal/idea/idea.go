@@ -450,7 +450,7 @@ type writer struct {
 	cookies  []http.Cookie
 }
 
-func (s *Service) writerOf(ctx context.Context) (writer, error) {
+func (s *Service) writerOf(ctx context.Context, anonymous bool) (writer, error) {
 	g, cookies, err := s.guests.Ensure(ctx)
 	if err != nil {
 		return writer{}, err
@@ -460,12 +460,14 @@ func (s *Service) writerOf(ctx context.Context) (writer, error) {
 	if c, ok := platform.CallerFrom(ctx); ok {
 		w.account = &c.AccountID
 
-		nick, _, err := s.guests.EnsureNickname(ctx)
-		if err != nil {
-			return writer{}, err
-		}
+		if anonymous {
+			nick, _, err := s.guests.EnsureNickname(ctx)
+			if err != nil {
+				return writer{}, err
+			}
 
-		w.nickname = nick
+			w.nickname = nick
+		}
 	}
 
 	return w, nil
@@ -488,7 +490,7 @@ func (s *Service) Create(ctx context.Context, d Draft) (Idea, []http.Cookie, err
 		return Idea{}, nil, err
 	}
 
-	w, err := s.writerOf(ctx)
+	w, err := s.writerOf(ctx, d.Anonymous)
 	if err != nil {
 		return Idea{}, nil, err
 	}
