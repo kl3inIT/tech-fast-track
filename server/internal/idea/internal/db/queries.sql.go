@@ -790,20 +790,26 @@ const stats = `-- name: Stats :one
 SELECT
     (SELECT count(*) FROM idea_ideas WHERE hidden_at IS NULL)::integer AS ideas,
     (SELECT coalesce(sum(vote_count), 0) FROM idea_ideas WHERE hidden_at IS NULL)::integer AS upvotes,
-    (SELECT count(DISTINCT j.account_id) FROM idea_joins j JOIN idea_ideas i ON i.id = j.idea_id
-     WHERE i.hidden_at IS NULL)::integer AS joined
+    -- People who posted a visible idea (Kaggle's "Participants": entered and
+    -- submitted). Guest ideas from a browser that later posted signed in belong
+    -- to that account, so a guest who signs in is counted once.
+    (SELECT count(DISTINCT coalesce(i.author_account_id, (
+         SELECT s.author_account_id FROM idea_ideas s
+         WHERE s.author_guest_id = i.author_guest_id AND s.author_account_id IS NOT NULL
+         LIMIT 1), i.author_guest_id))
+     FROM idea_ideas i WHERE i.hidden_at IS NULL)::integer AS participants
 `
 
 type StatsRow struct {
-	Ideas   int32
-	Upvotes int32
-	Joined  int32
+	Ideas        int32
+	Upvotes      int32
+	Participants int32
 }
 
 func (q *Queries) Stats(ctx context.Context) (StatsRow, error) {
 	row := q.db.QueryRow(ctx, stats)
 	var i StatsRow
-	err := row.Scan(&i.Ideas, &i.Upvotes, &i.Joined)
+	err := row.Scan(&i.Ideas, &i.Upvotes, &i.Participants)
 	return i, err
 }
 

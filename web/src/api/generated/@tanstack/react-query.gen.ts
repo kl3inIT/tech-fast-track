@@ -975,7 +975,7 @@ export const listSimilarIdeasOptions = (options?: Options<ListSimilarIdeasData>)
 export const getIdeaStatsQueryKey = (options?: Options<GetIdeaStatsData>) => createQueryKey('getIdeaStats', options);
 
 /**
- * The headline numbers: ideas, upvotes, people who joined one
+ * The headline numbers: ideas, upvotes, people who posted one
  */
 export const getIdeaStatsOptions = (options?: Options<GetIdeaStatsData>) => queryOptions<GetIdeaStatsResponse2, GetIdeaStatsError, GetIdeaStatsResponse2, ReturnType<typeof getIdeaStatsQueryKey>>({
   queryFn: async ({ queryKey, signal }) => {

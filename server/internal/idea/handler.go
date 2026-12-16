@@ -260,12 +260,12 @@ func registerReads(api huma.API, s *Service) {
 func registerNumbers(api huma.API, s *Service) {
 	huma.Register(api, huma.Operation{
 		OperationID: "getIdeaStats", Method: http.MethodGet, Path: "/ideas/stats",
-		Summary: "The headline numbers: ideas, upvotes, people who joined one", Tags: tags,
+		Summary: "The headline numbers: ideas, upvotes, people who posted one", Tags: tags,
 	}, func(ctx context.Context, _ *struct{}) (*struct {
 		Body struct {
-			Ideas   int `json:"ideas"`
-			Upvotes int `json:"upvotes"`
-			Joined  int `json:"joined" doc:"People who want to join at least one idea"`
+			Ideas        int `json:"ideas"`
+			Upvotes      int `json:"upvotes"`
+			Participants int `json:"participants" doc:"People who posted at least one visible idea, guests included"`
 		}
 	}, error,
 	) {
@@ -276,12 +276,12 @@ func registerNumbers(api huma.API, s *Service) {
 
 		out := &struct {
 			Body struct {
-				Ideas   int `json:"ideas"`
-				Upvotes int `json:"upvotes"`
-				Joined  int `json:"joined" doc:"People who want to join at least one idea"`
+				Ideas        int `json:"ideas"`
+				Upvotes      int `json:"upvotes"`
+				Participants int `json:"participants" doc:"People who posted at least one visible idea, guests included"`
 			}
 		}{}
-		out.Body.Ideas, out.Body.Upvotes, out.Body.Joined = st.Ideas, st.Upvotes, st.Joined
+		out.Body.Ideas, out.Body.Upvotes, out.Body.Participants = st.Ideas, st.Upvotes, st.Participants
 
 		return out, nil
 	})
