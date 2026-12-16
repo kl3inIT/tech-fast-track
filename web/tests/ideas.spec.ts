@@ -461,7 +461,13 @@ test("a fresh guest sees the guest helper line in the comment box", async ({ pag
 test("a signed-in member chooses an anonymous display name and posts without the Khách badge", async ({
   page,
 }, info) => {
-  await signIn(page, info, "Phạm Gia Bảo")
+  const email = `bao.${info.project.name}.${Date.now().toString(36)}@example.com`
+  await signInByApi(page.request, email)
+  const profile = await page.request.put("/api/accounts/me", {
+    data: { displayName: "Phạm Gia Bảo", team: "Nhóm Sản phẩm" },
+  })
+  expect(profile.ok(), await profile.text()).toBe(true)
+  await page.goto("/")
 
   const composer = page.getByTestId("composer")
   await openComposer(page)
