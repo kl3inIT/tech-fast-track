@@ -354,7 +354,7 @@ export type MemberBody = {
   accountId: string;
   joinedAt: string;
   /**
-   * Empty until the person sets it
+   * The display name, or the email's part before @ until the person sets one
    */
   name: string;
   team: string;

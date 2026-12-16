@@ -140,12 +140,14 @@ func checkContent(texts ...string) error {
 			return err
 		}
 
-		joined := " " + strings.Join(words(text), " ") + " "
-		folded := fold(joined)
+		for _, oneAsL := range []bool{false, true} {
+			joined := " " + strings.Join(words(text, oneAsL), " ") + " "
+			folded := fold(joined)
 
-		for _, w := range blockedWords {
-			if w.pattern.MatchString(joined) || (w.folded && w.pattern.MatchString(folded)) {
-				return ErrProfanity
+			for _, w := range blockedWords {
+				if w.pattern.MatchString(joined) || (w.folded && w.pattern.MatchString(folded)) {
+					return ErrProfanity
+				}
 			}
 		}
 	}
@@ -181,8 +183,10 @@ func checkNumbers(text string) error {
 		// contact or ID word (e.g. "sđt0912345678", "CCCD0010.92.00.1234").
 		// Anything after the first break in the run is checked as usual.
 		idPrefixed := hasIDPrefix(text[:loc[0]])
+		codeGoesOn := false
+
 		if isLetterCodePrefix(text[:loc[0]], run) {
-			run = trimLetterCode(run)
+			run, codeGoesOn = trimLetterCode(run)
 			if run == "" {
 				continue
 			}
@@ -190,13 +194,15 @@ func checkNumbers(text string) error {
 			idPrefixed = false
 		}
 
-		for _, part := range splitParts(run) {
+		for i, part := range splitParts(run) {
 			err := checkSegment(part, idPrefixed)
 			if errors.Is(err, ErrPhone) {
 				return err
 			}
 
-			id = id || err != nil
+			// Digits right after "HD001-" are the rest of the code; only a
+			// phone there is refused ("SP01-0912345678").
+			id = id || (err != nil && (!codeGoesOn || i != 0))
 		}
 	}
 
@@ -389,21 +395,24 @@ func isLetterCodePrefix(before, run string) bool {
 
 // trimLetterCode drops the leading code token stuck to a letter prefix
 // (digits with optional internal dots) and returns the remainder from the
-// first space, hyphen, slash, bracket or "+" break.
-func trimLetterCode(run string) string {
+// first space, hyphen, slash, bracket or "+" break, and whether a bare hyphen
+// joins the remainder to the code.
+func trimLetterCode(run string) (string, bool) {
 	for i, r := range run {
 		if (r >= '0' && r <= '9') || r == '.' {
 			continue
 		}
 
 		if r == '/' || r == '-' {
-			return run[i+1:]
+			rest := run[i+1:]
+
+			return rest, r == '-' && rest != "" && isDigit(rest[0])
 		}
 
-		return run[i:]
+		return run[i:], false
 	}
 
-	return ""
+	return "", false
 }
 
 // splitParts splits a digit run on operator/range breaks and parenthesis
@@ -793,8 +802,10 @@ func isDigit(c byte) bool {
 }
 
 // leet reads digits and symbols written for letters, from obscenity's
-// resolve-leetspeak dictionary. '1' maps only to 'i' (not 'l') so product
-// codes like "VC1" and spaced tokens like "c 1 m" and "s 1 u t" stay allowed.
+// resolve-leetspeak dictionary. '1' maps to 'i'; as better_profanity's
+// CHARS_MAPPING also reads it as 'l', it does so only inside a word, before a
+// letter ("s1ut"), so product codes like "VC1" and spaced tokens like "c 1 m"
+// and "s 1 u t" stay allowed.
 var leet = map[rune]rune{
 	'4': 'a', '@': 'a', '3': 'e', '6': 'g', '1': 'i', '0': 'o',
 	'5': 's', '$': 's', '7': 't', '2': 'z',
@@ -810,7 +821,7 @@ type singleTok struct {
 // a masked spelling on the list matches; in a word with a letter, leetspeak
 // is read as letters; letters written one by one ("v.c.l", "đ m", "v c 1")
 // are joined, but not across a slash ("đ/m", "d/m/yyyy").
-func words(text string) []string {
+func words(text string, oneAsL bool) []string {
 	text = strings.ReplaceAll(strings.ToLower(norm.NFC.String(text)), "/", " / ")
 	fields := strings.FieldsFunc(text, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.Is(unicode.Mn, r) && r != '*' && r != '@' && r != '$' && r != '/'
@@ -845,7 +856,7 @@ func words(text string) []string {
 
 		flush()
 
-		out = append(out, readLeet(f))
+		out = append(out, readLeet(f, oneAsL))
 	}
 
 	flush()
@@ -916,18 +927,32 @@ func appendRun(out []string, run []singleTok) []string {
 	return out
 }
 
-func readLeet(word string) string {
+func readLeet(word string, oneAsL bool) string {
 	if !strings.ContainsFunc(word, unicode.IsLetter) {
 		return word
 	}
 
-	return strings.Map(func(r rune) rune {
-		if l, ok := leet[r]; ok {
-			return l
+	runes := []rune(word)
+	for i, r := range runes {
+		if r == '1' && oneAsL && beforeLetter(runes[i+1:]) {
+			runes[i] = 'l'
+		} else if l, ok := leet[r]; ok {
+			runes[i] = l
 		}
+	}
 
-		return r
-	}, word)
+	return string(runes)
+}
+
+// beforeLetter reports whether the next rune that is not a '1' is a letter.
+func beforeLetter(rest []rune) bool {
+	for _, r := range rest {
+		if r != '1' {
+			return unicode.IsLetter(r)
+		}
+	}
+
+	return false
 }
 
 // fold removes Vietnamese diacritics and writes đ as d.

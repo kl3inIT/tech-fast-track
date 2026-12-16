@@ -210,8 +210,7 @@ test("the perks page shows skeleton cards while it loads, and its empty states",
     await route.continue()
   })
   try {
-    await page.goto("/perks")
-    await perksRequest
+    await Promise.all([perksRequest, page.goto("/perks")])
     await expect(page.getByTestId("perk-card")).toHaveCount(0)
     await shot(page, info, "perks-loading")
   } finally {

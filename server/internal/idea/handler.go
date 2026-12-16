@@ -73,7 +73,7 @@ func bodyOfIdea(i Idea) IdeaBody {
 
 type memberBody struct {
 	AccountID uuid.UUID `json:"accountId"`
-	Name      string    `json:"name" doc:"Empty until the person sets it"`
+	Name      string    `json:"name" doc:"The display name, or the email's part before @ until the person sets one"`
 	Team      string    `json:"team"`
 	JoinedAt  time.Time `json:"joinedAt"`
 }

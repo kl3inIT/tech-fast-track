@@ -124,6 +124,11 @@ var contentCases = []struct {
 	{"b1tch", ErrProfanity},
 	{"đ*t", ErrProfanity},
 	{"đ * t", ErrProfanity},
+	// A 1 written for l inside a word (#33).
+	{"1ồn", ErrProfanity},
+	{"s1ut", ErrProfanity},
+	{"bu11shit", ErrProfanity},
+	{"c1m", ErrProfanity},
 	// Two phones joined without spaces and phone after bare-hyphen letter code (#29).
 	{"0912345678/0987654321", ErrPhone},
 	{"0912345678-0987654321", ErrPhone},
@@ -192,6 +197,7 @@ var contentCases = []struct {
 	{"c 1 m", nil},
 	{"s 1 u t", nil},
 	{"d * t", nil},
+	{"Virus H1N1, bằng lái A1, 1st, 1m2 đất, C1M2", nil},
 	// Known gaps (#29): kept allowed to avoid false positives on product codes,
 	// "c 1 m" / "s 1 u t", and real dates next to numbers.
 	{"v c 1", nil},
@@ -236,6 +242,10 @@ var contentCases = []struct {
 	{"SKU AB123456789012", nil},
 	{"Mã vận đơn GHN0912345678", nil},
 	{"Mã tra cứu HD0987654321", nil},
+	// A letter code that goes on after a hyphen is one code, not an ID (#33).
+	{"Hóa đơn HD001-092001234", nil},
+	{"Mã đơn DH2026-123456789", nil},
+	{"Mã đơn INV2026-000123456", nil},
 	// Years or numbers ending in 84 next to amounts.
 	{"năm 2084 / 912.345.678", nil},
 	{"Số 84 - 912.345.678", nil},

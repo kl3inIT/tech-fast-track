@@ -301,6 +301,19 @@ func (s *Service) assembleSubmissions(ctx context.Context, rows []db.PerkSubmiss
 // trackingParams only tell where a visitor came from, never which page.
 var trackingParams = []string{"fbclid", "gclid", "msclkid", "mc_cid", "mc_eid", "igshid"}
 
+// hostKey is the host without case or a leading www., with its port unless
+// it is the scheme's default, which new URL() drops.
+func hostKey(u *url.URL) string {
+	host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	if port := u.Port(); host != "" && port != "" && port != defaultPorts[u.Scheme] {
+		host += ":" + port
+	}
+
+	return host
+}
+
+var defaultPorts = map[string]string{"http": "80", "https": "443"}
+
 // linkKey reduces a link to what tells two links of one page apart, empty for
 // no http(s) link: the scheme, the host's case and a leading www., trailing
 // slashes, the fragment, tracking parameters and the order of the others do
@@ -311,13 +324,9 @@ func linkKey(raw string) string {
 		return ""
 	}
 
-	host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	host := hostKey(u)
 	if host == "" {
 		return ""
-	}
-
-	if port := u.Port(); port != "" {
-		host += ":" + port
 	}
 
 	type param struct{ k, v string }

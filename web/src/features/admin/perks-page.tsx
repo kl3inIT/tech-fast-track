@@ -60,7 +60,7 @@ export function AdminPerksPage({
   }
   const queryClient = useQueryClient()
   const refresh = () => {
-    for (const _id of ["listAdminPerks", "listPerkRequests", "getPerk"])
+    for (const _id of ["listAdminPerks", "listPerkRequests", "listPerkSubmissions", "getPerk"])
       void queryClient.invalidateQueries({ queryKey: [{ _id }] })
     void queryClient.invalidateQueries({ queryKey: ["perks"] })
   }
