@@ -140,9 +140,7 @@ test("a guest posts an idea, votes, comments, replies and reports", async ({ pag
   await frame(composer, info, "composer", 0)
   await openComposer(page)
   await expect(composer.getByText(/Bạn đang là .+/)).toBeVisible()
-  await expect(
-    composer.getByText("Bạn chưa đăng nhập nên bài sẽ hiện dưới tên bạn chọn hoặc tên con vật."),
-  ).toBeVisible()
+  await expect(composer.getByText("Bài sẽ hiện dưới tên này.")).toBeVisible()
   await expect(composer.getByRole("combobox", { name: "Thuộc đề bài nào" })).toHaveValue("Đề tự do")
 
   // The guest's nickname can be rerolled.
@@ -414,9 +412,7 @@ test("a guest sets their own display name, posts and sees the Khách badge", asy
   await expect(page.getByTestId("feed").getByTestId("idea-card").first()).toBeVisible()
   const composer = page.getByTestId("composer")
   await openComposer(page)
-  await expect(
-    composer.getByText("Bạn chưa đăng nhập nên bài sẽ hiện dưới tên bạn chọn hoặc tên con vật."),
-  ).toBeVisible()
+  await expect(composer.getByText("Bài sẽ hiện dưới tên này.")).toBeVisible()
 
   await composer.getByRole("button", { name: "Tự đặt tên" }).click()
   const nameInput = composer.getByRole("textbox", { name: "Tên hiển thị của bạn" })

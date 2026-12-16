@@ -34,9 +34,10 @@ type ideaResp struct {
 	VoteCount int    `json:"voteCount"`
 	Voted     bool   `json:"voted"`
 	Author    struct {
-		Kind string `json:"kind"`
-		Name string `json:"name"`
-		Team string `json:"team"`
+		Kind  string `json:"kind"`
+		Name  string `json:"name"`
+		Team  string `json:"team"`
+		Guest bool   `json:"guest"`
 	} `json:"author"`
 	Challenge *struct {
 		ID   string `json:"id"`
@@ -666,8 +667,22 @@ func checkGuestSetNickname(t *testing.T, svc service) {
 	}
 
 	after := postIdea(t, svc, jar, map[string]any{keyTitle: "Sau khi tự đặt tên " + token()})
-	if after.Author.Kind != kindNickname || after.Author.Name != "Minh Anh" {
-		t.Errorf("new post author = %+v, want nickname Minh Anh", after.Author)
+	if after.Author.Kind != kindNickname || after.Author.Name != "Minh Anh" || !after.Author.Guest {
+		t.Errorf("new post author = %+v, want guest nickname Minh Anh", after.Author)
+	}
+
+	// A signed-in member posting without a display name or anonymously is not marked as a guest.
+	namelessAuth := bearer(signIn(t, svc, "nameless.member."+token()+"@example.com").Token)
+	namelessAuth.Set(forwardedFor, "203.0.113.72")
+
+	namelessPost := postIdea(t, svc, namelessAuth, map[string]any{keyTitle: "Thành viên chưa đặt tên " + token()})
+	if namelessPost.Author.Guest {
+		t.Errorf("signed-in member without display name marked as guest: %+v", namelessPost.Author)
+	}
+
+	anonPost := postIdea(t, svc, namelessAuth, map[string]any{keyTitle: "Thành viên ẩn danh " + token(), keyAnonymous: true})
+	if anonPost.Author.Guest {
+		t.Errorf("signed-in anonymous post marked as guest: %+v", anonPost.Author)
 	}
 
 	var readEarlier ideaResp
@@ -719,9 +734,9 @@ func checkGuestNicknameRefusals(t *testing.T, svc service, jar http.Header) {
 		}
 	}
 
-	// Reserved names are refused regardless of case, accents or repeated spaces.
+	// Reserved names are refused regardless of case, accents, repeated spaces or zero-width chars.
 	for _, reserved := range []string{
-		"Admin", "ADMINISTRATOR", "Quản trị", "quan   tri", "QUẢN TRỊ VIÊN",
+		"Admin", "Ad\u200bmin", "ADMINISTRATOR", "Quản trị", "quan   tri", "QUẢN TRỊ VIÊN",
 		"Ban   quản  trị", "mod", "Moderator", "Hệ thống", "system",
 		"Support", "ho   tro", "Fast  Track",
 	} {
