@@ -15,9 +15,8 @@ test("the hero's third number counts the people who posted an idea", async ({ pa
     const stats = (await res.json()) as { participants?: number }
     await page.reload()
     const third = numbers.locator("div").filter({ hasText: "người tham gia" }).locator("dd")
-    await expect(third).not.toBeEmpty()
     expect(stats.participants).toBeGreaterThan(0)
-    expect(await third.innerText()).toBe(stats.participants?.toLocaleString("vi-VN"))
+    await expect(third).toHaveText(stats.participants!.toLocaleString("vi-VN"), { timeout: 3_000 })
   }).toPass({ timeout: 15_000 })
 
   await page.screenshot({ path: `test-results/screens/${info.project.name}-hero.png`, animations: "disabled" })
