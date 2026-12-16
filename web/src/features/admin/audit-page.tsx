@@ -35,6 +35,7 @@ const actionLabels: Record<string, string> = {
   "perk.delete": "Xoá perk",
   "perk.change_logo": "Đổi logo perk",
   "perk_request.decide": "Xử lý yêu cầu perk",
+  "perk.export_requests": "Tải yêu cầu perk",
 }
 
 const settingLabels: Record<string, string> = Object.fromEntries(settingFields.map((f) => [f.name, f.label]))

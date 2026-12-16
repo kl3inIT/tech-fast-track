@@ -93,6 +93,7 @@ func TestService(t *testing.T) {
 		"the site's words are read with their defaults":             checkSiteSettings,
 		"the sample seed adds neutral data once":                    checkSeed,
 		"perks are requested once at a time and decided by admins":  checkPerks,
+		"a perk's questions are answered, checked and exported":     checkPerkQuestions,
 	}
 
 	// The checks run in parallel with one another; this group returns when

@@ -5,6 +5,7 @@ import { AdminPerkRequestsPage, type KindFilter, type StatusFilter } from "@/fea
 type Search = {
   status?: Exclude<StatusFilter, "all">
   kind?: Exclude<KindFilter, "all">
+  perk?: string
 }
 
 export const Route = createFileRoute("/admin/perk-requests")({
@@ -14,22 +15,27 @@ export const Route = createFileRoute("/admin/perk-requests")({
         ? search.status
         : undefined,
     kind: search.kind === "request" || search.kind === "preregister" ? search.kind : undefined,
+    perk: typeof search.perk === "string" && search.perk ? search.perk : undefined,
   }),
   component: PerkRequestsRoute,
 })
 
 function PerkRequestsRoute() {
-  const { status, kind } = Route.useSearch()
+  const { status, kind, perk } = Route.useSearch()
   const navigate = Route.useNavigate()
   return (
     <AdminPerkRequestsPage
       status={status ?? "all"}
       kind={kind ?? "all"}
+      perkId={perk ?? "all"}
       onStatusChange={(next) =>
         void navigate({ search: (s) => ({ ...s, status: next === "all" ? undefined : next }), replace: true })
       }
       onKindChange={(next) =>
         void navigate({ search: (s) => ({ ...s, kind: next === "all" ? undefined : next }), replace: true })
+      }
+      onPerkChange={(next) =>
+        void navigate({ search: (s) => ({ ...s, perk: next === "all" ? undefined : next }), replace: true })
       }
     />
   )
