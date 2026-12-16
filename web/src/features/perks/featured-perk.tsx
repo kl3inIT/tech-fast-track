@@ -1,3 +1,5 @@
+import { Link } from "@tanstack/react-router"
+
 import type { PerkBody, PerkRequestBody } from "@/api/generated"
 import { Card, CardContent } from "@/components/ui/card"
 
@@ -18,14 +20,18 @@ export function FeaturedPerk({
   onOpen: (perk: PerkBody) => void
 }) {
   return (
-    <Card data-testid="featured-perk">
+    <Card data-testid="featured-perk" className="post-card relative">
       <CardContent className="grid gap-6 md:grid-cols-[1.2fr_1fr]">
         <div className="flex flex-col items-start gap-3">
           <span className="text-xs font-semibold tracking-wider text-brand-ink uppercase">Nổi bật</span>
           <div className="flex items-center gap-3">
             <PerkLogo perk={perk} size="lg" />
             <div className="flex min-w-0 flex-col">
-              <h2 className="font-medium">{perk.name}</h2>
+              <h2 className="font-medium">
+                <Link to="/perks/$perkId" params={{ perkId: perk.id }} className="post-card__link">
+                  {perk.name}
+                </Link>
+              </h2>
               {perk.category && <span className="text-xs text-muted-foreground">{perk.category}</span>}
             </div>
           </div>

@@ -86,23 +86,8 @@ func checkPerkQuestions(t *testing.T, svc service) {
 	})
 	execSQL(t, svc, `UPDATE perk_perks SET questions = $2::jsonb WHERE id = $1`, p.ID, perkQuestionsJSON)
 
-	var page perkPageResp
-
-	send(t, http.MethodGet, svc.api+"/perks/"+p.ID, nil, nil).decode(t, http.StatusOK, &page)
-
-	if page.About != "Giới thiệu dài\nnhiều dòng" || page.Terms != "Điều khoản dùng" ||
-		page.TermsURL != "https://example.com/terms" || len(page.Steps) != 2 || len(page.Questions) != 9 {
-		t.Fatalf("perk page %+v", page)
-	}
-
-	if notes := page.Questions[8]; notes.Type != "paragraph" || !notes.Multiline {
-		t.Errorf("a question kept before types reads as %+v, want paragraph", notes)
-	}
-
-	if mail := page.Questions[1]; !mail.AccountEmail || mail.Fill == nil || *mail.Fill != fillEmail {
-		t.Errorf("the work email question %+v", mail)
-	}
-
+	checkPerkPage(t, svc, p)
+	checkPerkPageKept(t, svc, admin, p)
 	checkPerkAnswersRefused(t, svc, member, p.ID)
 
 	var req perkRequestResp
@@ -147,6 +132,46 @@ func checkPerkWithoutQuestions(t *testing.T, svc service, admin, member http.Hea
 
 	if pr := send(t, http.MethodGet, svc.api+"/perks/"+plain.ID, nil, nil).problem(t, http.StatusNotFound); pr.Code != codePerkNotFound {
 		t.Errorf("an archived perk's page: %s", pr.Code)
+	}
+}
+
+// checkPerkPage: the page reads the perk's about, steps, terms and questions,
+// the questions kept before types read with a type; a change that leaves the
+// page out keeps it.
+func checkPerkPage(t *testing.T, svc service, p perkResp) {
+	t.Helper()
+
+	var page perkPageResp
+
+	send(t, http.MethodGet, svc.api+"/perks/"+p.ID, nil, nil).decode(t, http.StatusOK, &page)
+
+	if page.About != "Giới thiệu dài\nnhiều dòng" || page.Terms != "Điều khoản dùng" ||
+		page.TermsURL != "https://example.com/terms" || len(page.Steps) != 2 || len(page.Questions) != 9 {
+		t.Fatalf("perk page %+v", page)
+	}
+
+	if notes := page.Questions[8]; notes.Type != "paragraph" || !notes.Multiline {
+		t.Errorf("a question kept before types reads as %+v, want paragraph", notes)
+	}
+
+	if mail := page.Questions[1]; !mail.AccountEmail || mail.Fill == nil || *mail.Fill != fillEmail {
+		t.Errorf("the work email question %+v", mail)
+	}
+}
+
+// checkPerkPageKept: a change that leaves the page out keeps it, as an older
+// form sends it.
+func checkPerkPageKept(t *testing.T, svc service, admin http.Header, p perkResp) {
+	t.Helper()
+
+	var page perkPageResp
+
+	send(t, http.MethodPut, svc.api+"/admin/perks/"+p.ID, admin, map[string]any{keyName: p.Name, "offer": "Mới"}).
+		decode(t, http.StatusOK, &perkResp{})
+	send(t, http.MethodGet, svc.api+"/perks/"+p.ID, nil, nil).decode(t, http.StatusOK, &page)
+
+	if page.About == "" || page.TermsURL == "" || len(page.Questions) != 9 {
+		t.Errorf("a change without the page cleared it: %+v", page)
 	}
 }
 

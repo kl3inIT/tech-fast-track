@@ -551,7 +551,8 @@ const updatePerk = `-- name: UpdatePerk :execrows
 UPDATE perk_perks
 SET name = $1, description = $2, offer = $3, category = $4, steps = $5,
     featured = $6, status = $7, preregister = $8, sort_order = $9,
-    about = $10, terms = $11, terms_url = $12, updated_at = now()
+    about = coalesce($10::text, about), terms = coalesce($11::text, terms),
+    terms_url = coalesce($12::text, terms_url), updated_at = now()
 WHERE id = $13
 `
 
@@ -565,12 +566,14 @@ type UpdatePerkParams struct {
 	Status      string
 	Preregister bool
 	SortOrder   int32
-	About       string
-	Terms       string
-	TermsUrl    string
+	About       pgtype.Text
+	Terms       pgtype.Text
+	TermsUrl    pgtype.Text
 	ID          uuid.UUID
 }
 
+// An about, terms or terms address left out keeps its value, so a caller that
+// does not know them does not clear them.
 func (q *Queries) UpdatePerk(ctx context.Context, arg UpdatePerkParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updatePerk,
 		arg.Name,

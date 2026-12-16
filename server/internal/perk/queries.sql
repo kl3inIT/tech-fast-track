@@ -38,10 +38,13 @@ VALUES (@name, @description, @offer, @category, @steps, @featured, @status, @pre
 RETURNING id;
 
 -- name: UpdatePerk :execrows
+-- An about, terms or terms address left out keeps its value, so a caller that
+-- does not know them does not clear them.
 UPDATE perk_perks
 SET name = @name, description = @description, offer = @offer, category = @category, steps = @steps,
     featured = @featured, status = @status, preregister = @preregister, sort_order = @sort_order,
-    about = @about, terms = @terms, terms_url = @terms_url, updated_at = now()
+    about = coalesce(sqlc.narg(about)::text, about), terms = coalesce(sqlc.narg(terms)::text, terms),
+    terms_url = coalesce(sqlc.narg(terms_url)::text, terms_url), updated_at = now()
 WHERE id = @id;
 
 -- name: LockPerk :one

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 
 import { messageOf } from "@/api/client"
-import { createPerk, setPerkLogo, updatePerk, type AdminPerkBody } from "@/api/generated"
+import { createPerk, setPerkLogo, updatePerk, type AdminPerkBody, type Question } from "@/api/generated"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -15,6 +15,19 @@ import { Textarea } from "@/components/ui/textarea"
 import { perkStatuses, type PerkStatus } from "@/features/perks/meta"
 import { PerkLogo } from "@/features/perks/perk-logo"
 
+const questionTypeLabels: Record<Question["type"], string> = {
+  text: "một dòng",
+  paragraph: "đoạn văn",
+  email: "email",
+  url: "link",
+  phone: "số điện thoại",
+  number: "số",
+  country: "quốc gia",
+  choice: "chọn một",
+  choices: "chọn nhiều",
+  consent: "đồng ý",
+}
+
 const maxLogoBytes = 1024 * 1024
 const logoTypes = ["image/jpeg", "image/png", "image/webp"]
 
@@ -24,6 +37,9 @@ type Values = {
   category: string
   description: string
   steps: string
+  about: string
+  terms: string
+  termsUrl: string
   sortOrder: string
   status: PerkStatus
   featured: boolean
@@ -37,6 +53,9 @@ function valuesOf(p?: AdminPerkBody): Values {
     category: p?.category ?? "",
     description: p?.description ?? "",
     steps: p?.steps?.join("\n") ?? "",
+    about: p?.about ?? "",
+    terms: p?.terms ?? "",
+    termsUrl: p?.termsUrl ?? "",
     sortOrder: String(p?.sortOrder ?? 0),
     status: p?.status ?? "active",
     featured: p?.featured ?? false,
@@ -46,6 +65,8 @@ function valuesOf(p?: AdminPerkBody): Values {
 
 // Adds or changes a perk, as the challenge form does (challenge-form.tsx: TanStack Form, then the image sent as the
 // body), with the steps one per line and the logo checked here as the server checks it: JPEG, PNG or WebP up to 1 MB.
+// The page's about, terms and terms address are learned from the owner's earlier perk module (its perk form fields,
+// web/src/features/perk/perk-form.tsx:42-59, 97-101); the questions are loaded by the owner and shown read-only.
 export function PerkForm({ perk, onSaved }: { perk?: AdminPerkBody; onSaved: () => void }) {
   const queryClient = useQueryClient()
   // Once created, the perk is changed, not added again, when its logo is refused and the form is sent once more.
@@ -71,6 +92,9 @@ export function PerkForm({ perk, onSaved }: { perk?: AdminPerkBody; onSaved: () 
           .split("\n")
           .map((s) => s.trim())
           .filter(Boolean),
+        about: v.about.trim(),
+        terms: v.terms.trim(),
+        termsUrl: v.termsUrl.trim(),
         sortOrder: Number.parseInt(v.sortOrder, 10) || 0,
         featured: v.status === "active" && v.featured,
         status: v.status,
@@ -207,6 +231,83 @@ export function PerkForm({ perk, onSaved }: { perk?: AdminPerkBody; onSaved: () 
             </Field>
           )}
         </form.Field>
+        <form.Field name="about">
+          {(field) => (
+            <Field>
+              <FieldLabel htmlFor="perk-about">Giới thiệu</FieldLabel>
+              <Textarea
+                id="perk-about"
+                rows={4}
+                maxLength={4000}
+                value={field.state.value}
+                onBlur={field.handleBlur}
+                onChange={(e) => field.handleChange(e.target.value)}
+              />
+              <FieldDescription>Hiện đầy đủ trên trang perk. Tối đa 4000 ký tự.</FieldDescription>
+            </Field>
+          )}
+        </form.Field>
+        <form.Field name="terms">
+          {(field) => (
+            <Field>
+              <FieldLabel htmlFor="perk-terms">Điều khoản</FieldLabel>
+              <Textarea
+                id="perk-terms"
+                rows={3}
+                maxLength={4000}
+                value={field.state.value}
+                onBlur={field.handleBlur}
+                onChange={(e) => field.handleChange(e.target.value)}
+              />
+            </Field>
+          )}
+        </form.Field>
+        <form.Field
+          name="termsUrl"
+          validators={{
+            onSubmit: ({ value }) =>
+              value.trim() !== "" && !/^https:\/\/\S+$/.test(value.trim())
+                ? "Link điều khoản phải bắt đầu bằng https://."
+                : undefined,
+          }}
+        >
+          {(field) => (
+            <Field data-invalid={field.state.meta.errors.length > 0 || undefined}>
+              <FieldLabel htmlFor="perk-terms-url">Link điều khoản</FieldLabel>
+              <Input
+                id="perk-terms-url"
+                type="url"
+                inputMode="url"
+                maxLength={2048}
+                placeholder="https://"
+                value={field.state.value}
+                onBlur={field.handleBlur}
+                onChange={(e) => field.handleChange(e.target.value)}
+                aria-invalid={field.state.meta.errors.length > 0 || undefined}
+              />
+              <FieldError>{field.state.meta.errors[0]}</FieldError>
+            </Field>
+          )}
+        </form.Field>
+        <Field>
+          <FieldLabel>Câu hỏi khi xin perk</FieldLabel>
+          {(perk?.questions ?? []).length > 0 ? (
+            <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm" data-testid="perk-questions">
+              {(perk?.questions ?? []).map((q) => (
+                <li key={q.id}>
+                  {q.label}
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {questionTypeLabels[q.type]}
+                    {q.required ? " · bắt buộc" : ""}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <FieldDescription>Không có. Người xin chỉ ghi ý tưởng và việc sẽ dùng.</FieldDescription>
+          )}
+        </Field>
         <form.Field name="sortOrder">
           {(field) => (
             <Field>

@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router"
 import { CheckIcon, ClockIcon, XIcon } from "lucide-react"
 
 import type { PerkBody, PerkRequestBody } from "@/api/generated"
@@ -11,7 +12,9 @@ import { requestStatusLabel, requestStatusLabels } from "./meta"
 import { PerkLogo } from "./perk-logo"
 
 // A perk in the grid, laid out as the prototype's perk card (docs/prototype.html:163-168, 463-490): logo, name, the
-// offer in large type, one line of description, the category, then the action. The hover is Upvora's post card
+// offer in large type, one line of description, the category, then the action. The whole card links to the perk's
+// page by its name's link stretched over it, the action staying above, as the idea card does (Quackback
+// globals.css:572-599, `.post-card__link` in index.css). The hover is Upvora's post card
 // (public/pages/Home/components/PostsContainer.scss:124-145 @cf85aef, AGPL-3.0), as the challenge card has it.
 export function PerkCard({
   perk,
@@ -25,7 +28,7 @@ export function PerkCard({
   return (
     <Card
       data-testid="perk-card"
-      className="group/perk h-full gap-0 transition-[box-shadow,transform] duration-160 ease-out hover:-translate-y-px hover:shadow-[0_14px_34px_-22px_rgba(0,0,0,.35)] hover:ring-brand/40 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+      className="post-card group/perk relative h-full gap-0 transition-[box-shadow,transform] duration-160 ease-out hover:-translate-y-px hover:shadow-[0_14px_34px_-22px_rgba(0,0,0,.35)] hover:ring-brand/40 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
     >
       <CardContent className="flex flex-1 flex-col gap-3">
         <div className="flex items-start justify-between gap-3">
@@ -36,7 +39,11 @@ export function PerkCard({
           </div>
         </div>
         <div className="flex flex-col gap-1">
-          <h2 className="line-clamp-1 font-medium transition-colors group-hover/perk:text-brand-ink">{perk.name}</h2>
+          <h2 className="line-clamp-1 font-medium transition-colors group-hover/perk:text-brand-ink">
+            <Link to="/perks/$perkId" params={{ perkId: perk.id }} className="post-card__link">
+              {perk.name}
+            </Link>
+          </h2>
           {perk.offer && (
             <p className="font-heading text-lg leading-snug font-semibold tracking-tight text-balance">{perk.offer}</p>
           )}

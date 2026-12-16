@@ -752,9 +752,23 @@ components:
         label:
           description: The question as it reads now
           type: string
+        type:
+          enum:
+            - text
+            - paragraph
+            - email
+            - url
+            - phone
+            - number
+            - country
+            - choice
+            - choices
+            - consent
+          type: string
       required:
         - id
         - label
+        - type
         - answer
       type: object
     PerkBody:
@@ -845,6 +859,7 @@ components:
       additionalProperties: false
       properties:
         about:
+          description: Left out, kept as it is
           maxLength: 4000
           type: string
         category:
@@ -887,10 +902,11 @@ components:
             - array
             - "null"
         terms:
+          description: Left out, kept as it is
           maxLength: 4000
           type: string
         termsUrl:
-          description: An https address
+          description: An https address; left out, kept as it is
           maxLength: 2048
           type: string
       required:

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useDeferredValue, useState } from "react"
 import { toast } from "sonner"
 
-import { messageOf } from "@/api/client"
+import { messageOf, problemOf } from "@/api/client"
 import { listIdeas, requestPerk, type PerkBody, type PerkRequestBody } from "@/api/generated"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -17,18 +17,22 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
+import { useMe } from "@/features/auth/session"
 import { cn } from "@/lib/utils"
 
 import { requestStatusLabel } from "./meta"
+import { answerOf, answerProblem, type Held, startingHeld } from "./perk-answers"
 import { statusText } from "./perk-card"
 import { PerkLogo } from "./perk-logo"
+import { QuestionField } from "./perk-questions"
 import { PerkSteps } from "./perk-steps"
 import { myPerkRequestsQuery, perksQuery } from "./queries"
 
 type IdeaOption = { value: string; label: string }
 
 // The offer detail of issue #1's "Perks" row, laid out as the prototype's dialog (docs/prototype.html:298-318): logo
-// and name, the offer large, "Cách nhận", then the form. Once the caller has a request for the perk, its state and the
+// and name, the offer large, "Cách nhận", then the form, which asks the perk's questions after the idea and the purpose
+// (perk-questions.tsx). Once the caller has a request for the perk, its state and the
 // admin's note take the form's place; after a decline the form follows them, to ask again.
 export function PerkRequestDialog({
   perk,
@@ -112,6 +116,14 @@ function RequestForm({ perk, again, onSent }: { perk: PerkBody; again: boolean; 
   const q = useDeferredValue(search.trim())
   const [purpose, setPurpose] = useState("")
   const [error, setError] = useState("")
+  const me = useMe()
+  const questions = (perk.questions ?? []).filter((q) => q.id)
+  const [held, setHeld] = useState<Record<string, Held>>(() =>
+    Object.fromEntries(questions.map((q) => [q.id, startingHeld(q, me.data?.email ?? null)])),
+  )
+  const [checked, setChecked] = useState(false)
+  const [answersError, setAnswersError] = useState("")
+  const problems = Object.fromEntries(questions.map((q) => [q.id, answerProblem(q, held[q.id]!)]))
 
   // The server searches every visible idea, as the feed's search does; the list shows the top 20 that match.
   const ideas = useQuery({
@@ -127,7 +139,15 @@ function RequestForm({ perk, again, onSent }: { perk: PerkBody; again: boolean; 
       (
         await requestPerk({
           path: { perkId: perk.id },
-          body: { purpose: purpose.trim(), ...(idea && { ideaId: idea.value }) },
+          body: {
+            purpose: purpose.trim(),
+            ...(idea && { ideaId: idea.value }),
+            ...(questions.length > 0 && {
+              answers: Object.fromEntries(
+                questions.map((q) => [q.id, answerOf(q, held[q.id]!)] as const).filter(([, a]) => a !== ""),
+              ),
+            }),
+          },
         })
       ).data,
     onSuccess: (created) => {
@@ -142,7 +162,8 @@ function RequestForm({ perk, again, onSent }: { perk: PerkBody; again: boolean; 
       )
       onSent()
     },
-    onError: (err) => setError(messageOf(err)),
+    onError: (err) =>
+      problemOf(err).code === "PERK_ANSWERS_NOT_VALID" ? setAnswersError(messageOf(err)) : setError(messageOf(err)),
   })
 
   return (
@@ -151,8 +172,16 @@ function RequestForm({ perk, again, onSent }: { perk: PerkBody; again: boolean; 
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault()
-        if (!purpose.trim()) return setError("Bạn ghi ngắn bạn sẽ dùng perk để làm gì.")
-        setError("")
+        setChecked(true)
+        setAnswersError("")
+        const purposeMissing = !purpose.trim()
+        setError(purposeMissing ? "Bạn ghi ngắn bạn sẽ dùng perk để làm gì." : "")
+        const firstWrong = questions.find((q) => problems[q.id])
+        if (purposeMissing || firstWrong) {
+          const target = purposeMissing ? "perk-purpose" : `perk-q-${firstWrong!.id}`
+          document.getElementById(target)?.focus()
+          return
+        }
         send.mutate()
       }}
     >
@@ -199,7 +228,17 @@ function RequestForm({ perk, again, onSent }: { perk: PerkBody; again: boolean; 
           />
           <FieldError>{error}</FieldError>
         </Field>
+        {questions.map((q) => (
+          <QuestionField
+            key={q.id}
+            question={q}
+            held={held[q.id]!}
+            problem={checked ? problems[q.id]! : ""}
+            onChange={(next) => setHeld((h) => ({ ...h, [q.id]: next }))}
+          />
+        ))}
       </FieldGroup>
+      {answersError && <FieldError>{answersError}</FieldError>}
       <Button type="submit" size="lg" className="h-10 w-full" disabled={send.isPending}>
         {again ? "Xin lại" : perk.status === "coming_soon" ? "Đăng ký trước" : "Xin perk"}
       </Button>

@@ -135,9 +135,9 @@ type perkInputBody struct {
 	Status      string   `json:"status,omitempty"      enum:"active,coming_soon,archived" default:"active"`
 	Preregister bool     `json:"preregister,omitempty" doc:"Allow pre-registration while status is coming_soon"`
 	SortOrder   int      `json:"sortOrder,omitempty"   minimum:"-1000" maximum:"1000" doc:"Lower first"`
-	About       string   `json:"about,omitempty"       maxLength:"4000"`
-	Terms       string   `json:"terms,omitempty"       maxLength:"4000"`
-	TermsURL    string   `json:"termsUrl,omitempty"    maxLength:"2048" doc:"An https address"`
+	About       *string  `json:"about,omitempty"       maxLength:"4000" doc:"Left out, kept as it is"`
+	Terms       *string  `json:"terms,omitempty"       maxLength:"4000" doc:"Left out, kept as it is"`
+	TermsURL    *string  `json:"termsUrl,omitempty"    maxLength:"2048" doc:"An https address; left out, kept as it is"`
 }
 
 func (b perkInputBody) input() Input {
@@ -160,6 +160,7 @@ type perkIdeaBody struct {
 type perkAnswerBody struct {
 	ID     string `json:"id"     doc:"The question's id"`
 	Label  string `json:"label"  doc:"The question as it reads now"`
+	Type   string `json:"type"   enum:"text,paragraph,email,url,phone,number,country,choice,choices,consent"`
 	Answer string `json:"answer" doc:"As kept: choices one a line, a consent yes, a country its ISO code"`
 }
 
@@ -203,7 +204,7 @@ func perkRequestBodyOf(r Request, withRequester bool) perkRequestBody {
 
 		b.Answers = []perkAnswerBody{}
 		for _, a := range r.AnswersByQuestion() {
-			b.Answers = append(b.Answers, perkAnswerBody{ID: a.QuestionID, Label: a.Label, Answer: a.Answer})
+			b.Answers = append(b.Answers, perkAnswerBody{ID: a.QuestionID, Label: a.Label, Type: a.Type, Answer: a.Answer})
 		}
 	}
 

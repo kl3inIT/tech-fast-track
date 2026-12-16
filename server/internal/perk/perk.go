@@ -111,9 +111,10 @@ type Input struct {
 	Status      string
 	Preregister bool
 	SortOrder   int
-	About       string
-	Terms       string
-	TermsURL    string
+	// About, Terms and TermsURL left nil keep their values on a change.
+	About    *string
+	Terms    *string
+	TermsURL *string
 }
 
 // Summary is what a request shows of its perk.
@@ -160,6 +161,7 @@ type Request struct {
 type Answer struct {
 	QuestionID string
 	Label      string
+	Type       string
 	Answer     string
 }
 
@@ -170,7 +172,7 @@ func (r Request) AnswersByQuestion() []Answer {
 
 	for _, q := range r.Perk.Questions {
 		if a, ok := r.Answers[q.ID]; ok {
-			out = append(out, Answer{QuestionID: q.ID, Label: q.Label, Answer: a})
+			out = append(out, Answer{QuestionID: q.ID, Label: q.Label, Type: q.Type, Answer: a})
 		}
 	}
 
@@ -362,7 +364,7 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, in Input) (Perk, err
 		n, err := q.UpdatePerk(ctx, db.UpdatePerkParams{
 			ID: id, Name: p.Name, Description: p.Description, Offer: p.Offer, Category: p.Category, Steps: p.Steps,
 			Featured: p.Featured, Status: p.Status, Preregister: p.Preregister, SortOrder: p.SortOrder,
-			About: p.About, Terms: p.Terms, TermsUrl: p.TermsUrl,
+			About: given(in.About, p.About), Terms: given(in.Terms, p.Terms), TermsUrl: given(in.TermsURL, p.TermsUrl),
 		})
 		if err != nil {
 			return fmt.Errorf("changing the perk: %w", err)
@@ -894,7 +896,7 @@ func (in Input) normalize() (db.InsertPerkParams, error) {
 		Offer: strings.TrimSpace(in.Offer), Category: strings.TrimSpace(in.Category),
 		Featured: in.Featured, Status: in.Status, Preregister: in.Preregister,
 		SortOrder: int32(in.SortOrder), //nolint:gosec // bounded by the API
-		About:     strings.TrimSpace(in.About), Terms: strings.TrimSpace(in.Terms), TermsUrl: strings.TrimSpace(in.TermsURL),
+		About:     trimmed(in.About), Terms: trimmed(in.Terms), TermsUrl: trimmed(in.TermsURL),
 	}
 
 	if p.Status == "" {
@@ -923,6 +925,19 @@ func (in Input) normalize() (db.InsertPerkParams, error) {
 	}
 
 	return p, nil
+}
+
+func trimmed(s *string) string {
+	if s == nil {
+		return ""
+	}
+
+	return strings.TrimSpace(*s)
+}
+
+// given is the normalized value when the caller sent one, none otherwise.
+func given(sent *string, normalized string) pgtype.Text {
+	return pgtype.Text{String: normalized, Valid: sent != nil}
 }
 
 // pageValid tells whether the perk's page fits: about and terms within their
