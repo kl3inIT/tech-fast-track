@@ -293,3 +293,59 @@ test("a category named like the filter's own choices filters its perks", async (
   await page.getByRole("button", { name: "Tất cả", exact: true }).click()
   await expect(page.getByTestId("perk-card")).toHaveCount(3)
 })
+
+test("a coming soon perk shows its badge and disabled button after active perks, and is managed in admin", async ({
+  page,
+}, info) => {
+  const tok = `${info.project.name === "phone" ? "P" : "D"}${Date.now().toString(36)}`
+  const perkName = `Gói GPU sắp mở ${tok}`
+  const adminEmail = `e2e.perk.soon.${info.project.name}@example.com`
+  grantAdmin(adminEmail)
+
+  await page.goto("/admin/perks")
+  await finishAdminSignIn(page, await enterCode(page, adminEmail))
+  await expect(page.getByRole("main").getByRole("heading", { name: "Perk", exact: true })).toBeVisible()
+
+  await page.getByRole("button", { name: "Thêm perk" }).click()
+  await page.getByLabel("Tên perk").fill(perkName)
+  await page.getByLabel("Ưu đãi").fill("Miễn phí 100 giờ GPU")
+  await page.getByLabel("Nhóm").fill("Cloud & AI")
+  await page.getByLabel("Mô tả ngắn").fill("Cụm GPU thử nghiệm cho mô hình nội bộ.")
+  await page.getByLabel("Cách nhận").fill("Mở đăng ký trong đợt tới")
+  await page.getByLabel("Thứ tự").fill("-100")
+  await page.getByRole("combobox", { name: "Trạng thái" }).click()
+  await page.getByRole("option", { name: "Sắp có" }).click()
+  await expect(page.getByRole("checkbox", { name: "Nổi bật" })).toBeDisabled()
+  await page.getByRole("button", { name: "Lưu perk" }).click()
+  await expect(page.getByText("Đã lưu perk")).toBeVisible()
+
+  const row = page.getByRole("row").filter({ hasText: perkName })
+  await expect(row.getByText("Sắp có")).toBeVisible()
+  await shot(page, info, "admin-perks-coming-soon")
+
+  const perks = await (await page.request.get("/api/perks")).json()
+  const perk = perks.items.find((p: { name: string }) => p.name === perkName)
+  expect(perk).toBeTruthy()
+  expect(perk.status).toBe("coming_soon")
+  expect(perk.featured).toBe(false)
+
+  await page.goto("/perks")
+  const soonCard = card(page, perkName)
+  await expect(soonCard).toBeVisible()
+  await expect(soonCard.getByText("Sắp có", { exact: true })).toBeVisible()
+  await expect(soonCard.getByRole("button", { name: "Sắp mở" })).toBeDisabled()
+  await expect(soonCard.getByRole("button", { name: "Xin perk" })).toHaveCount(0)
+
+  // Ordered after active perks even with a lower sortOrder (-100).
+  const names = await page.getByTestId("perk-card").locator("h2").allTextContents()
+  expect(names.indexOf(perkName)).toBeGreaterThan(names.indexOf("Giờ tư vấn kỹ thuật"))
+  await shot(page, info, "perks-coming-soon-list")
+
+  await page.goto(`/perks?perk=${perk.id}`)
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("heading", { name: perkName })).toBeVisible()
+  await expect(dialog.getByText("Sắp có", { exact: true })).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "Sắp mở" })).toBeDisabled()
+  await expect(dialog.getByRole("button", { name: "Xin perk" })).toHaveCount(0)
+  await shot(page, info, "perks-coming-soon-detail")
+})

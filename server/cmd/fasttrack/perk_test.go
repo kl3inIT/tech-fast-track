@@ -293,6 +293,7 @@ func checkPerkDecisions(t *testing.T, svc service, admin, member http.Header, fi
 	}
 
 	checkArchivedPerk(t, svc, admin, member, second)
+	checkComingSoonPerk(t, svc, admin, member)
 }
 
 // checkMyPerkRequests: the member reads both decisions, the latest first.
@@ -349,6 +350,63 @@ func checkArchivedPerk(t *testing.T, svc service, admin, member http.Header, p p
 
 	if pr := requestPerk(t, svc, member, p.ID, map[string]any{keyPurpose: "Làm thử"}).problem(t, http.StatusNotFound); pr.Code != "PERK_NOT_FOUND" {
 		t.Errorf("requesting an archived perk: %s", pr.Code)
+	}
+}
+
+// checkComingSoonPerk: a coming_soon perk is listed after active ones, cannot
+// be featured and takes no request (same error as an archived one).
+func checkComingSoonPerk(t *testing.T, svc service, admin, member http.Header) {
+	t.Helper()
+
+	coming := newPerk(t, svc, admin, map[string]any{
+		keyName: "Perk sắp có " + token(), "category": "Công cụ", "status": "coming_soon",
+		keyFeatured: true, "sortOrder": -100,
+	})
+	if coming.Status != "coming_soon" || coming.Featured {
+		t.Errorf("created coming_soon %+v", coming)
+	}
+
+	var updated perkResp
+
+	send(t, http.MethodPut, svc.api+"/admin/perks/"+coming.ID, admin, map[string]any{
+		keyName: coming.Name, "category": "Công cụ", "status": "coming_soon",
+		keyFeatured: true, "sortOrder": -100,
+	}).decode(t, http.StatusOK, &updated)
+
+	if updated.Status != "coming_soon" || updated.Featured {
+		t.Errorf("updated coming_soon %+v", updated)
+	}
+
+	var public struct {
+		Items []perkResp `json:"items"`
+	}
+
+	send(t, http.MethodGet, svc.api+"/perks", nil, nil).decode(t, http.StatusOK, &public)
+
+	foundAt, lastActive := -1, -1
+	for i, item := range public.Items {
+		if item.Status == "active" {
+			lastActive = i
+		}
+
+		if item.ID == coming.ID {
+			foundAt = i
+			if item.Status != "coming_soon" {
+				t.Errorf("listed coming_soon perk status = %q", item.Status)
+			}
+		}
+	}
+
+	if foundAt < 0 {
+		t.Fatal("coming_soon perk is not in the public list")
+	}
+
+	if lastActive < 0 || foundAt <= lastActive {
+		t.Errorf("coming_soon perk at %d should be ordered after last active perk at %d", foundAt, lastActive)
+	}
+
+	if pr := requestPerk(t, svc, member, coming.ID, map[string]any{keyPurpose: "Làm thử"}).problem(t, http.StatusNotFound); pr.Code != "PERK_NOT_FOUND" {
+		t.Errorf("requesting a coming_soon perk: %s", pr.Code)
 	}
 }
 
