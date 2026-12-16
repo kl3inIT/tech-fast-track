@@ -1267,14 +1267,7 @@ func checkFeedFilters(t *testing.T, svc service, admin http.Header, ids []string
 		t.Errorf("filtered by status: %v", got)
 	}
 
-	if planned.Facets == nil || planned.Facets.Total != 1 || planned.Facets.Statuses["planned"] != 1 || planned.Facets.Statuses["new"] != 2 {
-		t.Errorf("planned facets: %+v, want total=1 planned=1 new=2", planned.Facets)
-	}
-
-	all := listIdeas(t, svc, nil, "q="+tok)
-	if all.Facets == nil || all.Facets.Total != 3 || all.Facets.Statuses["planned"] != 1 || all.Facets.Statuses["new"] != 2 {
-		t.Errorf("all facets: %+v, want total=3 planned=1 new=2", all.Facets)
-	}
+	checkFeedFacets(t, svc, planned, tok)
 
 	if got := listIdeas(t, svc, nil, "free=true&q="+tok); len(got.Items) != 3 || len(got.Items[0].Needs) != 2 {
 		t.Errorf("free ideas: %+v", got.Items)
@@ -1293,6 +1286,19 @@ func checkFeedFilters(t *testing.T, svc service, admin http.Header, ids []string
 
 	if stats.Ideas < 3 || stats.Upvotes < 4 {
 		t.Errorf("stats %+v", stats)
+	}
+}
+
+func checkFeedFacets(t *testing.T, svc service, planned ideaPage, tok string) {
+	t.Helper()
+
+	if planned.Facets == nil || planned.Facets.Total != 1 || planned.Facets.Statuses["planned"] != 1 || planned.Facets.Statuses["new"] != 2 {
+		t.Errorf("planned facets: %+v, want total=1 planned=1 new=2", planned.Facets)
+	}
+
+	all := listIdeas(t, svc, nil, "q="+tok)
+	if all.Facets == nil || all.Facets.Total != 3 || all.Facets.Statuses["planned"] != 1 || all.Facets.Statuses["new"] != 2 {
+		t.Errorf("all facets: %+v, want total=3 planned=1 new=2", all.Facets)
 	}
 }
 

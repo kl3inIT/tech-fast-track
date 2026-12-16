@@ -90,9 +90,9 @@ test("the feed shows the sample ideas, sorts, searches and filters", async ({ pa
   await expect(feed.getByTestId("idea-card").first()).toContainText("Một biểu mẫu cho người mới")
 
   await page.getByRole("searchbox", { name: "Tìm ý tưởng" }).fill("không có ý tưởng nào như thế này")
-  await expect(page.getByText("Không tìm thấy ý tưởng nào khớp.")).toBeVisible()
+  await expect(page.getByText("Không có ý tưởng nào khớp “không có ý tưởng nào như thế này”.")).toBeVisible()
   await shot(page, info, "feed-empty-search")
-  await page.getByRole("button", { name: "Xoá bộ lọc" }).click()
+  await page.getByRole("button", { name: "Xoá tìm kiếm" }).click()
   await expect(feed.getByTestId("idea-card").first()).toBeVisible()
 
   if (info.project.name === "phone") {
@@ -568,7 +568,10 @@ test("the feed shows a Xem thêm button that loads the next page and disappears 
   await expect(more).toBeVisible()
   await shot(page, info, "feed-load-more")
 
-  await more.focus()
+  // Focus without scrolling so the sentinel does not race the keyboard activation of Xem thêm.
+  await more.evaluate((el) =>
+    (el as { focus: (opts?: { preventScroll?: boolean }) => void }).focus({ preventScroll: true }),
+  )
   await expect(more).toBeFocused()
   await page.keyboard.press("Enter")
   await expect(feed.getByText("Ý tưởng ở trang hai")).toBeVisible()
@@ -581,7 +584,7 @@ test("the feed shows per-status counts in the filter panel and announces the tot
   await expect(feed.getByTestId("idea-card").first()).toBeVisible()
 
   const statusLine = page.getByTestId("feed-result-count")
-  await expect(statusLine).toHaveAttribute("role", "status")
+  await expect(statusLine).toHaveRole("status")
   await expect(statusLine).toContainText(/\d+ ý tưởng/)
 
   if (info.project.name === "phone") {
@@ -633,6 +636,7 @@ test("the feed keeps the previous list dimmed with a loading bar while filtering
   await expect(feed.getByTestId("idea-card").first()).toBeVisible()
   await expect(page.getByTestId("idea-card-skeleton")).toHaveCount(0)
   await expect(feed.getByTestId("idea-card").first()).toHaveText(firstTitle!)
+  await page.waitForTimeout(200)
   await shot(page, info, "feed-filtering")
 
   release()

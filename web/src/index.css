@@ -485,3 +485,26 @@
     transform: none;
   }
 }
+
+/*
+ * Copied from QuackbackIO/quackback apps/web/src/globals.css:407-427 @6ca7a1f (AGPL-3.0); changed: nothing.
+ */
+@keyframes feed-loading {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+.feed-loading-bar {
+  animation: feed-loading 1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feed-loading-bar {
+    width: 100%;
+    animation: none;
+  }
+}

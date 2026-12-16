@@ -116,6 +116,63 @@ func (q *Queries) CountByChallenge(ctx context.Context, ids []uuid.UUID) ([]Coun
 	return items, nil
 }
 
+const countIdeasByStatus = `-- name: CountIdeasByStatus :many
+SELECT i.status, count(*)::integer AS count
+FROM idea_ideas i
+WHERE ($1::boolean OR i.hidden_at IS NULL)
+  AND (NOT $2::boolean OR i.hidden_at IS NOT NULL)
+  AND ($3::uuid IS NULL OR i.challenge_id = $3::uuid)
+  AND (NOT $4::boolean OR i.challenge_id IS NULL)
+  AND ($5::text IS NULL
+       OR i.search_vector @@ websearch_to_tsquery('simple', $5::text)
+       OR i.title ILIKE '%' || $6::text || '%')
+GROUP BY i.status
+`
+
+type CountIdeasByStatusParams struct {
+	IncludeHidden bool
+	HiddenOnly    bool
+	ChallengeID   uuid.NullUUID
+	FreeOnly      bool
+	Query         pgtype.Text
+	LikePattern   pgtype.Text
+}
+
+type CountIdeasByStatusRow struct {
+	Status string
+	Count  int32
+}
+
+// Per-status counts for the feed's filter panel, leaving out the status filter
+// so picking one status still shows the counts of the others
+// (Quackback apps/web/src/lib/server/domains/posts/post.public.facets.ts:41-46).
+func (q *Queries) CountIdeasByStatus(ctx context.Context, arg CountIdeasByStatusParams) ([]CountIdeasByStatusRow, error) {
+	rows, err := q.db.Query(ctx, countIdeasByStatus,
+		arg.IncludeHidden,
+		arg.HiddenOnly,
+		arg.ChallengeID,
+		arg.FreeOnly,
+		arg.Query,
+		arg.LikePattern,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountIdeasByStatusRow
+	for rows.Next() {
+		var i CountIdeasByStatusRow
+		if err := rows.Scan(&i.Status, &i.Count); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteJoin = `-- name: DeleteJoin :exec
 DELETE FROM idea_joins WHERE idea_id = $1 AND account_id = $2
 `
