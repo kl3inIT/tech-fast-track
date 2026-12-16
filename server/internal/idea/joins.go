@@ -82,7 +82,7 @@ func (s *Service) members(ctx context.Context, ideaID uuid.UUID) ([]Member, erro
 	out := make([]Member, 0, len(rows))
 	for _, r := range rows {
 		a := accounts[r.AccountID]
-		out = append(out, Member{AccountID: r.AccountID, Name: a.DisplayName, Team: a.Team, JoinedAt: r.CreatedAt})
+		out = append(out, Member{AccountID: r.AccountID, Name: memberName(a), Team: a.Team, JoinedAt: r.CreatedAt})
 	}
 
 	return out, nil

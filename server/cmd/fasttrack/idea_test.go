@@ -1081,6 +1081,20 @@ func checkMemberEmptyDisplayNameFallback(t *testing.T, svc service) {
 
 	assertMemberAuthor(t, "list named comment", comments.Items[0].Author.Kind, comments.Items[0].Author.Name, comments.Items[0].Author.Team, comments.Items[0].Author.Guest, local, "")
 
+	joinResp := send(t, http.MethodPut, svc.api+"/ideas/"+created.ID+"/join", auth, nil)
+	assertNoAt(t, "join idea", joinResp)
+
+	var joined struct {
+		Members []struct {
+			Name string `json:"name"`
+		} `json:"members"`
+	}
+	joinResp.decode(t, http.StatusOK, &joined)
+
+	if len(joined.Members) != 1 || joined.Members[0].Name != local {
+		t.Errorf("joiners of a nameless member = %+v, want one named %q", joined.Members, local)
+	}
+
 	checkMemberEmptyDisplayNameVariants(t, svc, auth, created.ID, local, tok)
 }
 

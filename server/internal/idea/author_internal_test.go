@@ -55,4 +55,27 @@ func TestAuthorOfNamedMember(t *testing.T) {
 			t.Fatalf("got %+v, want %+v", got, want)
 		}
 	})
+
+	t.Run("empty display name keeps the team", func(t *testing.T) {
+		t.Parallel()
+
+		teamed := map[uuid.UUID]identity.Account{id: {ID: id, Email: "lan.nguyen@mail.example.com", Team: "Nhóm Dữ liệu"}}
+		got := authorOf(account, false, "", teamed)
+		want := Author{Kind: authorKindMember, Name: "lan.nguyen", Team: "Nhóm Dữ liệu"}
+
+		if got != want {
+			t.Fatalf("got %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("a guest shows its nickname as a guest", func(t *testing.T) {
+		t.Parallel()
+
+		got := authorOf(uuid.NullUUID{}, false, "Minh Anh", accounts)
+		want := Author{Kind: authorKindNick, Name: "Minh Anh", Guest: true}
+
+		if got != want {
+			t.Fatalf("got %+v, want %+v", got, want)
+		}
+	})
 }

@@ -394,16 +394,25 @@ func authorOf(account uuid.NullUUID, anonymous bool, nickname string, accounts m
 		return nick
 	}
 
-	if a.DisplayName != "" {
-		return Author{Kind: authorKindMember, Name: a.DisplayName, Team: a.Team}
-	}
-
-	// Same fallback as the header (web/src/features/auth/session.ts), but never the domain.
-	if local, _, found := strings.Cut(a.Email, "@"); found && local != "" {
-		return Author{Kind: authorKindMember, Name: local, Team: a.Team}
+	if name := memberName(a); name != "" {
+		return Author{Kind: authorKindMember, Name: name, Team: a.Team}
 	}
 
 	return nick
+}
+
+// memberName is the account's display name, or until it is set the same
+// fallback as the header (web/src/features/auth/session.ts), but never the domain.
+func memberName(a identity.Account) string {
+	if a.DisplayName != "" {
+		return a.DisplayName
+	}
+
+	if local, _, found := strings.Cut(a.Email, "@"); found {
+		return local
+	}
+
+	return ""
 }
 
 func (s *Service) voted(ctx context.Context, v viewer, ids []uuid.UUID) (map[uuid.UUID]bool, error) {

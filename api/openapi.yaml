@@ -712,7 +712,7 @@ components:
           format: date-time
           type: string
         name:
-          description: Empty until the person sets it
+          description: The display name, or the email's part before @ until the person sets one
           type: string
         team:
           type: string
