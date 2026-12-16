@@ -1,6 +1,8 @@
 package perk
 
-import "github.com/kl3inIT/tech-fast-track/server/internal/platform"
+import (
+	"github.com/kl3inIT/tech-fast-track/server/internal/platform"
+)
 
 // The failures of the module.
 var (
@@ -24,6 +26,18 @@ var (
 		VI: "Bạn ghi ngắn bạn sẽ dùng perk để làm gì, tối đa 1000 ký tự.",
 		EN: "Say what the perk is for, in at most 1000 characters.",
 	})
+	ErrAnswersInvalid = platform.NewFailure("PERK_ANSWERS_NOT_VALID", platform.CategoryValidation, platform.Words{
+		VI: "Bạn trả lời đủ các câu bắt buộc, mỗi câu đúng dạng và độ dài.",
+		EN: "Answer every required question, each within its length.",
+	})
+	ErrAboutInvalid = platform.NewFailure("PERK_PAGE_INVALID", platform.CategoryValidation, platform.Words{
+		VI: "Giới thiệu và điều khoản tối đa 4000 ký tự. Link điều khoản phải bắt đầu bằng https://.",
+		EN: "About and terms hold at most 4000 characters; the terms address is https.",
+	})
+	ErrExportTooLarge = platform.NewFailure("PERK_EXPORT_TOO_LARGE", platform.CategoryValidation, platform.Words{
+		VI: "Perk này có quá 10.000 yêu cầu, không tải xuống một lần được.",
+		EN: "The perk has more than 10,000 requests, too many for one download.",
+	})
 	ErrAlreadyPending = platform.NewFailure("PERK_REQUEST_PENDING", platform.CategoryConflict, platform.Words{
 		VI: "Bạn đã xin perk này rồi. Yêu cầu đang được xử lý.",
 		EN: "You already have a pending request for this perk.",
@@ -45,3 +59,21 @@ var (
 		EN: "Approve or decline; a note holds at most 500 characters.",
 	})
 )
+
+// answersInvalid is ErrAnswersInvalid naming the question it is about.
+func answersInvalid(label string, missing bool) error {
+	f := *ErrAnswersInvalid
+	if missing {
+		f.Words = platform.Words{
+			VI: "Bạn chưa trả lời câu bắt buộc “" + label + "”.",
+			EN: "Answer the required question \"" + label + "\".",
+		}
+	} else {
+		f.Words = platform.Words{
+			VI: "Câu trả lời cho câu “" + label + "” chưa đúng dạng hoặc quá dài.",
+			EN: "The answer to \"" + label + "\" is not of its kind or is too long.",
+		}
+	}
+
+	return &f
+}

@@ -26,7 +26,7 @@ const CATEGORY = "category:"
 // when signed in) beside the search, as the feed's toolbar (feed-toolbar.tsx, from Quackback's feedback-toolbar.tsx),
 // the featured perk, then the grid (docs/prototype.html:284-296). A guest who asks for a perk signs in first and comes
 // back to its dialog (?perk=).
-export const Route = createFileRoute("/_portal/perks")({
+export const Route = createFileRoute("/_portal/perks/")({
   validateSearch: (search: Record<string, unknown>): Search => ({
     view: search.view === "mine" ? "mine" : undefined,
     category: typeof search.category === "string" && search.category ? search.category : undefined,

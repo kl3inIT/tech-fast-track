@@ -28,6 +28,8 @@ components:
     AdminPerkBody:
       additionalProperties: false
       properties:
+        about:
+          type: string
         category:
           type: string
         createdAt:
@@ -51,6 +53,13 @@ components:
           type: integer
         preregister:
           type: boolean
+        questions:
+          description: Loaded by the owner; read-only here
+          items:
+            $ref: "#/components/schemas/Question"
+          type:
+            - array
+            - "null"
         sortOrder:
           format: int64
           type: integer
@@ -66,6 +75,10 @@ components:
           type:
             - array
             - "null"
+        terms:
+          type: string
+        termsUrl:
+          type: string
       required:
         - id
         - name
@@ -77,6 +90,10 @@ components:
         - status
         - preregister
         - sortOrder
+        - about
+        - terms
+        - termsUrl
+        - questions
         - pendingRequests
         - createdAt
       type: object
@@ -723,9 +740,43 @@ components:
       required:
         - items
       type: object
+    PerkAnswerBody:
+      additionalProperties: false
+      properties:
+        answer:
+          description: "As kept: choices one a line, a consent yes, a country its ISO code"
+          type: string
+        id:
+          description: The question's id
+          type: string
+        label:
+          description: The question as it reads now
+          type: string
+        type:
+          enum:
+            - text
+            - paragraph
+            - email
+            - url
+            - phone
+            - number
+            - country
+            - choice
+            - choices
+            - consent
+          type: string
+      required:
+        - id
+        - label
+        - type
+        - answer
+      type: object
     PerkBody:
       additionalProperties: false
       properties:
+        about:
+          description: "The perk's page: what it is, in full"
+          type: string
         category:
           description: Free text; the web picks an icon by it
           type: string
@@ -748,6 +799,13 @@ components:
           type: string
         preregister:
           type: boolean
+        questions:
+          description: What a request answers, in order; empty asks only the idea and the purpose
+          items:
+            $ref: "#/components/schemas/Question"
+          type:
+            - array
+            - "null"
         sortOrder:
           format: int64
           type: integer
@@ -764,6 +822,11 @@ components:
           type:
             - array
             - "null"
+        terms:
+          type: string
+        termsUrl:
+          description: An https address of the full terms; empty for none
+          type: string
       required:
         - id
         - name
@@ -775,6 +838,10 @@ components:
         - status
         - preregister
         - sortOrder
+        - about
+        - terms
+        - termsUrl
+        - questions
         - createdAt
       type: object
     PerkIdeaBody:
@@ -791,6 +858,10 @@ components:
     PerkInputBody:
       additionalProperties: false
       properties:
+        about:
+          description: Left out, kept as it is
+          maxLength: 4000
+          type: string
         category:
           maxLength: 60
           type: string
@@ -830,6 +901,14 @@ components:
           type:
             - array
             - "null"
+        terms:
+          description: Left out, kept as it is
+          maxLength: 4000
+          type: string
+        termsUrl:
+          description: An https address; left out, kept as it is
+          maxLength: 2048
+          type: string
       required:
         - name
       type: object
@@ -838,6 +917,13 @@ components:
       properties:
         adminNote:
           type: string
+        answers:
+          description: The answers by question, in the questions' order; for admins only
+          items:
+            $ref: "#/components/schemas/PerkAnswerBody"
+          type:
+            - array
+            - "null"
         createdAt:
           format: date-time
           type: string
@@ -973,6 +1059,61 @@ components:
         - status
         - code
       type: object
+    Question:
+      additionalProperties: false
+      properties:
+        accountEmail:
+          type: boolean
+        fill:
+          description: What fills the answer for the person, who may change it; this site fills email only
+          type:
+            - string
+            - "null"
+        help:
+          type:
+            - string
+            - "null"
+        id:
+          type: string
+        label:
+          type: string
+        multiline:
+          type: boolean
+        options:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        other:
+          type: boolean
+        required:
+          type: boolean
+        type:
+          enum:
+            - text
+            - paragraph
+            - email
+            - url
+            - phone
+            - number
+            - country
+            - choice
+            - choices
+            - consent
+          type: string
+      required:
+        - id
+        - label
+        - type
+        - help
+        - options
+        - other
+        - required
+        - fill
+        - multiline
+        - accountEmail
+      type: object
     ReportBody:
       additionalProperties: false
       properties:
@@ -1089,6 +1230,11 @@ components:
     RequestPerkRequest:
       additionalProperties: false
       properties:
+        answers:
+          additionalProperties:
+            type: string
+          description: The answers to the perk's questions by question id, each a string
+          type: object
         ideaId:
           description: The idea it is for ("Dùng cho ý tưởng nào")
           type: string
@@ -2155,6 +2301,61 @@ paths:
       summary: Replace a perk's logo
       tags:
         - Admin
+  /admin/perks/{perkId}/requests/export:
+    get:
+      description: The requests, the latest first, with a column for each question by its label. The download is audited.
+      operationId: exportPerkRequests
+      parameters:
+        - in: path
+          name: perkId
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: format
+          schema:
+            default: xlsx
+            enum:
+              - xlsx
+              - csv
+            type: string
+      responses:
+        "200":
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+            text/csv; charset=utf-8:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+          description: The file
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Content-Disposition:
+              schema:
+                type: string
+            Content-Type:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Download a perk's requests as a spreadsheet
+      tags:
+        - Admin
   /admin/reports:
     get:
       operationId: listReports
@@ -3046,6 +3247,31 @@ paths:
       summary: The caller's perk requests, the latest first ("Yêu cầu của tôi")
       tags:
         - Perks
+  /perks/{perkId}:
+    get:
+      operationId: getPerk
+      parameters:
+        - in: path
+          name: perkId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PerkBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: An active or coming-soon perk, as its page shows it
+      tags:
+        - Perks
   /perks/{perkId}/logo:
     get:
       operationId: getPerkLogo
@@ -3093,7 +3319,7 @@ paths:
         - Perks
   /perks/{perkId}/requests:
     post:
-      description: One pending request per account and perk. The idea, when named, is any visible idea. The purpose may hold no blocked word, phone number, email address or ID number.
+      description: One pending request per account and perk. The idea, when named, is any visible idea. The purpose may hold no blocked word, phone number, email address or ID number. The answers answer every required question of the perk and no other, each as its type holds it (PERK_ANSWERS_NOT_VALID).
       operationId: requestPerk
       parameters:
         - in: path

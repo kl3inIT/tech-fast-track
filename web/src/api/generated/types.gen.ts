@@ -19,6 +19,7 @@ export type AccountBody = {
 };
 
 export type AdminPerkBody = {
+  about: string;
   category: string;
   createdAt: string;
   description: string;
@@ -32,9 +33,15 @@ export type AdminPerkBody = {
    */
   pendingRequests: number;
   preregister: boolean;
+  /**
+   * Loaded by the owner; read-only here
+   */
+  questions: Array<Question> | null;
   sortOrder: number;
   status: 'active' | 'coming_soon' | 'archived';
   steps: Array<string> | null;
+  terms: string;
+  termsUrl: string;
 };
 
 export type AdminPerksBody = {
@@ -355,7 +362,27 @@ export type PageBody = {
   nextCursor?: string;
 };
 
+export type PerkAnswerBody = {
+  /**
+   * As kept: choices one a line, a consent yes, a country its ISO code
+   */
+  answer: string;
+  /**
+   * The question's id
+   */
+  id: string;
+  /**
+   * The question as it reads now
+   */
+  label: string;
+  type: 'text' | 'paragraph' | 'email' | 'url' | 'phone' | 'number' | 'country' | 'choice' | 'choices' | 'consent';
+};
+
 export type PerkBody = {
+  /**
+   * The perk's page: what it is, in full
+   */
+  about: string;
   /**
    * Free text; the web picks an icon by it
    */
@@ -374,12 +401,21 @@ export type PerkBody = {
    */
   offer: string;
   preregister: boolean;
+  /**
+   * What a request answers, in order; empty asks only the idea and the purpose
+   */
+  questions: Array<Question> | null;
   sortOrder: number;
   status: 'active' | 'coming_soon' | 'archived';
   /**
    * How to claim it, in order
    */
   steps: Array<string> | null;
+  terms: string;
+  /**
+   * An https address of the full terms; empty for none
+   */
+  termsUrl: string;
 };
 
 export type PerkIdeaBody = {
@@ -388,6 +424,10 @@ export type PerkIdeaBody = {
 };
 
 export type PerkInputBody = {
+  /**
+   * Left out, kept as it is
+   */
+  about?: string;
   category?: string;
   description?: string;
   /**
@@ -406,10 +446,22 @@ export type PerkInputBody = {
   sortOrder?: number;
   status?: 'active' | 'coming_soon' | 'archived';
   steps?: Array<string> | null;
+  /**
+   * Left out, kept as it is
+   */
+  terms?: string;
+  /**
+   * An https address; left out, kept as it is
+   */
+  termsUrl?: string;
 };
 
 export type PerkRequestBody = {
   adminNote: string;
+  /**
+   * The answers by question, in the questions' order; for admins only
+   */
+  answers?: Array<PerkAnswerBody> | null;
   createdAt: string;
   decidedAt?: string;
   id: string;
@@ -475,6 +527,22 @@ export type Problem = {
   type: string;
 };
 
+export type Question = {
+  accountEmail: boolean;
+  /**
+   * What fills the answer for the person, who may change it; this site fills email only
+   */
+  fill: string | null;
+  help: string | null;
+  id: string;
+  label: string;
+  multiline: boolean;
+  options: Array<string> | null;
+  other: boolean;
+  required: boolean;
+  type: 'text' | 'paragraph' | 'email' | 'url' | 'phone' | 'number' | 'country' | 'choice' | 'choices' | 'consent';
+};
+
 export type ReportBody = {
   createdAt: string;
   id: string;
@@ -534,6 +602,12 @@ export type RequestCodeOutputBody = {
 };
 
 export type RequestPerkRequest = {
+  /**
+   * The answers to the perk's questions by question id, each a string
+   */
+  answers?: {
+    [key: string]: string;
+  };
   /**
    * The idea it is for ("Dùng cho ý tưởng nào")
    */
@@ -1320,6 +1394,35 @@ export type SetPerkLogoResponses = {
 
 export type SetPerkLogoResponse = SetPerkLogoResponses[keyof SetPerkLogoResponses];
 
+export type ExportPerkRequestsData = {
+  body?: never;
+  path: {
+    perkId: string;
+  };
+  query?: {
+    format?: 'xlsx' | 'csv';
+  };
+  url: '/admin/perks/{perkId}/requests/export';
+};
+
+export type ExportPerkRequestsErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type ExportPerkRequestsError = ExportPerkRequestsErrors[keyof ExportPerkRequestsErrors];
+
+export type ExportPerkRequestsResponses = {
+  /**
+   * The file
+   */
+  200: Blob | File;
+};
+
+export type ExportPerkRequestsResponse = ExportPerkRequestsResponses[keyof ExportPerkRequestsResponses];
+
 export type ListReportsData = {
   body?: never;
   path?: never;
@@ -2073,6 +2176,33 @@ export type ListMyPerkRequestsResponses = {
 };
 
 export type ListMyPerkRequestsResponse = ListMyPerkRequestsResponses[keyof ListMyPerkRequestsResponses];
+
+export type GetPerkData = {
+  body?: never;
+  path: {
+    perkId: string;
+  };
+  query?: never;
+  url: '/perks/{perkId}';
+};
+
+export type GetPerkErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type GetPerkError = GetPerkErrors[keyof GetPerkErrors];
+
+export type GetPerkResponses = {
+  /**
+   * OK
+   */
+  200: PerkBody;
+};
+
+export type GetPerkResponse = GetPerkResponses[keyof GetPerkResponses];
 
 export type GetPerkLogoData = {
   body?: never;

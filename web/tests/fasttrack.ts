@@ -12,6 +12,7 @@ const server = join(web, "..", "server")
 
 export const port = process.env.FASTTRACK_E2E_PORT ?? "4180"
 export const binary = join(web, ".e2e", "fasttrack")
+const sqlexec = join(web, ".e2e", "sqlexec")
 // One admin per Playwright project, so the two projects' sign-ins do not end each other's codes. Each is made an
 // admin with `fasttrack admin grant`, as an operator makes the first admin.
 export const adminEmails = { desktop: "e2e.admin.desktop@example.com", phone: "e2e.admin.phone@example.com" }
@@ -43,6 +44,19 @@ export function build() {
   cpSync(join(web, "dist"), embed, { recursive: true })
   mkdirSync(env.FASTTRACK_SECRETS_DIR, { recursive: true })
   execFileSync("go", ["build", "-o", binary, "./cmd/fasttrack"], { cwd: server, stdio: "inherit" })
+  execFileSync("go", ["build", "-o", sqlexec, "./internal/platform/platformtest/sqlexec"], {
+    cwd: server,
+    stdio: "inherit",
+  })
+}
+
+// runSQL runs one statement on the tests' database, for what no API writes, such as a perk's questions the owner
+// loads.
+export function runSQL(statement: string, ...args: string[]) {
+  execFileSync(sqlexec, [statement, ...args], {
+    env: { ...env, PGPASSWORD: env.FASTTRACK_DATABASE_PASSWORD },
+    stdio: "inherit",
+  })
 }
 
 // seedSample adds the neutral sample challenges and ideas the feed's tests read, as a developer does with

@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateChallengeData, CreateChallengeErrors, CreateChallengeResponses, CreateCommentData, CreateCommentErrors, CreateCommentResponses, CreateIdeaData, CreateIdeaErrors, CreateIdeaResponses, CreatePerkData, CreatePerkErrors, CreatePerkResponses, DecidePerkRequestData, DecidePerkRequestErrors, DecidePerkRequestResponses, DeleteChallengeData, DeleteChallengeErrors, DeleteChallengeResponses, DeletePerkData, DeletePerkErrors, DeletePerkResponses, DismissReportsData, DismissReportsErrors, DismissReportsResponses, EnsureGuestData, EnsureGuestErrors, EnsureGuestResponses, GetChallengeCoverData, GetChallengeCoverErrors, GetChallengeCoverResponses, GetChallengeData, GetChallengeErrors, GetChallengeResponses, GetEmailSettingsData, GetEmailSettingsErrors, GetEmailSettingsResponses, GetGuestData, GetGuestErrors, GetGuestResponses, GetIdeaData, GetIdeaErrors, GetIdeaResponses, GetIdeaStatsData, GetIdeaStatsErrors, GetIdeaStatsResponses, GetMyAccountData, GetMyAccountErrors, GetMyAccountResponses, GetPerkLogoData, GetPerkLogoErrors, GetPerkLogoResponses, GetSiteSettingsData, GetSiteSettingsErrors, GetSiteSettingsResponses, JoinIdeaData, JoinIdeaErrors, JoinIdeaResponses, LeaveIdeaData, LeaveIdeaErrors, LeaveIdeaResponses, ListAdminIdeasData, ListAdminIdeasErrors, ListAdminIdeasResponses, ListAdminPerksData, ListAdminPerksErrors, ListAdminPerksResponses, ListAuditEventsData, ListAuditEventsErrors, ListAuditEventsResponses, ListChallengesData, ListChallengesErrors, ListChallengesResponses, ListCommentsData, ListCommentsErrors, ListCommentsResponses, ListIdeasData, ListIdeasErrors, ListIdeasResponses, ListMyPerkRequestsData, ListMyPerkRequestsErrors, ListMyPerkRequestsResponses, ListPerkRequestsData, ListPerkRequestsErrors, ListPerkRequestsResponses, ListPerksData, ListPerksErrors, ListPerksResponses, ListReportsData, ListReportsErrors, ListReportsResponses, ListSimilarIdeasData, ListSimilarIdeasErrors, ListSimilarIdeasResponses, ReportCommentData, ReportCommentErrors, ReportCommentResponses, ReportIdeaData, ReportIdeaErrors, ReportIdeaResponses, RequestPerkData, RequestPerkErrors, RequestPerkResponses, RequestSignInCodeData, RequestSignInCodeErrors, RequestSignInCodeResponses, RerollGuestData, RerollGuestErrors, RerollGuestResponses, RevealCommentAuthorData, RevealCommentAuthorErrors, RevealCommentAuthorResponses, RevealIdeaAuthorData, RevealIdeaAuthorErrors, RevealIdeaAuthorResponses, SaveEmailSettingsData, SaveEmailSettingsErrors, SaveEmailSettingsResponses, SaveSiteSettingsData, SaveSiteSettingsErrors, SaveSiteSettingsResponses, SendTestEmailData, SendTestEmailErrors, SendTestEmailResponses, SetChallengeCoverData, SetChallengeCoverErrors, SetChallengeCoverResponses, SetCommentHiddenData, SetCommentHiddenErrors, SetCommentHiddenResponses, SetGuestNicknameData, SetGuestNicknameErrors, SetGuestNicknameResponses, SetIdeaHiddenData, SetIdeaHiddenErrors, SetIdeaHiddenResponses, SetIdeaStatusData, SetIdeaStatusErrors, SetIdeaStatusResponses, SetMyProfileData, SetMyProfileErrors, SetMyProfileResponses, SetPerkLogoData, SetPerkLogoErrors, SetPerkLogoResponses, SignInData, SignInErrors, SignInResponses, SignOutData, SignOutErrors, SignOutResponses, UnvoteIdeaData, UnvoteIdeaErrors, UnvoteIdeaResponses, UpdateChallengeData, UpdateChallengeErrors, UpdateChallengeResponses, UpdatePerkData, UpdatePerkErrors, UpdatePerkResponses, VoteIdeaData, VoteIdeaErrors, VoteIdeaResponses } from './types.gen';
+import type { CreateChallengeData, CreateChallengeErrors, CreateChallengeResponses, CreateCommentData, CreateCommentErrors, CreateCommentResponses, CreateIdeaData, CreateIdeaErrors, CreateIdeaResponses, CreatePerkData, CreatePerkErrors, CreatePerkResponses, DecidePerkRequestData, DecidePerkRequestErrors, DecidePerkRequestResponses, DeleteChallengeData, DeleteChallengeErrors, DeleteChallengeResponses, DeletePerkData, DeletePerkErrors, DeletePerkResponses, DismissReportsData, DismissReportsErrors, DismissReportsResponses, EnsureGuestData, EnsureGuestErrors, EnsureGuestResponses, ExportPerkRequestsData, ExportPerkRequestsErrors, ExportPerkRequestsResponses, GetChallengeCoverData, GetChallengeCoverErrors, GetChallengeCoverResponses, GetChallengeData, GetChallengeErrors, GetChallengeResponses, GetEmailSettingsData, GetEmailSettingsErrors, GetEmailSettingsResponses, GetGuestData, GetGuestErrors, GetGuestResponses, GetIdeaData, GetIdeaErrors, GetIdeaResponses, GetIdeaStatsData, GetIdeaStatsErrors, GetIdeaStatsResponses, GetMyAccountData, GetMyAccountErrors, GetMyAccountResponses, GetPerkData, GetPerkErrors, GetPerkLogoData, GetPerkLogoErrors, GetPerkLogoResponses, GetPerkResponses, GetSiteSettingsData, GetSiteSettingsErrors, GetSiteSettingsResponses, JoinIdeaData, JoinIdeaErrors, JoinIdeaResponses, LeaveIdeaData, LeaveIdeaErrors, LeaveIdeaResponses, ListAdminIdeasData, ListAdminIdeasErrors, ListAdminIdeasResponses, ListAdminPerksData, ListAdminPerksErrors, ListAdminPerksResponses, ListAuditEventsData, ListAuditEventsErrors, ListAuditEventsResponses, ListChallengesData, ListChallengesErrors, ListChallengesResponses, ListCommentsData, ListCommentsErrors, ListCommentsResponses, ListIdeasData, ListIdeasErrors, ListIdeasResponses, ListMyPerkRequestsData, ListMyPerkRequestsErrors, ListMyPerkRequestsResponses, ListPerkRequestsData, ListPerkRequestsErrors, ListPerkRequestsResponses, ListPerksData, ListPerksErrors, ListPerksResponses, ListReportsData, ListReportsErrors, ListReportsResponses, ListSimilarIdeasData, ListSimilarIdeasErrors, ListSimilarIdeasResponses, ReportCommentData, ReportCommentErrors, ReportCommentResponses, ReportIdeaData, ReportIdeaErrors, ReportIdeaResponses, RequestPerkData, RequestPerkErrors, RequestPerkResponses, RequestSignInCodeData, RequestSignInCodeErrors, RequestSignInCodeResponses, RerollGuestData, RerollGuestErrors, RerollGuestResponses, RevealCommentAuthorData, RevealCommentAuthorErrors, RevealCommentAuthorResponses, RevealIdeaAuthorData, RevealIdeaAuthorErrors, RevealIdeaAuthorResponses, SaveEmailSettingsData, SaveEmailSettingsErrors, SaveEmailSettingsResponses, SaveSiteSettingsData, SaveSiteSettingsErrors, SaveSiteSettingsResponses, SendTestEmailData, SendTestEmailErrors, SendTestEmailResponses, SetChallengeCoverData, SetChallengeCoverErrors, SetChallengeCoverResponses, SetCommentHiddenData, SetCommentHiddenErrors, SetCommentHiddenResponses, SetGuestNicknameData, SetGuestNicknameErrors, SetGuestNicknameResponses, SetIdeaHiddenData, SetIdeaHiddenErrors, SetIdeaHiddenResponses, SetIdeaStatusData, SetIdeaStatusErrors, SetIdeaStatusResponses, SetMyProfileData, SetMyProfileErrors, SetMyProfileResponses, SetPerkLogoData, SetPerkLogoErrors, SetPerkLogoResponses, SignInData, SignInErrors, SignInResponses, SignOutData, SignOutErrors, SignOutResponses, UnvoteIdeaData, UnvoteIdeaErrors, UnvoteIdeaResponses, UpdateChallengeData, UpdateChallengeErrors, UpdateChallengeResponses, UpdatePerkData, UpdatePerkErrors, UpdatePerkResponses, VoteIdeaData, VoteIdeaErrors, VoteIdeaResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
   /**
@@ -394,6 +394,21 @@ export const setPerkLogo = <ThrowOnError extends boolean = true>(options: Option
 });
 
 /**
+ * Download a perk's requests as a spreadsheet
+ *
+ * The requests, the latest first, with a column for each question by its label. The download is audited.
+ */
+export const exportPerkRequests = <ThrowOnError extends boolean = true>(options: Options<ExportPerkRequestsData, ThrowOnError>): RequestResult<ExportPerkRequestsResponses, ExportPerkRequestsErrors, ThrowOnError> => (options.client ?? client).get<ExportPerkRequestsResponses, ExportPerkRequestsErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/admin/perks/{perkId}/requests/export',
+  ...options
+});
+
+/**
  * One page of reports, the latest first, with what each reports
  */
 export const listReports = <ThrowOnError extends boolean = true>(options?: Options<ListReportsData, ThrowOnError>): RequestResult<ListReportsResponses, ListReportsErrors, ThrowOnError> => (options?.client ?? client).get<ListReportsResponses, ListReportsErrors, ThrowOnError>({
@@ -760,6 +775,11 @@ export const listMyPerkRequests = <ThrowOnError extends boolean = true>(options?
 });
 
 /**
+ * An active or coming-soon perk, as its page shows it
+ */
+export const getPerk = <ThrowOnError extends boolean = true>(options: Options<GetPerkData, ThrowOnError>): RequestResult<GetPerkResponses, GetPerkErrors, ThrowOnError> => (options.client ?? client).get<GetPerkResponses, GetPerkErrors, ThrowOnError>({ url: '/perks/{perkId}', ...options });
+
+/**
  * A perk's logo
  */
 export const getPerkLogo = <ThrowOnError extends boolean = true>(options: Options<GetPerkLogoData, ThrowOnError>): RequestResult<GetPerkLogoResponses, GetPerkLogoErrors, ThrowOnError> => (options.client ?? client).get<GetPerkLogoResponses, GetPerkLogoErrors, ThrowOnError>({ url: '/perks/{perkId}/logo', ...options });
@@ -767,7 +787,7 @@ export const getPerkLogo = <ThrowOnError extends boolean = true>(options: Option
 /**
  * Request a perk ("Xin perk")
  *
- * One pending request per account and perk. The idea, when named, is any visible idea. The purpose may hold no blocked word, phone number, email address or ID number.
+ * One pending request per account and perk. The idea, when named, is any visible idea. The purpose may hold no blocked word, phone number, email address or ID number. The answers answer every required question of the perk and no other, each as its type holds it (PERK_ANSWERS_NOT_VALID).
  */
 export const requestPerk = <ThrowOnError extends boolean = true>(options: Options<RequestPerkData, ThrowOnError>): RequestResult<RequestPerkResponses, RequestPerkErrors, ThrowOnError> => (options.client ?? client).post<RequestPerkResponses, RequestPerkErrors, ThrowOnError>({
   security: [{ scheme: 'bearer', type: 'http' }, {

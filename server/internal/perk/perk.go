@@ -7,10 +7,12 @@ package perk
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -29,6 +31,9 @@ import (
 	"github.com/kl3inIT/tech-fast-track/server/internal/perk/internal/db"
 	"github.com/kl3inIT/tech-fast-track/server/internal/platform"
 )
+
+// httpsURL is a terms address, https as the source keeps every address.
+var httpsURL = regexp.MustCompile(`^https://\S+$`)
 
 // MaxLogoBytes bounds a logo image.
 const MaxLogoBytes = 1 << 20
@@ -62,6 +67,9 @@ const (
 	maxStepRunes     = 300
 	maxPurposeRunes  = 1000
 	maxNoteRunes     = 500
+	maxAboutRunes    = 4000
+	maxTermsRunes    = 4000
+	maxURLRunes      = 2048
 	limitWindow      = time.Hour
 	// requestsPerAccount bounds one account's requests in limitWindow.
 	requestsPerAccount = 10
@@ -79,7 +87,13 @@ type Perk struct {
 	Status      string
 	Preregister bool
 	SortOrder   int
-	CreatedAt   time.Time
+	About       string
+	Terms       string
+	TermsURL    string
+	// Questions are what a request answers, loaded by the owner; none asks
+	// only the idea and the purpose.
+	Questions []Question
+	CreatedAt time.Time
 	// LogoUpdatedAt versions the logo's URL; nil without a logo.
 	LogoUpdatedAt *time.Time
 	// PendingRequests counts the requests waiting for an admin.
@@ -97,6 +111,10 @@ type Input struct {
 	Status      string
 	Preregister bool
 	SortOrder   int
+	// About, Terms and TermsURL left nil keep their values on a change.
+	About    *string
+	Terms    *string
+	TermsURL *string
 }
 
 // Summary is what a request shows of its perk.
@@ -106,6 +124,7 @@ type Summary struct {
 	Offer         string
 	Category      string
 	LogoUpdatedAt *time.Time
+	Questions     []Question
 }
 
 // IdeaSummary is what a request shows of the idea it is for.
@@ -134,6 +153,30 @@ type Request struct {
 	AdminNote string
 	CreatedAt time.Time
 	DecidedAt *time.Time
+	// Answers are kept by question id; nil for a perk without questions.
+	Answers map[string]string
+}
+
+// Answer is one answer of a request, under its question.
+type Answer struct {
+	QuestionID string
+	Label      string
+	Type       string
+	Answer     string
+}
+
+// AnswersByQuestion are r's answers in its perk's questions' order, the
+// questions answered only.
+func (r Request) AnswersByQuestion() []Answer {
+	out := []Answer{}
+
+	for _, q := range r.Perk.Questions {
+		if a, ok := r.Answers[q.ID]; ok {
+			out = append(out, Answer{QuestionID: q.ID, Label: q.Label, Type: q.Type, Answer: a})
+		}
+	}
+
+	return out
 }
 
 // Service is the module's published API.
@@ -186,7 +229,12 @@ func (s *Service) list(ctx context.Context, publicOnly bool) ([]Perk, error) {
 
 	out := make([]Perk, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, perkOf(db.GetPerkRow(r)))
+		p, err := perkOf(db.GetPerkRow(r))
+		if err != nil {
+			return nil, err
+		}
+
+		out = append(out, p)
 	}
 
 	return out, nil
@@ -205,12 +253,32 @@ func Categories(perks []Perk) []string {
 	return out
 }
 
-func perkOf(r db.GetPerkRow) Perk {
+func perkOf(r db.GetPerkRow) (Perk, error) {
+	questions, err := questionsOf(r.Questions)
+	if err != nil {
+		return Perk{}, err
+	}
+
 	return Perk{
 		ID: r.ID, Name: r.Name, Description: r.Description, Offer: r.Offer, Category: r.Category, Steps: r.Steps,
 		Featured: r.Featured, Status: r.Status, Preregister: r.Preregister, SortOrder: int(r.SortOrder),
+		About: r.About, Terms: r.Terms, TermsURL: r.TermsUrl, Questions: questions,
 		CreatedAt: r.CreatedAt, LogoUpdatedAt: r.LogoUpdatedAt, PendingRequests: int(r.PendingRequests),
+	}, nil
+}
+
+// Get returns an active or coming-soon perk, as its page shows it.
+func (s *Service) Get(ctx context.Context, id uuid.UUID) (Perk, error) {
+	p, err := s.byID(ctx, id)
+	if err != nil {
+		return Perk{}, err
 	}
+
+	if p.Status != StatusActive && p.Status != StatusComingSoon {
+		return Perk{}, ErrPerkNotFound
+	}
+
+	return p, nil
 }
 
 func (s *Service) byID(ctx context.Context, id uuid.UUID) (Perk, error) {
@@ -223,7 +291,7 @@ func (s *Service) byID(ctx context.Context, id uuid.UUID) (Perk, error) {
 		return Perk{}, fmt.Errorf("reading the perk: %w", err)
 	}
 
-	return perkOf(row), nil
+	return perkOf(row)
 }
 
 // Logo returns a perk's logo and its type.
@@ -296,6 +364,7 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, in Input) (Perk, err
 		n, err := q.UpdatePerk(ctx, db.UpdatePerkParams{
 			ID: id, Name: p.Name, Description: p.Description, Offer: p.Offer, Category: p.Category, Steps: p.Steps,
 			Featured: p.Featured, Status: p.Status, Preregister: p.Preregister, SortOrder: p.SortOrder,
+			About: given(in.About, p.About), Terms: given(in.Terms, p.Terms), TermsUrl: given(in.TermsURL, p.TermsUrl),
 		})
 		if err != nil {
 			return fmt.Errorf("changing the perk: %w", err)
@@ -400,6 +469,8 @@ type Draft struct {
 	// IdeaID is the visible idea the perk is for, any idea; nil for none.
 	IdeaID  *uuid.UUID
 	Purpose string
+	// Answers are the answers to the perk's questions, by question id.
+	Answers map[string]string
 }
 
 // RequestPerk asks for an active perk for the signed-in caller. An account
@@ -424,7 +495,7 @@ func (s *Service) RequestPerk(ctx context.Context, perkID uuid.UUID, d Draft) (R
 	var id uuid.UUID
 
 	err = s.inTx(ctx, func(q *db.Queries, _ pgx.Tx) error {
-		id, err = s.keepRequest(ctx, q, perkID, caller.AccountID, ideaID, d.Purpose)
+		id, err = s.keepRequest(ctx, q, perkID, caller.AccountID, ideaID, d)
 
 		return err
 	})
@@ -455,7 +526,7 @@ func (s *Service) RequestPerk(ctx context.Context, perkID uuid.UUID, d Draft) (R
 // requests (active, or coming_soon with preregister); an account with the perk
 // approved is refused.
 func (s *Service) keepRequest(
-	ctx context.Context, q *db.Queries, perkID, account uuid.UUID, ideaID uuid.NullUUID, purpose string,
+	ctx context.Context, q *db.Queries, perkID, account uuid.UUID, ideaID uuid.NullUUID, d Draft,
 ) (uuid.UUID, error) {
 	p, err := q.LockPerk(ctx, perkID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -466,15 +537,14 @@ func (s *Service) keepRequest(
 		return uuid.Nil, fmt.Errorf("reading the perk: %w", err)
 	}
 
-	var kind string
+	kind, err := kindFor(p.Status, p.Preregister)
+	if err != nil {
+		return uuid.Nil, err
+	}
 
-	switch {
-	case p.Status == StatusActive:
-		kind = RequestKindRequest
-	case p.Status == StatusComingSoon && p.Preregister:
-		kind = RequestKindPreregister
-	default:
-		return uuid.Nil, ErrPerkNotFound
+	answers, err := answersOf(p.Questions, d.Answers)
+	if err != nil {
+		return uuid.Nil, err
 	}
 
 	if err := s.byNetwork.TakeFor(ctx); err != nil {
@@ -486,7 +556,7 @@ func (s *Service) keepRequest(
 	}
 
 	id, err := q.InsertRequest(ctx, db.InsertRequestParams{
-		PerkID: perkID, AccountID: account, IdeaID: ideaID, Purpose: purpose, Kind: kind,
+		PerkID: perkID, AccountID: account, IdeaID: ideaID, Purpose: d.Purpose, Kind: kind, Answers: answers,
 	})
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" {
 		return uuid.Nil, ErrAlreadyPending
@@ -508,6 +578,48 @@ func (s *Service) keepRequest(
 	}
 
 	return id, nil
+}
+
+// kindFor is the kind of a request a perk takes: a request while active, a
+// pre-registration while coming soon with preregister, none otherwise.
+func kindFor(status string, preregister bool) (string, error) {
+	switch {
+	case status == StatusActive:
+		return RequestKindRequest, nil
+	case status == StatusComingSoon && preregister:
+		return RequestKindPreregister, nil
+	default:
+		return "", ErrPerkNotFound
+	}
+}
+
+// answersOf checks the answers against the perk's questions and encodes them
+// as perk_requests.answers keeps them; nil for a perk without questions.
+func answersOf(rawQuestions []byte, given map[string]string) ([]byte, error) {
+	questions, err := questionsOf(rawQuestions)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(questions) == 0 {
+		if len(given) > 0 {
+			return nil, ErrAnswersInvalid
+		}
+
+		return nil, nil
+	}
+
+	kept, err := checkAnswers(questions, given)
+	if err != nil {
+		return nil, err
+	}
+
+	out, err := json.Marshal(kept)
+	if err != nil {
+		return nil, fmt.Errorf("encoding the answers: %w", err)
+	}
+
+	return out, nil
 }
 
 // checkDraft tells whether d may be sent: its purpose passes the filter and
@@ -674,14 +786,9 @@ func (s *Service) assemble(ctx context.Context, rows []db.PerkRequest, withReque
 		accountIDs = append(accountIDs, r.AccountID)
 	}
 
-	perks, err := s.queries.GetPerksByIDs(ctx, perkIDs)
+	byID, err := s.summaries(ctx, perkIDs)
 	if err != nil {
-		return nil, fmt.Errorf("reading the perks: %w", err)
-	}
-
-	byID := make(map[uuid.UUID]Summary, len(perks))
-	for _, p := range perks {
-		byID[p.ID] = Summary(p)
+		return nil, err
 	}
 
 	ideas, err := s.ideas.Targets(ctx, ideaIDs, nil)
@@ -704,6 +811,10 @@ func (s *Service) assemble(ctx context.Context, rows []db.PerkRequest, withReque
 			Kind: r.Kind, Status: r.Status, AdminNote: r.AdminNote, CreatedAt: r.CreatedAt, DecidedAt: r.DecidedAt,
 		}
 
+		if req.Answers, err = answersRead(r.Answers); err != nil {
+			return nil, err
+		}
+
 		if i, ok := ideas[r.IdeaID.UUID]; ok && r.IdeaID.Valid && !i.Hidden {
 			req.Idea = &IdeaSummary{ID: i.ID, Title: i.Text}
 		}
@@ -716,6 +827,44 @@ func (s *Service) assemble(ctx context.Context, rows []db.PerkRequest, withReque
 	}
 
 	return out, nil
+}
+
+// answersRead reads perk_requests.answers; nil stays nil.
+func answersRead(raw []byte) (map[string]string, error) {
+	if raw == nil {
+		return nil, nil
+	}
+
+	var out map[string]string
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("reading the answers: %w", err)
+	}
+
+	return out, nil
+}
+
+// summaries are the perks of ids as their requests show them.
+func (s *Service) summaries(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Summary, error) {
+	perks, err := s.queries.GetPerksByIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("reading the perks: %w", err)
+	}
+
+	byID := make(map[uuid.UUID]Summary, len(perks))
+
+	for _, p := range perks {
+		questions, err := questionsOf(p.Questions)
+		if err != nil {
+			return nil, err
+		}
+
+		byID[p.ID] = Summary{
+			ID: p.ID, Name: p.Name, Offer: p.Offer, Category: p.Category, LogoUpdatedAt: p.LogoUpdatedAt,
+			Questions: questions,
+		}
+	}
+
+	return byID, nil
 }
 
 func (s *Service) inTx(ctx context.Context, fn func(*db.Queries, pgx.Tx) error) error {
@@ -747,6 +896,7 @@ func (in Input) normalize() (db.InsertPerkParams, error) {
 		Offer: strings.TrimSpace(in.Offer), Category: strings.TrimSpace(in.Category),
 		Featured: in.Featured, Status: in.Status, Preregister: in.Preregister,
 		SortOrder: int32(in.SortOrder), //nolint:gosec // bounded by the API
+		About:     trimmed(in.About), Terms: trimmed(in.Terms), TermsUrl: trimmed(in.TermsURL),
 	}
 
 	if p.Status == "" {
@@ -770,7 +920,31 @@ func (in Input) normalize() (db.InsertPerkParams, error) {
 		return db.InsertPerkParams{}, ErrInvalid
 	}
 
+	if !pageValid(p) {
+		return db.InsertPerkParams{}, ErrAboutInvalid
+	}
+
 	return p, nil
+}
+
+func trimmed(s *string) string {
+	if s == nil {
+		return ""
+	}
+
+	return strings.TrimSpace(*s)
+}
+
+// given is the normalized value when the caller sent one, none otherwise.
+func given(sent *string, normalized string) pgtype.Text {
+	return pgtype.Text{String: normalized, Valid: sent != nil}
+}
+
+// pageValid tells whether the perk's page fits: about and terms within their
+// lengths, the terms address https.
+func pageValid(p db.InsertPerkParams) bool {
+	return within(p.About, maxAboutRunes) && within(p.Terms, maxTermsRunes) && within(p.TermsUrl, maxURLRunes) &&
+		(p.TermsUrl == "" || httpsURL.MatchString(p.TermsUrl))
 }
 
 // normalizeSteps trims the steps and drops the empty ones.

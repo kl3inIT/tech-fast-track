@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { createColumnHelper } from "@tanstack/react-table"
+import { DownloadIcon } from "lucide-react"
 import { useId, useState } from "react"
 import { toast } from "sonner"
 
 import { messageOf } from "@/api/client"
 import { decidePerkRequest, type PerkRequestBody } from "@/api/generated"
-import { listPerkRequestsOptions } from "@/api/generated/@tanstack/react-query.gen"
+import { listAdminPerksOptions, listPerkRequestsOptions } from "@/api/generated/@tanstack/react-query.gen"
 import { DataTable } from "@/components/data-table/data-table"
 import type { DataTableFeatures } from "@/components/data-table/data-table-features"
 import {
@@ -21,12 +22,14 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
 import { formatDate } from "@/features/challenges/deadline"
 import { requestKindLabels, requestStatusLabels, type RequestKind, type RequestStatus } from "@/features/perks/meta"
+import { countryName } from "@/features/perks/countries"
 import { statusText } from "@/features/perks/perk-card"
 import { PerkLogo } from "@/features/perks/perk-logo"
 import { cn } from "@/lib/utils"
@@ -54,26 +57,40 @@ const column = createColumnHelper<DataTableFeatures, PerkRequestBody>()
 
 // "Yêu cầu perk": every request in the shared data table, the pending first, with a status filter; approving or
 // declining asks in shadcn's alert-dialog for an optional note to the requester (issue #1 "Admin" row). The table is
-// keyed by the filter so a new filter starts on its first page, as the ideas table is since PR #9.
+// keyed by the filter so a new filter starts on its first page, as the ideas table is since PR #9. A request opens in
+// a sheet with its answers under their questions, and a perk's requests download as XLSX or CSV with a column for
+// each question, learned from the owner's earlier perk module (docs/specs/perk.md:184-185, :225-227,
+// PerkRequests.java:186-236).
 export function AdminPerkRequestsPage({
   status,
   kind,
+  perkId,
   onStatusChange,
   onKindChange,
+  onPerkChange,
 }: {
   status: StatusFilter
   kind: KindFilter
+  perkId: string
   onStatusChange: (status: StatusFilter) => void
   onKindChange: (kind: KindFilter) => void
+  onPerkChange: (perkId: string) => void
 }) {
   const requests = useQuery(
     listPerkRequestsOptions({
       query: {
         ...(status !== "all" && { status }),
         ...(kind !== "all" && { kind }),
+        ...(perkId !== ALL_PERKS && { perkId }),
       },
     }),
   )
+  const perks = useQuery(listAdminPerksOptions())
+  const perkItems = [
+    { value: ALL_PERKS, label: "Mọi perk" },
+    ...(perks.data?.items ?? []).map((p) => ({ value: p.id, label: p.name })),
+  ]
+  const [shown, setShown] = useState<PerkRequestBody | null>(null)
   const queryClient = useQueryClient()
 
   const decide = useMutation({
@@ -159,21 +176,27 @@ export function AdminPerkRequestsPage({
       header: () => <span className="sr-only">Thao tác</span>,
       cell: ({ row }) => {
         const r = row.original
-        if (r.status !== "pending") return null
         return (
           <div className="flex justify-end gap-2">
-            <DecideButton
-              request={r}
-              decision="approved"
-              pending={decide.isPending}
-              onConfirm={(note) => decide.mutateAsync({ id: r.id, status: "approved", note })}
-            />
-            <DecideButton
-              request={r}
-              decision="declined"
-              pending={decide.isPending}
-              onConfirm={(note) => decide.mutateAsync({ id: r.id, status: "declined", note })}
-            />
+            <Button variant="ghost" size="sm" onClick={() => setShown(r)}>
+              Xem
+            </Button>
+            {r.status === "pending" && (
+              <>
+                <DecideButton
+                  request={r}
+                  decision="approved"
+                  pending={decide.isPending}
+                  onConfirm={(note) => decide.mutateAsync({ id: r.id, status: "approved", note })}
+                />
+                <DecideButton
+                  request={r}
+                  decision="declined"
+                  pending={decide.isPending}
+                  onConfirm={(note) => decide.mutateAsync({ id: r.id, status: "declined", note })}
+                />
+              </>
+            )}
           </div>
         )
       },
@@ -199,6 +222,18 @@ export function AdminPerkRequestsPage({
             ))}
           </SelectContent>
         </Select>
+        <Select items={perkItems} value={perkId} onValueChange={(v) => onPerkChange((v as string) ?? ALL_PERKS)}>
+          <SelectTrigger className="h-10 w-full sm:h-8 sm:w-56" aria-label="Lọc theo perk">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {perkItems.map((p) => (
+              <SelectItem key={p.value} value={p.value}>
+                {p.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Select items={kindItems} value={kind} onValueChange={(v) => onKindChange((v as KindFilter) ?? "all")}>
           <SelectTrigger className="h-10 w-full sm:h-8 sm:w-44" aria-label="Lọc theo loại">
             <SelectValue />
@@ -211,20 +246,109 @@ export function AdminPerkRequestsPage({
             ))}
           </SelectContent>
         </Select>
+        {perkId !== ALL_PERKS && (
+          <div className="flex gap-2 sm:ml-auto">
+            {(["xlsx", "csv"] as const).map((format) => (
+              <a
+                key={format}
+                href={`/api/admin/perks/${perkId}/requests/export?format=${format}`}
+                download
+                className={buttonVariants({ variant: "outline", className: "h-10 flex-1 sm:h-8 sm:flex-none" })}
+              >
+                <DownloadIcon data-icon="inline-start" />
+                Tải {format.toUpperCase()}
+              </a>
+            ))}
+          </div>
+        )}
       </div>
       {requests.isPending ? (
         <TableSkeleton />
       ) : (
         <DataTable
-          key={`${status}:${kind}`}
+          key={`${status}:${kind}:${perkId}`}
           columns={columns}
           data={requests.data?.items ?? []}
           getRowId={(r) => r.id}
           emptyText={
-            status === "all" && kind === "all" ? "Chưa có yêu cầu perk nào." : "Không có yêu cầu nào khớp bộ lọc."
+            status === "all" && kind === "all" && perkId === ALL_PERKS
+              ? "Chưa có yêu cầu perk nào."
+              : "Không có yêu cầu nào khớp bộ lọc."
           }
         />
       )}
+      <RequestSheet request={shown} onOpenChange={(open) => !open && setShown(null)} />
+    </div>
+  )
+}
+
+const ALL_PERKS = "all"
+
+// A request as its sheet reads it: who asked, for which idea and what for, then each answer under its question, as
+// learned from the owner's earlier perk module (docs/specs/perk.md:225-227).
+function RequestSheet({
+  request,
+  onOpenChange,
+}: {
+  request: PerkRequestBody | null
+  onOpenChange: (open: boolean) => void
+}) {
+  const r = request
+  const who = r?.requester
+  return (
+    <Sheet open={r !== null} onOpenChange={onOpenChange}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
+        {r && (
+          <>
+            <SheetHeader className="flex-row items-center gap-3">
+              <PerkLogo perk={r.perk} />
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <SheetTitle>{r.perk.name}</SheetTitle>
+                <SheetDescription>
+                  {requestKindLabels[r.kind]} · {formatDate(r.createdAt)}
+                </SheetDescription>
+              </div>
+            </SheetHeader>
+            <dl className="flex flex-col gap-4 px-4 pb-6 wrap-anywhere">
+              <Answer label="Người xin">
+                <span className="font-medium">{who?.name || who?.email}</span>
+                {who?.name && <span className="block text-muted-foreground">{who.email}</span>}
+                {who?.team && <span className="block text-muted-foreground">{who.team}</span>}
+              </Answer>
+              <Answer label="Trạng thái">
+                <span className={cn("font-medium", statusText[r.status])}>{requestStatusLabels[r.status]}</span>
+                {r.adminNote && <span className="block text-muted-foreground">{r.adminNote}</span>}
+              </Answer>
+              {r.idea && (
+                <Answer label="Dùng cho ý tưởng nào">
+                  <Link to="/ideas/$id" params={{ id: r.idea.id }} className="underline-offset-4 hover:underline">
+                    {r.idea.title}
+                  </Link>
+                </Answer>
+              )}
+              <Answer label="Bạn sẽ dùng để làm gì">
+                <span className="whitespace-pre-line">{r.purpose}</span>
+              </Answer>
+              {(r.answers ?? []).map((a) => (
+                <Answer key={a.id} label={a.label}>
+                  <span className="whitespace-pre-line">
+                    {a.type === "consent" ? "Đồng ý" : a.type === "country" ? countryName(a.answer) : a.answer}
+                  </span>
+                </Answer>
+              ))}
+            </dl>
+          </>
+        )}
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+function Answer({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <dt className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</dt>
+      <dd className="text-sm">{children}</dd>
     </div>
   )
 }

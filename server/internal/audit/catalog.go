@@ -181,6 +181,15 @@ type PerkRequestDecided struct {
 
 func (PerkRequestDecided) action() string { return "perk_request.decide" }
 
+// PerkRequestsExported is a perk's requests downloaded, as they hold the
+// requesters' emails and answers.
+type PerkRequestsExported struct {
+	Format string `json:"format"`
+	Count  int    `json:"count"`
+}
+
+func (PerkRequestsExported) action() string { return "perk.export_requests" }
+
 // catalog is every action above; a type added there is added here, which
 // TestCatalog checks for shape and uniqueness.
 var catalog = []Action{
@@ -203,6 +212,7 @@ var catalog = []Action{
 	PerkDeleted{},
 	PerkLogoChanged{},
 	PerkRequestDecided{},
+	PerkRequestsExported{},
 }
 
 // ActionNames are the names of the catalog, as events record them.
