@@ -309,6 +309,7 @@ test("dialog focuses the first choice on a required choices error and the other 
   const choicesOther = dialog.getByLabel("Câu trả lời khác cho “Which clouds are you on?”")
   await expect(choicesOther).toBeFocused()
   await expect(choicesOther).toHaveAttribute("aria-invalid", "true")
+  await shots(page, info, "perk-dialog-choices-other-error")
 
   await choicesOther.fill("Cloud riêng")
   await dialog.getByRole("combobox", { name: "Stage" }).click()
@@ -317,6 +318,7 @@ test("dialog focuses the first choice on a required choices error and the other 
   const choiceOther = dialog.getByLabel("Câu trả lời khác cho “Stage”")
   await expect(choiceOther).toBeFocused()
   await expect(choiceOther).toHaveAttribute("aria-invalid", "true")
+  await shots(page, info, "perk-dialog-choice-other-error")
 })
 
 test("admin perk requests export links encode the perk id", async ({ page }, info) => {
