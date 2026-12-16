@@ -54,6 +54,26 @@ var (
 		VI: "Yêu cầu này đã được xử lý rồi.",
 		EN: "The request was decided already.",
 	})
+	ErrSubmissionInvalid = platform.NewFailure("PERK_SUBMISSION_INVALID", platform.CategoryValidation, platform.Words{
+		VI: "Bạn ghi tên, ưu đãi và liên kết ưu đãi bắt đầu bằng https://, mỗi mục trong độ dài cho phép.",
+		EN: "A submission needs a name, an offer and an https link, each within its length.",
+	})
+	ErrSubmissionDuplicate = platform.NewFailure("PERK_SUBMISSION_DUPLICATE", platform.CategoryConflict, platform.Words{
+		VI: "Ưu đãi có liên kết này đã có trên trang hoặc đang chờ duyệt.",
+		EN: "A perk with this link is already listed or waiting for review.",
+	})
+	ErrSubmissionNotFound = platform.NewFailure("PERK_SUBMISSION_NOT_FOUND", platform.CategoryNotFound, platform.Words{
+		VI: "Không tìm thấy đề xuất này.",
+		EN: "The submission does not exist.",
+	})
+	ErrSubmissionDecided = platform.NewFailure("PERK_SUBMISSION_DECIDED", platform.CategoryConflict, platform.Words{
+		VI: "Đề xuất này đã được xử lý rồi.",
+		EN: "The submission was decided already.",
+	})
+	ErrDeclineReason = platform.NewFailure("PERK_DECLINE_REASON_REQUIRED", platform.CategoryValidation, platform.Words{
+		VI: "Bạn ghi lý do từ chối, ít nhất 10 ký tự.",
+		EN: "A decline needs a reason of at least 10 characters.",
+	})
 	ErrDecisionInvalid = platform.NewFailure("PERK_DECISION_INVALID", platform.CategoryValidation, platform.Words{
 		VI: "Bạn chọn duyệt hoặc từ chối. Ghi chú tối đa 500 ký tự.",
 		EN: "Approve or decline; a note holds at most 500 characters.",

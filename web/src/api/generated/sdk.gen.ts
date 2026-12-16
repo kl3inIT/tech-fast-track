@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateChallengeData, CreateChallengeErrors, CreateChallengeResponses, CreateCommentData, CreateCommentErrors, CreateCommentResponses, CreateIdeaData, CreateIdeaErrors, CreateIdeaResponses, CreatePerkData, CreatePerkErrors, CreatePerkResponses, DecidePerkRequestData, DecidePerkRequestErrors, DecidePerkRequestResponses, DeleteChallengeData, DeleteChallengeErrors, DeleteChallengeResponses, DeletePerkData, DeletePerkErrors, DeletePerkResponses, DismissReportsData, DismissReportsErrors, DismissReportsResponses, EnsureGuestData, EnsureGuestErrors, EnsureGuestResponses, ExportPerkRequestsData, ExportPerkRequestsErrors, ExportPerkRequestsResponses, GetChallengeCoverData, GetChallengeCoverErrors, GetChallengeCoverResponses, GetChallengeData, GetChallengeErrors, GetChallengeResponses, GetEmailSettingsData, GetEmailSettingsErrors, GetEmailSettingsResponses, GetGuestData, GetGuestErrors, GetGuestResponses, GetIdeaData, GetIdeaErrors, GetIdeaResponses, GetIdeaStatsData, GetIdeaStatsErrors, GetIdeaStatsResponses, GetMyAccountData, GetMyAccountErrors, GetMyAccountResponses, GetPerkData, GetPerkErrors, GetPerkLogoData, GetPerkLogoErrors, GetPerkLogoResponses, GetPerkResponses, GetSiteSettingsData, GetSiteSettingsErrors, GetSiteSettingsResponses, JoinIdeaData, JoinIdeaErrors, JoinIdeaResponses, LeaveIdeaData, LeaveIdeaErrors, LeaveIdeaResponses, ListAdminIdeasData, ListAdminIdeasErrors, ListAdminIdeasResponses, ListAdminPerksData, ListAdminPerksErrors, ListAdminPerksResponses, ListAuditEventsData, ListAuditEventsErrors, ListAuditEventsResponses, ListChallengesData, ListChallengesErrors, ListChallengesResponses, ListCommentsData, ListCommentsErrors, ListCommentsResponses, ListIdeasData, ListIdeasErrors, ListIdeasResponses, ListMyPerkRequestsData, ListMyPerkRequestsErrors, ListMyPerkRequestsResponses, ListPerkRequestsData, ListPerkRequestsErrors, ListPerkRequestsResponses, ListPerksData, ListPerksErrors, ListPerksResponses, ListReportsData, ListReportsErrors, ListReportsResponses, ListSimilarIdeasData, ListSimilarIdeasErrors, ListSimilarIdeasResponses, ReportCommentData, ReportCommentErrors, ReportCommentResponses, ReportIdeaData, ReportIdeaErrors, ReportIdeaResponses, RequestPerkData, RequestPerkErrors, RequestPerkResponses, RequestSignInCodeData, RequestSignInCodeErrors, RequestSignInCodeResponses, RerollGuestData, RerollGuestErrors, RerollGuestResponses, RevealCommentAuthorData, RevealCommentAuthorErrors, RevealCommentAuthorResponses, RevealIdeaAuthorData, RevealIdeaAuthorErrors, RevealIdeaAuthorResponses, SaveEmailSettingsData, SaveEmailSettingsErrors, SaveEmailSettingsResponses, SaveSiteSettingsData, SaveSiteSettingsErrors, SaveSiteSettingsResponses, SendTestEmailData, SendTestEmailErrors, SendTestEmailResponses, SetChallengeCoverData, SetChallengeCoverErrors, SetChallengeCoverResponses, SetCommentHiddenData, SetCommentHiddenErrors, SetCommentHiddenResponses, SetGuestNicknameData, SetGuestNicknameErrors, SetGuestNicknameResponses, SetIdeaHiddenData, SetIdeaHiddenErrors, SetIdeaHiddenResponses, SetIdeaStatusData, SetIdeaStatusErrors, SetIdeaStatusResponses, SetMyProfileData, SetMyProfileErrors, SetMyProfileResponses, SetPerkLogoData, SetPerkLogoErrors, SetPerkLogoResponses, SignInData, SignInErrors, SignInResponses, SignOutData, SignOutErrors, SignOutResponses, UnvoteIdeaData, UnvoteIdeaErrors, UnvoteIdeaResponses, UpdateChallengeData, UpdateChallengeErrors, UpdateChallengeResponses, UpdatePerkData, UpdatePerkErrors, UpdatePerkResponses, VoteIdeaData, VoteIdeaErrors, VoteIdeaResponses } from './types.gen';
+import type { CreateChallengeData, CreateChallengeErrors, CreateChallengeResponses, CreateCommentData, CreateCommentErrors, CreateCommentResponses, CreateIdeaData, CreateIdeaErrors, CreateIdeaResponses, CreatePerkData, CreatePerkErrors, CreatePerkResponses, DecidePerkRequestData, DecidePerkRequestErrors, DecidePerkRequestResponses, DecidePerkSubmissionData, DecidePerkSubmissionErrors, DecidePerkSubmissionResponses, DeleteChallengeData, DeleteChallengeErrors, DeleteChallengeResponses, DeletePerkData, DeletePerkErrors, DeletePerkResponses, DismissReportsData, DismissReportsErrors, DismissReportsResponses, EnsureGuestData, EnsureGuestErrors, EnsureGuestResponses, ExportPerkRequestsData, ExportPerkRequestsErrors, ExportPerkRequestsResponses, GetChallengeCoverData, GetChallengeCoverErrors, GetChallengeCoverResponses, GetChallengeData, GetChallengeErrors, GetChallengeResponses, GetEmailSettingsData, GetEmailSettingsErrors, GetEmailSettingsResponses, GetGuestData, GetGuestErrors, GetGuestResponses, GetIdeaData, GetIdeaErrors, GetIdeaResponses, GetIdeaStatsData, GetIdeaStatsErrors, GetIdeaStatsResponses, GetMyAccountData, GetMyAccountErrors, GetMyAccountResponses, GetPerkData, GetPerkErrors, GetPerkLogoData, GetPerkLogoErrors, GetPerkLogoResponses, GetPerkResponses, GetSiteSettingsData, GetSiteSettingsErrors, GetSiteSettingsResponses, JoinIdeaData, JoinIdeaErrors, JoinIdeaResponses, LeaveIdeaData, LeaveIdeaErrors, LeaveIdeaResponses, ListAdminIdeasData, ListAdminIdeasErrors, ListAdminIdeasResponses, ListAdminPerksData, ListAdminPerksErrors, ListAdminPerksResponses, ListAuditEventsData, ListAuditEventsErrors, ListAuditEventsResponses, ListChallengesData, ListChallengesErrors, ListChallengesResponses, ListCommentsData, ListCommentsErrors, ListCommentsResponses, ListIdeasData, ListIdeasErrors, ListIdeasResponses, ListMyPerkRequestsData, ListMyPerkRequestsErrors, ListMyPerkRequestsResponses, ListMyPerkSubmissionsData, ListMyPerkSubmissionsErrors, ListMyPerkSubmissionsResponses, ListPerkRequestsData, ListPerkRequestsErrors, ListPerkRequestsResponses, ListPerksData, ListPerksErrors, ListPerksResponses, ListPerkSubmissionsData, ListPerkSubmissionsErrors, ListPerkSubmissionsResponses, ListReportsData, ListReportsErrors, ListReportsResponses, ListSimilarIdeasData, ListSimilarIdeasErrors, ListSimilarIdeasResponses, ReportCommentData, ReportCommentErrors, ReportCommentResponses, ReportIdeaData, ReportIdeaErrors, ReportIdeaResponses, RequestPerkData, RequestPerkErrors, RequestPerkResponses, RequestSignInCodeData, RequestSignInCodeErrors, RequestSignInCodeResponses, RerollGuestData, RerollGuestErrors, RerollGuestResponses, RevealCommentAuthorData, RevealCommentAuthorErrors, RevealCommentAuthorResponses, RevealIdeaAuthorData, RevealIdeaAuthorErrors, RevealIdeaAuthorResponses, SaveEmailSettingsData, SaveEmailSettingsErrors, SaveEmailSettingsResponses, SaveSiteSettingsData, SaveSiteSettingsErrors, SaveSiteSettingsResponses, SendTestEmailData, SendTestEmailErrors, SendTestEmailResponses, SetChallengeCoverData, SetChallengeCoverErrors, SetChallengeCoverResponses, SetCommentHiddenData, SetCommentHiddenErrors, SetCommentHiddenResponses, SetGuestNicknameData, SetGuestNicknameErrors, SetGuestNicknameResponses, SetIdeaHiddenData, SetIdeaHiddenErrors, SetIdeaHiddenResponses, SetIdeaStatusData, SetIdeaStatusErrors, SetIdeaStatusResponses, SetMyProfileData, SetMyProfileErrors, SetMyProfileResponses, SetPerkLogoData, SetPerkLogoErrors, SetPerkLogoResponses, SignInData, SignInErrors, SignInResponses, SignOutData, SignOutErrors, SignOutResponses, SubmitPerkData, SubmitPerkErrors, SubmitPerkResponses, UnvoteIdeaData, UnvoteIdeaErrors, UnvoteIdeaResponses, UpdateChallengeData, UpdateChallengeErrors, UpdateChallengeResponses, UpdatePerkData, UpdatePerkErrors, UpdatePerkResponses, VoteIdeaData, VoteIdeaErrors, VoteIdeaResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
   /**
@@ -306,6 +306,38 @@ export const decidePerkRequest = <ThrowOnError extends boolean = true>(options: 
       type: 'apiKey'
     }],
   url: '/admin/perk-requests/{requestId}/decision',
+  ...options,
+  headers: {
+    'Content-Type': 'application/json',
+    ...options.headers
+  }
+});
+
+/**
+ * Members' perk submissions, the pending first, then the latest; at most 500
+ */
+export const listPerkSubmissions = <ThrowOnError extends boolean = true>(options?: Options<ListPerkSubmissionsData, ThrowOnError>): RequestResult<ListPerkSubmissionsResponses, ListPerkSubmissionsErrors, ThrowOnError> => (options?.client ?? client).get<ListPerkSubmissionsResponses, ListPerkSubmissionsErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/admin/perk-submissions',
+  ...options
+});
+
+/**
+ * Approve a pending submission into a coming_soon perk, or decline it with a reason
+ *
+ * An approval adds a coming_soon perk crediting the submitter, named in perkId, for an admin to finish and open. A decline needs a reason of at least 10 characters (PERK_DECLINE_REASON_REQUIRED). The submitter is emailed the decision and the note after it is kept.
+ */
+export const decidePerkSubmission = <ThrowOnError extends boolean = true>(options: Options<DecidePerkSubmissionData, ThrowOnError>): RequestResult<DecidePerkSubmissionResponses, DecidePerkSubmissionErrors, ThrowOnError> => (options.client ?? client).put<DecidePerkSubmissionResponses, DecidePerkSubmissionErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/admin/perk-submissions/{submissionId}/decision',
   ...options,
   headers: {
     'Content-Type': 'application/json',
@@ -771,6 +803,38 @@ export const listMyPerkRequests = <ThrowOnError extends boolean = true>(options?
       type: 'apiKey'
     }],
   url: '/perks/requests/mine',
+  ...options
+});
+
+/**
+ * Submit a perk for admins to review ("Đề xuất perk")
+ *
+ * The link may not be one a listed perk or a waiting submission already has (PERK_SUBMISSION_DUPLICATE). The words may hold no blocked word, phone number, email address or ID number. An account submits at most 5 an hour, a network FASTTRACK_LIMIT_PERK_SUBMISSIONS_PER_HOUR.
+ */
+export const submitPerk = <ThrowOnError extends boolean = true>(options: Options<SubmitPerkData, ThrowOnError>): RequestResult<SubmitPerkResponses, SubmitPerkErrors, ThrowOnError> => (options.client ?? client).post<SubmitPerkResponses, SubmitPerkErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/perks/submissions',
+  ...options,
+  headers: {
+    'Content-Type': 'application/json',
+    ...options.headers
+  }
+});
+
+/**
+ * The caller's perk submissions, the latest first ("Đề xuất của tôi")
+ */
+export const listMyPerkSubmissions = <ThrowOnError extends boolean = true>(options?: Options<ListMyPerkSubmissionsData, ThrowOnError>): RequestResult<ListMyPerkSubmissionsResponses, ListMyPerkSubmissionsErrors, ThrowOnError> => (options?.client ?? client).get<ListMyPerkSubmissionsResponses, ListMyPerkSubmissionsErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/perks/submissions/mine',
   ...options
 });
 

@@ -32,7 +32,9 @@ type perkBody struct {
 	TermsURL    string     `json:"termsUrl"        doc:"An https address of the full terms; empty for none"`
 	Questions   []Question `json:"questions"      doc:"What a request answers, in order; empty asks only the idea and the purpose"`
 	LogoURL     string     `json:"logoUrl,omitempty" doc:"The logo, versioned so it is cached for ever; none without a logo"`
-	CreatedAt   time.Time  `json:"createdAt"`
+	// SubmittedByName credits the member who submitted the perk.
+	SubmittedByName string    `json:"submittedByName,omitempty" doc:"The display name of the member who submitted the perk; none when an admin added it or the member has no display name"`
+	CreatedAt       time.Time `json:"createdAt"`
 }
 
 // adminPerkBody is a perk as admins read it. Its fields are spelled out, as
@@ -54,6 +56,7 @@ type adminPerkBody struct {
 	Questions       []Question `json:"questions"        doc:"Loaded by the owner; read-only here"`
 	LogoURL         string     `json:"logoUrl,omitempty"`
 	PendingRequests int        `json:"pendingRequests"   doc:"Requests waiting for an admin"`
+	SubmittedByName string     `json:"submittedByName,omitempty"`
 	CreatedAt       time.Time  `json:"createdAt"`
 }
 
@@ -78,7 +81,7 @@ func bodyOf(p Perk) perkBody {
 		ID: p.ID, Name: p.Name, Description: p.Description, Offer: p.Offer, Category: p.Category, Steps: p.Steps,
 		Featured: p.Featured, Status: p.Status, Preregister: p.Preregister, SortOrder: p.SortOrder,
 		About: p.About, Terms: p.Terms, TermsURL: p.TermsURL, Questions: questionsOrEmpty(p.Questions),
-		LogoURL: logoURL(p.ID, p.LogoUpdatedAt), CreatedAt: p.CreatedAt,
+		LogoURL: logoURL(p.ID, p.LogoUpdatedAt), SubmittedByName: p.SubmittedByName, CreatedAt: p.CreatedAt,
 	}
 }
 
@@ -89,7 +92,7 @@ func adminBodyOf(p Perk) adminPerkBody {
 		ID: b.ID, Name: b.Name, Description: b.Description, Offer: b.Offer, Category: b.Category, Steps: b.Steps,
 		Featured: b.Featured, Status: b.Status, Preregister: b.Preregister, SortOrder: b.SortOrder,
 		About: b.About, Terms: b.Terms, TermsURL: b.TermsURL, Questions: b.Questions, LogoURL: b.LogoURL,
-		PendingRequests: p.PendingRequests, CreatedAt: b.CreatedAt,
+		PendingRequests: p.PendingRequests, SubmittedByName: b.SubmittedByName, CreatedAt: b.CreatedAt,
 	}
 }
 
@@ -275,6 +278,8 @@ func RegisterOperations(api huma.API, s *Service) {
 		return &struct{ Body perkRequestBody }{Body: perkRequestBodyOf(r, false)}, nil
 	})
 
+	registerSubmissions(api, s)
+
 	huma.Register(api, huma.Operation{
 		OperationID: "getPerk", Method: http.MethodGet, Path: "/perks/{perkId}",
 		Summary: "An active or coming-soon perk, as its page shows it", Tags: tags,
@@ -421,6 +426,7 @@ func RegisterAdminOperations(admin huma.API, s *Service) {
 	})
 
 	registerExport(admin, s)
+	registerAdminSubmissions(admin, s)
 
 	huma.Register(admin, huma.Operation{
 		OperationID: "decidePerkRequest", Method: http.MethodPut, Path: "/perk-requests/{requestId}/decision",

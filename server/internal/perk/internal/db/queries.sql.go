@@ -50,6 +50,34 @@ func (q *Queries) DecideRequest(ctx context.Context, arg DecideRequestParams) (i
 	return result.RowsAffected(), nil
 }
 
+const decideSubmission = `-- name: DecideSubmission :execrows
+UPDATE perk_submissions
+SET status = $1, admin_note = $2, perk_id = $3, decided_by = $4, decided_at = now()
+WHERE id = $5 AND status = 'pending'
+`
+
+type DecideSubmissionParams struct {
+	Status    string
+	AdminNote string
+	PerkID    uuid.NullUUID
+	DecidedBy uuid.NullUUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) DecideSubmission(ctx context.Context, arg DecideSubmissionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, decideSubmission,
+		arg.Status,
+		arg.AdminNote,
+		arg.PerkID,
+		arg.DecidedBy,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deletePerk = `-- name: DeletePerk :execrows
 DELETE FROM perk_perks p WHERE p.id = $1 AND NOT EXISTS (SELECT 1 FROM perk_requests r WHERE r.perk_id = p.id)
 `
@@ -80,7 +108,7 @@ func (q *Queries) GetLogo(ctx context.Context, perkID uuid.UUID) (GetLogoRow, er
 
 const getPerk = `-- name: GetPerk :one
 SELECT p.id, p.name, p.description, p.offer, p.category, p.steps, p.featured, p.status, p.preregister, p.sort_order, p.created_at,
-       p.about, p.terms, p.terms_url, p.questions,
+       p.about, p.terms, p.terms_url, p.questions, p.submitted_by,
        l.updated_at AS logo_updated_at,
        (SELECT count(*) FROM perk_requests r WHERE r.perk_id = p.id AND r.status = 'pending')::integer AS pending_requests
 FROM perk_perks p LEFT JOIN perk_logos l ON l.perk_id = p.id
@@ -103,6 +131,7 @@ type GetPerkRow struct {
 	Terms           string
 	TermsUrl        string
 	Questions       []byte
+	SubmittedBy     uuid.NullUUID
 	LogoUpdatedAt   *time.Time
 	PendingRequests int32
 }
@@ -126,6 +155,7 @@ func (q *Queries) GetPerk(ctx context.Context, id uuid.UUID) (GetPerkRow, error)
 		&i.Terms,
 		&i.TermsUrl,
 		&i.Questions,
+		&i.SubmittedBy,
 		&i.LogoUpdatedAt,
 		&i.PendingRequests,
 	)
@@ -195,6 +225,34 @@ func (q *Queries) GetRequest(ctx context.Context, id uuid.UUID) (PerkRequest, er
 		&i.CreatedAt,
 		&i.Kind,
 		&i.Answers,
+	)
+	return i, err
+}
+
+const getSubmission = `-- name: GetSubmission :one
+SELECT id, account_id, name, offer, description, category, terms_url, submitter_note, status, admin_note, perk_id,
+       decided_by, decided_at, created_at
+FROM perk_submissions WHERE id = $1
+`
+
+func (q *Queries) GetSubmission(ctx context.Context, id uuid.UUID) (PerkSubmission, error) {
+	row := q.db.QueryRow(ctx, getSubmission, id)
+	var i PerkSubmission
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Name,
+		&i.Offer,
+		&i.Description,
+		&i.Category,
+		&i.TermsUrl,
+		&i.SubmitterNote,
+		&i.Status,
+		&i.AdminNote,
+		&i.PerkID,
+		&i.DecidedBy,
+		&i.DecidedAt,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -287,9 +345,97 @@ func (q *Queries) InsertRequest(ctx context.Context, arg InsertRequestParams) (u
 	return id, err
 }
 
+const insertSubmission = `-- name: InsertSubmission :one
+INSERT INTO perk_submissions (account_id, name, offer, description, category, terms_url, submitter_note)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id
+`
+
+type InsertSubmissionParams struct {
+	AccountID     uuid.UUID
+	Name          string
+	Offer         string
+	Description   string
+	Category      string
+	TermsUrl      string
+	SubmitterNote string
+}
+
+func (q *Queries) InsertSubmission(ctx context.Context, arg InsertSubmissionParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, insertSubmission,
+		arg.AccountID,
+		arg.Name,
+		arg.Offer,
+		arg.Description,
+		arg.Category,
+		arg.TermsUrl,
+		arg.SubmitterNote,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertSubmittedPerk = `-- name: InsertSubmittedPerk :one
+INSERT INTO perk_perks (name, description, offer, category, status, terms_url, submitted_by)
+VALUES ($1, $2, $3, $4, 'coming_soon', $5, $6)
+RETURNING id
+`
+
+type InsertSubmittedPerkParams struct {
+	Name        string
+	Description string
+	Offer       string
+	Category    string
+	TermsUrl    string
+	SubmittedBy uuid.NullUUID
+}
+
+func (q *Queries) InsertSubmittedPerk(ctx context.Context, arg InsertSubmittedPerkParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, insertSubmittedPerk,
+		arg.Name,
+		arg.Description,
+		arg.Offer,
+		arg.Category,
+		arg.TermsUrl,
+		arg.SubmittedBy,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const listLiveURLs = `-- name: ListLiveURLs :many
+SELECT terms_url FROM perk_perks WHERE status IN ('active', 'coming_soon') AND terms_url <> ''
+UNION ALL
+SELECT terms_url FROM perk_submissions WHERE status = 'pending'
+`
+
+// The links of the perks people read and of the submissions waiting, which a
+// new submission may not repeat.
+func (q *Queries) ListLiveURLs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listLiveURLs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var terms_url string
+		if err := rows.Scan(&terms_url); err != nil {
+			return nil, err
+		}
+		items = append(items, terms_url)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPerks = `-- name: ListPerks :many
 SELECT p.id, p.name, p.description, p.offer, p.category, p.steps, p.featured, p.status, p.preregister, p.sort_order, p.created_at,
-       p.about, p.terms, p.terms_url, p.questions,
+       p.about, p.terms, p.terms_url, p.questions, p.submitted_by,
        l.updated_at AS logo_updated_at,
        (SELECT count(*) FROM perk_requests r WHERE r.perk_id = p.id AND r.status = 'pending')::integer AS pending_requests
 FROM perk_perks p LEFT JOIN perk_logos l ON l.perk_id = p.id
@@ -315,6 +461,7 @@ type ListPerksRow struct {
 	Terms           string
 	TermsUrl        string
 	Questions       []byte
+	SubmittedBy     uuid.NullUUID
 	LogoUpdatedAt   *time.Time
 	PendingRequests int32
 }
@@ -346,6 +493,7 @@ func (q *Queries) ListPerks(ctx context.Context, publicOnly bool) ([]ListPerksRo
 			&i.Terms,
 			&i.TermsUrl,
 			&i.Questions,
+			&i.SubmittedBy,
 			&i.LogoUpdatedAt,
 			&i.PendingRequests,
 		); err != nil {
@@ -491,6 +639,94 @@ func (q *Queries) ListRequestsOfPerk(ctx context.Context, perkID uuid.UUID) ([]P
 	return items, nil
 }
 
+const listSubmissions = `-- name: ListSubmissions :many
+SELECT id, account_id, name, offer, description, category, terms_url, submitter_note, status, admin_note, perk_id,
+       decided_by, decided_at, created_at
+FROM perk_submissions
+WHERE ($1::text IS NULL OR status = $1::text)
+ORDER BY status <> 'pending', created_at DESC, id DESC
+LIMIT 500
+`
+
+// The pending first, then the latest.
+func (q *Queries) ListSubmissions(ctx context.Context, status pgtype.Text) ([]PerkSubmission, error) {
+	rows, err := q.db.Query(ctx, listSubmissions, status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PerkSubmission
+	for rows.Next() {
+		var i PerkSubmission
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountID,
+			&i.Name,
+			&i.Offer,
+			&i.Description,
+			&i.Category,
+			&i.TermsUrl,
+			&i.SubmitterNote,
+			&i.Status,
+			&i.AdminNote,
+			&i.PerkID,
+			&i.DecidedBy,
+			&i.DecidedAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSubmissionsOfAccount = `-- name: ListSubmissionsOfAccount :many
+SELECT id, account_id, name, offer, description, category, terms_url, submitter_note, status, admin_note, perk_id,
+       decided_by, decided_at, created_at
+FROM perk_submissions WHERE account_id = $1
+ORDER BY created_at DESC, id DESC
+LIMIT 200
+`
+
+func (q *Queries) ListSubmissionsOfAccount(ctx context.Context, accountID uuid.UUID) ([]PerkSubmission, error) {
+	rows, err := q.db.Query(ctx, listSubmissionsOfAccount, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PerkSubmission
+	for rows.Next() {
+		var i PerkSubmission
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountID,
+			&i.Name,
+			&i.Offer,
+			&i.Description,
+			&i.Category,
+			&i.TermsUrl,
+			&i.SubmitterNote,
+			&i.Status,
+			&i.AdminNote,
+			&i.PerkID,
+			&i.DecidedBy,
+			&i.DecidedAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockFeatured = `-- name: LockFeatured :exec
 SELECT pg_advisory_xact_lock(hashtextextended('perk:featured', 0))
 `
@@ -500,6 +736,36 @@ SELECT pg_advisory_xact_lock(hashtextextended('perk:featured', 0))
 func (q *Queries) LockFeatured(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockFeatured)
 	return err
+}
+
+const lockPendingSubmission = `-- name: LockPendingSubmission :one
+SELECT id, account_id, name, offer, description, category, terms_url, submitter_note, status, admin_note, perk_id,
+       decided_by, decided_at, created_at
+FROM perk_submissions WHERE id = $1 FOR UPDATE
+`
+
+// Holds the submission until the transaction ends, so two admins deciding it
+// at once make one decision.
+func (q *Queries) LockPendingSubmission(ctx context.Context, id uuid.UUID) (PerkSubmission, error) {
+	row := q.db.QueryRow(ctx, lockPendingSubmission, id)
+	var i PerkSubmission
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Name,
+		&i.Offer,
+		&i.Description,
+		&i.Category,
+		&i.TermsUrl,
+		&i.SubmitterNote,
+		&i.Status,
+		&i.AdminNote,
+		&i.PerkID,
+		&i.DecidedBy,
+		&i.DecidedAt,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const lockPerk = `-- name: LockPerk :one

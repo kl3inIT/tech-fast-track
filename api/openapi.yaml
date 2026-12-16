@@ -75,6 +75,8 @@ components:
           type:
             - array
             - "null"
+        submittedByName:
+          type: string
         terms:
           type: string
         termsUrl:
@@ -313,6 +315,21 @@ components:
       properties:
         note:
           description: For the requester
+          maxLength: 500
+          type: string
+        status:
+          enum:
+            - approved
+            - declined
+          type: string
+      required:
+        - status
+      type: object
+    DecidePerkSubmissionRequest:
+      additionalProperties: false
+      properties:
+        note:
+          description: For the submitter; required to decline
           maxLength: 500
           type: string
         status:
@@ -842,6 +859,9 @@ components:
           type:
             - array
             - "null"
+        submittedByName:
+          description: The display name of the member who submitted the perk; none when an admin added it or the member has no display name
+          type: string
         terms:
           type: string
         termsUrl:
@@ -1002,6 +1022,69 @@ components:
         items:
           items:
             $ref: "#/components/schemas/PerkRequestBody"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
+    PerkSubmissionBody:
+      additionalProperties: false
+      properties:
+        adminNote:
+          description: The reason of a decline, or a note with an approval
+          type: string
+        category:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        decidedAt:
+          format: date-time
+          type: string
+        description:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        offer:
+          type: string
+        perkId:
+          description: The coming_soon perk the approval made, while it exists
+          type: string
+        status:
+          enum:
+            - pending
+            - approved
+            - declined
+          type: string
+        submitter:
+          $ref: "#/components/schemas/PerkRequesterBody"
+          description: Who submitted it; for admins only
+        submitterNote:
+          description: For admins; the submitter reads their own
+          type: string
+        termsUrl:
+          type: string
+      required:
+        - id
+        - name
+        - offer
+        - description
+        - category
+        - termsUrl
+        - submitterNote
+        - status
+        - adminNote
+        - createdAt
+      type: object
+    PerkSubmissionsBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/PerkSubmissionBody"
           type:
             - array
             - "null"
@@ -1499,6 +1582,41 @@ components:
         - title
         - status
         - voteCount
+      type: object
+    SubmitPerkRequest:
+      additionalProperties: false
+      properties:
+        category:
+          description: "\"Nhóm\""
+          maxLength: 60
+          type: string
+        description:
+          description: "\"Mô tả ngắn\""
+          maxLength: 500
+          type: string
+        name:
+          description: "\"Tên nhà cung cấp / perk\""
+          maxLength: 120
+          minLength: 1
+          type: string
+        offer:
+          description: "\"Ưu đãi\", such as \"Miễn phí 3 tháng\""
+          maxLength: 120
+          minLength: 1
+          type: string
+        submitterNote:
+          description: "\"Ghi chú cho quản trị viên\", read by admins only"
+          maxLength: 500
+          type: string
+        termsUrl:
+          description: "\"Liên kết ưu đãi\", an https address"
+          maxLength: 2048
+          minLength: 1
+          type: string
+      required:
+        - name
+        - offer
+        - termsUrl
       type: object
     Violation:
       additionalProperties: false
@@ -2176,6 +2294,73 @@ paths:
         - bearer: []
         - cookie: []
       summary: Approve or decline a pending perk request
+      tags:
+        - Admin
+  /admin/perk-submissions:
+    get:
+      operationId: listPerkSubmissions
+      parameters:
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - pending
+              - approved
+              - declined
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PerkSubmissionsBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Members' perk submissions, the pending first, then the latest; at most 500
+      tags:
+        - Admin
+  /admin/perk-submissions/{submissionId}/decision:
+    put:
+      description: An approval adds a coming_soon perk crediting the submitter, named in perkId, for an admin to finish and open. A decline needs a reason of at least 10 characters (PERK_DECLINE_REASON_REQUIRED). The submitter is emailed the decision and the note after it is kept.
+      operationId: decidePerkSubmission
+      parameters:
+        - in: path
+          name: submissionId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DecidePerkSubmissionRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PerkSubmissionBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Approve a pending submission into a coming_soon perk, or decline it with a reason
       tags:
         - Admin
   /admin/perks:
@@ -3265,6 +3450,57 @@ paths:
         - bearer: []
         - cookie: []
       summary: The caller's perk requests, the latest first ("Yêu cầu của tôi")
+      tags:
+        - Perks
+  /perks/submissions:
+    post:
+      description: The link may not be one a listed perk or a waiting submission already has (PERK_SUBMISSION_DUPLICATE). The words may hold no blocked word, phone number, email address or ID number. An account submits at most 5 an hour, a network FASTTRACK_LIMIT_PERK_SUBMISSIONS_PER_HOUR.
+      operationId: submitPerk
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitPerkRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PerkSubmissionBody"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Submit a perk for admins to review ("Đề xuất perk")
+      tags:
+        - Perks
+  /perks/submissions/mine:
+    get:
+      operationId: listMyPerkSubmissions
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PerkSubmissionsBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: The caller's perk submissions, the latest first ("Đề xuất của tôi")
       tags:
         - Perks
   /perks/{perkId}:

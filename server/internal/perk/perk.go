@@ -98,6 +98,10 @@ type Perk struct {
 	LogoUpdatedAt *time.Time
 	// PendingRequests counts the requests waiting for an admin.
 	PendingRequests int
+	// SubmittedBy is the member whose submission became the perk; nil for one
+	// an admin added. SubmittedByName is their display name, empty without one.
+	SubmittedBy     *uuid.UUID
+	SubmittedByName string
 }
 
 // Input is what an admin writes of a perk.
@@ -191,6 +195,9 @@ type Service struct {
 	logger    *slog.Logger
 	byNetwork *platform.Limiter
 	byAccount *platform.Limiter
+
+	submissionsByNetwork *platform.Limiter
+	submissionsByAccount *platform.Limiter
 }
 
 // NewService assembles the module.
@@ -203,6 +210,9 @@ func NewService(
 		trail: trail, logger: logger,
 		byNetwork: platform.NewLimiter(limits.PerkRequestsPerHour, limitWindow),
 		byAccount: platform.NewLimiter(requestsPerAccount, limitWindow),
+
+		submissionsByNetwork: platform.NewLimiter(limits.PerkSubmissionsPerHour, limitWindow),
+		submissionsByAccount: platform.NewLimiter(submissionsPerAccount, limitWindow),
 	}
 }
 
@@ -237,7 +247,49 @@ func (s *Service) list(ctx context.Context, publicOnly bool) ([]Perk, error) {
 		out = append(out, p)
 	}
 
+	if err := s.nameSubmitters(ctx, out); err != nil {
+		return nil, err
+	}
+
 	return out, nil
+}
+
+// nameSubmitters credits each submitted perk to its submitter's display name,
+// never their email, as a published post names its author (Quackback
+// apps/web/src/components/shared/compact-post-card.tsx:87-91 @ab5db47).
+func (s *Service) nameSubmitters(ctx context.Context, perks []Perk) error {
+	ids := []uuid.UUID{}
+
+	for _, p := range perks {
+		if p.SubmittedBy != nil {
+			ids = append(ids, *p.SubmittedBy)
+		}
+	}
+
+	if len(ids) == 0 {
+		return nil
+	}
+
+	accounts, err := s.accounts.Accounts(ctx, ids)
+	if err != nil {
+		return err
+	}
+
+	for i, p := range perks {
+		if p.SubmittedBy != nil {
+			perks[i].SubmittedByName = accounts[*p.SubmittedBy].DisplayName
+		}
+	}
+
+	return nil
+}
+
+func nullable(id uuid.NullUUID) *uuid.UUID {
+	if !id.Valid {
+		return nil
+	}
+
+	return &id.UUID
 }
 
 // Categories are the categories of perks, in the order they first appear.
@@ -264,6 +316,7 @@ func perkOf(r db.GetPerkRow) (Perk, error) {
 		Featured: r.Featured, Status: r.Status, Preregister: r.Preregister, SortOrder: int(r.SortOrder),
 		About: r.About, Terms: r.Terms, TermsURL: r.TermsUrl, Questions: questions,
 		CreatedAt: r.CreatedAt, LogoUpdatedAt: r.LogoUpdatedAt, PendingRequests: int(r.PendingRequests),
+		SubmittedBy: nullable(r.SubmittedBy),
 	}, nil
 }
 
@@ -291,7 +344,17 @@ func (s *Service) byID(ctx context.Context, id uuid.UUID) (Perk, error) {
 		return Perk{}, fmt.Errorf("reading the perk: %w", err)
 	}
 
-	return perkOf(row)
+	p, err := perkOf(row)
+	if err != nil {
+		return Perk{}, err
+	}
+
+	one := []Perk{p}
+	if err := s.nameSubmitters(ctx, one); err != nil {
+		return Perk{}, err
+	}
+
+	return one[0], nil
 }
 
 // Logo returns a perk's logo and its type.

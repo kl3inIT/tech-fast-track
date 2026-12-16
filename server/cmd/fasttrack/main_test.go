@@ -95,6 +95,7 @@ func TestService(t *testing.T) {
 		"the sample seed adds neutral data once":                                 checkSeed,
 		"perks are requested once at a time and decided by admins":               checkPerks,
 		"a perk's questions are answered, checked and exported":                  checkPerkQuestions,
+		"members submit perks that admins approve or decline":                    checkPerkSubmissions,
 	}
 
 	// The checks run in parallel with one another; this group returns when

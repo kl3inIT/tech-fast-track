@@ -7,7 +7,7 @@ import { toast } from "sonner"
 
 import { messageOf } from "@/api/client"
 import { deletePerk, updatePerk, type AdminPerkBody } from "@/api/generated"
-import { listAdminPerksOptions } from "@/api/generated/@tanstack/react-query.gen"
+import { listAdminPerksOptions, listPerkSubmissionsOptions } from "@/api/generated/@tanstack/react-query.gen"
 import { DataTable } from "@/components/data-table/data-table"
 import type { DataTableFeatures } from "@/components/data-table/data-table-features"
 import { Badge } from "@/components/ui/badge"
@@ -15,22 +15,49 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { perkStatuses, perkStatusLabels, type PerkStatus } from "@/features/perks/meta"
 import { PerkLogo } from "@/features/perks/perk-logo"
 
 import { AdminPageHeader } from "./admin-page"
 import { TableSkeleton } from "./ideas-page"
 import { PerkForm } from "./perk-form"
+import { PerkSubmissionsQueue, type SubmissionFilter } from "./perk-submissions-queue"
 import { ConfirmButton } from "./reports-page"
 
 const column = createColumnHelper<DataTableFeatures, AdminPerkBody>()
 
 // "Perk" in admin, as "Đề bài" is (challenges-page.tsx): every perk in the shared data table, a side sheet with the
 // form to add or change one, and archiving or deleting behind an alert-dialog. Every change refreshes the admin list
-// and the public one, so no screen shows a stale perk (the cache fixes of PR #9).
-export function AdminPerksPage() {
+// and the public one, so no screen shows a stale perk (the cache fixes of PR #9). A second tab holds members'
+// submissions waiting for review, its count beside its name as Fider's moderation indicator shows one
+// (public/components/ModerationIndicator.tsx:50-60 @db16d31); an approved one's "Sửa perk" opens the perk's form here
+// (?edit=).
+export function AdminPerksPage({
+  tab,
+  submissionStatus,
+  editId,
+  onTabChange,
+  onSubmissionStatusChange,
+  onEdit,
+}: {
+  tab: "perks" | "submissions"
+  submissionStatus: SubmissionFilter
+  editId?: string
+  onTabChange: (tab: "perks" | "submissions") => void
+  onSubmissionStatusChange: (status: SubmissionFilter) => void
+  onEdit: (perkId: string | undefined) => void
+}) {
   const perks = useQuery(listAdminPerksOptions())
-  const [editing, setEditing] = useState<AdminPerkBody | "new" | null>(null)
+  const waiting = useQuery(listPerkSubmissionsOptions({ query: { status: "pending" } }))
+  const waitingCount = waiting.data?.items?.length ?? 0
+  const [chosen, setChosen] = useState<AdminPerkBody | "new" | null>(null)
+  const linked = editId ? (perks.data?.items ?? []).find((p) => p.id === editId) : undefined
+  const editing = chosen ?? linked ?? null
+  const setEditing = (next: AdminPerkBody | "new" | null) => {
+    setChosen(next)
+    if (next === null && editId) onEdit(undefined)
+  }
   const queryClient = useQueryClient()
   const refresh = () => {
     for (const _id of ["listAdminPerks", "listPerkRequests", "getPerk"])
@@ -218,16 +245,43 @@ export function AdminPerksPage() {
           </Button>
         }
       />
-      {perks.isPending ? (
-        <TableSkeleton />
-      ) : (
-        <DataTable
-          columns={columns}
-          data={perks.data?.items ?? []}
-          getRowId={(p) => p.id}
-          emptyText="Chưa có perk nào. Bạn thêm perk đầu tiên nhé."
-        />
-      )}
+      <Tabs value={tab} onValueChange={(v) => onTabChange(v === "submissions" ? "submissions" : "perks")}>
+        <TabsList>
+          <TabsTrigger value="perks" className="px-3">
+            Perk
+          </TabsTrigger>
+          <TabsTrigger value="submissions" className="px-3">
+            Đề xuất chờ duyệt
+            {waitingCount > 0 && (
+              <Badge variant="secondary" className="tabular-nums" data-testid="pending-submissions">
+                {waitingCount}
+              </Badge>
+            )}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="perks">
+          {perks.isPending ? (
+            <TableSkeleton />
+          ) : (
+            <DataTable
+              columns={columns}
+              data={perks.data?.items ?? []}
+              getRowId={(p) => p.id}
+              emptyText="Chưa có perk nào. Bạn thêm perk đầu tiên nhé."
+            />
+          )}
+        </TabsContent>
+        <TabsContent value="submissions">
+          <PerkSubmissionsQueue
+            status={submissionStatus}
+            onStatusChange={onSubmissionStatusChange}
+            onEditPerk={(perkId) => {
+              setChosen(null)
+              onEdit(perkId)
+            }}
+          />
+        </TabsContent>
+      </Tabs>
       <Sheet open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
         <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
           <SheetHeader>

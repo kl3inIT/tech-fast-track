@@ -33,7 +33,7 @@ Modules live under `server/internal/`; each root package is that module's publis
 | `challenge` | Challenges admins set, with their cover images in PostgreSQL (`challenge_*`) | `Service` |
 | `idea` | Ideas with their needs and statuses, upvotes, comments with one level of replies, joins, hiding and revealing the author of an anonymous post; the content filter (`idea_*`) | `Service` |
 | `moderation` | Reports of ideas and comments, listed to admins, who may dismiss them (`moderation_*`) | `Service` |
-| `perk` | Perks admins offer, with their logos in PostgreSQL, a page each and the questions a request answers, and the requests signed-in people make for them, approved or declined by admins, who email the requester through `notification` and download a perk's requests as CSV or XLSX (`perk_*`) | `Service` |
+| `perk` | Perks admins offer, with their logos in PostgreSQL, a page each and the questions a request answers, and the requests signed-in people make for them, approved or declined by admins, who email the requester through `notification` and download a perk's requests as CSV or XLSX; and the perks members submit, which admins approve into a coming-soon perk crediting the submitter or decline with a reason, emailing the submitter (`perk_*`) | `Service` |
 | `site` | The site's own words admins edit: product name and hero (`site_settings`) | `Service` |
 | `webui` | The embedded web build and its SPA fallback | `Dist`, `Handler`, `IsAPIPath` |
 
