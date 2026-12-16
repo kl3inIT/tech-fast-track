@@ -1059,7 +1059,7 @@ export const reportIdeaMutation = (options?: Partial<Options<ReportIdeaData>>): 
 export const listPerksQueryKey = (options?: Options<ListPerksData>) => createQueryKey('listPerks', options);
 
 /**
- * The active perks, the featured one first, with their categories
+ * The active and coming-soon perks, the featured one first, with their categories
  */
 export const listPerksOptions = (options?: Options<ListPerksData>) => queryOptions<ListPerksResponse, ListPerksError, ListPerksResponse, ReturnType<typeof listPerksQueryKey>>({
   queryFn: async ({ queryKey, signal }) => {

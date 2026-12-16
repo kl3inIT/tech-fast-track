@@ -265,8 +265,10 @@ SELECT p.id, p.name, p.description, p.offer, p.category, p.steps, p.featured, p.
        l.updated_at AS logo_updated_at,
        (SELECT count(*) FROM perk_requests r WHERE r.perk_id = p.id AND r.status = 'pending')::integer AS pending_requests
 FROM perk_perks p LEFT JOIN perk_logos l ON l.perk_id = p.id
-WHERE (NOT $1::boolean OR p.status = 'active')
-ORDER BY p.featured DESC, p.sort_order, p.name, p.id
+WHERE (NOT $1::boolean OR p.status IN ('active', 'coming_soon'))
+ORDER BY p.featured DESC,
+         CASE p.status WHEN 'active' THEN 0 WHEN 'coming_soon' THEN 1 ELSE 2 END,
+         p.sort_order, p.name, p.id
 `
 
 type ListPerksRow struct {
@@ -284,9 +286,10 @@ type ListPerksRow struct {
 	PendingRequests int32
 }
 
-// The featured perk first, then by the admins' order and name.
-func (q *Queries) ListPerks(ctx context.Context, activeOnly bool) ([]ListPerksRow, error) {
-	rows, err := q.db.Query(ctx, listPerks, activeOnly)
+// The featured perk first, then active perks before coming-soon ones, then by
+// the admins' order and name.
+func (q *Queries) ListPerks(ctx context.Context, publicOnly bool) ([]ListPerksRow, error) {
+	rows, err := q.db.Query(ctx, listPerks, publicOnly)
 	if err != nil {
 		return nil, err
 	}

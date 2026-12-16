@@ -53,7 +53,13 @@ function detailOf(e: Event): string {
     case "perk_request.decide":
       return `${d.status === "approved" ? "Đã duyệt" : "Bị từ chối"}${d.note ? ` · ${String(d.note)}` : ""}`
     case "perk.change":
-      return d.status === "archived" ? "Đã lưu trữ" : d.featured ? "Nổi bật" : "Đang hiện"
+      return d.status === "archived"
+        ? "Lưu trữ"
+        : d.status === "coming_soon"
+          ? "Sắp có"
+          : d.featured
+            ? "Nổi bật"
+            : "Đang mở"
     case "challenge.change":
       return d.status === "closed" ? "Đã đóng" : "Đang nhận ý tưởng"
     case "site_settings.change":

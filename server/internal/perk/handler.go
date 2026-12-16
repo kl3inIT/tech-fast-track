@@ -24,7 +24,7 @@ type perkBody struct {
 	Category    string    `json:"category"        doc:"Free text; the web picks an icon by it"`
 	Steps       []string  `json:"steps"           doc:"How to claim it, in order"`
 	Featured    bool      `json:"featured"`
-	Status      string    `json:"status"          enum:"active,archived"`
+	Status      string    `json:"status"          enum:"active,coming_soon,archived"`
 	SortOrder   int       `json:"sortOrder"`
 	LogoURL     string    `json:"logoUrl,omitempty" doc:"The logo, versioned so it is cached for ever; none without a logo"`
 	CreatedAt   time.Time `json:"createdAt"`
@@ -40,7 +40,7 @@ type adminPerkBody struct {
 	Category        string    `json:"category"`
 	Steps           []string  `json:"steps"`
 	Featured        bool      `json:"featured"`
-	Status          string    `json:"status"            enum:"active,archived"`
+	Status          string    `json:"status"            enum:"active,coming_soon,archived"`
 	SortOrder       int       `json:"sortOrder"`
 	LogoURL         string    `json:"logoUrl,omitempty"`
 	PendingRequests int       `json:"pendingRequests"   doc:"Requests waiting for an admin"`
@@ -112,7 +112,7 @@ type perkInputBody struct {
 	Category    string   `json:"category,omitempty"    maxLength:"60"`
 	Steps       []string `json:"steps,omitempty"       maxItems:"10"`
 	Featured    bool     `json:"featured,omitempty"    doc:"Featuring a perk unfeatures the one featured before"`
-	Status      string   `json:"status,omitempty"      enum:"active,archived" default:"active"`
+	Status      string   `json:"status,omitempty"      enum:"active,coming_soon,archived" default:"active"`
 	SortOrder   int      `json:"sortOrder,omitempty"   minimum:"-1000" maximum:"1000" doc:"Lower first"`
 }
 
@@ -190,7 +190,7 @@ func requestsOf(list []Request, withRequester bool) perkRequestsBody {
 func RegisterOperations(api huma.API, s *Service) {
 	huma.Register(api, huma.Operation{
 		OperationID: "listPerks", Method: http.MethodGet, Path: "/perks",
-		Summary: "The active perks, the featured one first, with their categories", Tags: tags,
+		Summary: "The active and coming-soon perks, the featured one first, with their categories", Tags: tags,
 	}, func(ctx context.Context, _ *struct{}) (*struct{ Body perksBody }, error) {
 		list, err := s.List(ctx)
 		if err != nil {

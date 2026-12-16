@@ -699,7 +699,7 @@ export const reportIdea = <ThrowOnError extends boolean = true>(options: Options
 });
 
 /**
- * The active perks, the featured one first, with their categories
+ * The active and coming-soon perks, the featured one first, with their categories
  */
 export const listPerks = <ThrowOnError extends boolean = true>(options?: Options<ListPerksData, ThrowOnError>): RequestResult<ListPerksResponses, ListPerksErrors, ThrowOnError> => (options?.client ?? client).get<ListPerksResponses, ListPerksErrors, ThrowOnError>({ url: '/perks', ...options });
 
