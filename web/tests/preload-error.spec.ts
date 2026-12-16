@@ -118,3 +118,39 @@ test("does not loop when a lazy route chunk returns a slow 404 after reload", as
   await page.waitForTimeout(500)
   expect(reloads).toBe(1)
 })
+
+test("does not reload on hover preload 404 and reloads once when clicked", async ({ page }) => {
+  await page.goto("/")
+  const heading = page.getByRole("heading", { name: homeHeading })
+  await expect(heading).toBeVisible()
+
+  let reloads = 0
+  page.on("load", () => {
+    reloads += 1
+  })
+  let missingChunkRequests = 0
+  await page.route("**/assets/challenges.index-*.js", async (route) => {
+    missingChunkRequests += 1
+    await route.fulfill({ status: 404, contentType: "text/plain", body: "Not Found" })
+  })
+
+  const link = page.getByRole("link", { name: "Xem tất cả" })
+
+  await link.hover()
+  await expect.poll(() => missingChunkRequests).toBeGreaterThanOrEqual(1)
+  await page.waitForTimeout(300)
+
+  await expect(heading).toBeVisible()
+  await heading.hover()
+  await link.hover()
+  await page.waitForTimeout(300)
+  expect(reloads).toBe(0)
+
+  await link.click()
+  await expect.poll(() => reloads).toBe(1)
+  await expect(
+    page.getByText(/Something went wrong|Failed to fetch dynamically imported module/i).first(),
+  ).toBeVisible()
+  await page.waitForTimeout(500)
+  expect(reloads).toBe(1)
+})
