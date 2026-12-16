@@ -5,9 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/kl3inIT/tech-fast-track/server/internal/perk"
 	"github.com/kl3inIT/tech-fast-track/server/internal/platform/platformtest"
 )
 
@@ -27,7 +29,7 @@ func TestSeedPerksFeaturedRace(t *testing.T) {
 
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('perk:featured', 0))`); err != nil {
+	if err := perk.UnfeatureOthers(ctx, tx, uuid.Nil); err != nil {
 		t.Fatal(err)
 	}
 
