@@ -352,8 +352,8 @@ test("the perk page side panel shows its heading, why line, xl button and review
   const reqItem = ((await listRes.json()).items as { id: string; requester: { email: string } }[]).find(
     (r) => r.requester.email === memberEmail,
   )!
-  const approveRes = await page.request.post(`/api/admin/perk-requests/${reqItem.id}/decision`, {
-    data: { status: "approved", adminNote: "Đã gửi mã qua email" },
+  const approveRes = await page.request.put(`/api/admin/perk-requests/${reqItem.id}/decision`, {
+    data: { status: "approved", note: "Đã gửi mã qua email" },
   })
   expect(approveRes.status(), await approveRes.text()).toBe(200)
   await member.reload()
@@ -372,8 +372,8 @@ test("the perk page side panel shows its heading, why line, xl button and review
   })
   expect(req2.status(), await req2.text()).toBe(201)
   const req2Body = (await req2.json()) as { id: string }
-  const declineRes = await page.request.post(`/api/admin/perk-requests/${req2Body.id}/decision`, {
-    data: { status: "declined", adminNote: "Hết suất đợt này" },
+  const declineRes = await page.request.put(`/api/admin/perk-requests/${req2Body.id}/decision`, {
+    data: { status: "declined", note: "Hết suất đợt này" },
   })
   expect(declineRes.status(), await declineRes.text()).toBe(200)
   const member2 = await ctx2.newPage()

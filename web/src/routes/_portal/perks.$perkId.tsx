@@ -3,7 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { ArrowLeftIcon, ArrowUpRightIcon, GiftIcon, ListOrderedIcon, ScrollTextIcon, TicketIcon } from "lucide-react"
 
 import { problemOf } from "@/api/client"
-import type { PerkBody } from "@/api/generated"
+import type { PerkBody, PerkRequestBody } from "@/api/generated"
 import { getPerkOptions } from "@/api/generated/@tanstack/react-query.gen"
 import { Badge } from "@/components/ui/badge"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
@@ -145,9 +145,7 @@ function PerkView({ perk }: { perk: PerkBody }) {
           )}
         </div>
         <aside className="order-first lg:order-none">
-          <div className="flex flex-col gap-3 rounded-[14px] border bg-card px-[18px] py-4 lg:sticky lg:top-24">
-            <PerkAction perk={perk} request={request} onOpen={ask} className="w-full" />
-          </div>
+          <PerkClaimPanel perk={perk} request={request} onOpen={ask} />
         </aside>
       </div>
       <PerkRequestDialog
@@ -155,6 +153,68 @@ function PerkView({ perk }: { perk: PerkBody }) {
         request={request}
         onOpenChange={(isOpen) => !isOpen && setOpen(false)}
       />
+    </div>
+  )
+}
+
+// Learned from the owner's earlier perk module (web/src/features/perk/perk-page.tsx:199,
+// web/src/features/perk/perk-claim-panel.tsx:413-420, :541-553): heading, one-line status explanation, xl full-width
+// action and a review note when the caller can submit a request.
+function PerkClaimPanel({
+  perk,
+  request,
+  onOpen,
+}: {
+  perk: PerkBody
+  request?: PerkRequestBody
+  onOpen: (perk: PerkBody) => void
+}) {
+  const locked = perk.status === "coming_soon" && !perk.preregister
+  let heading: string
+  let why: string
+  let canRequest: boolean
+
+  if (request) {
+    heading = "Bạn đã đăng ký"
+    canRequest = request.status === "declined" && !locked
+    if (request.status === "approved") {
+      why = "Yêu cầu đã được duyệt. Xem chi tiết và ghi chú bên dưới."
+    } else if (request.status === "declined") {
+      why = locked
+        ? "Yêu cầu trước chưa được duyệt. Perk hiện chưa mở đăng ký lại."
+        : "Yêu cầu trước chưa được duyệt. Bạn có thể xem ghi chú hoặc gửi lại yêu cầu."
+    } else {
+      why =
+        request.kind === "preregister"
+          ? "Bạn đã đăng ký trước. Khi perk mở bạn sẽ nhận email thông báo."
+          : "Yêu cầu đang được xem xét. Bạn sẽ nhận email khi có kết quả."
+    }
+  } else if (perk.status === "coming_soon") {
+    heading = locked ? "Sắp mở" : "Đăng ký trước"
+    why = locked
+      ? "Perk sắp mở. Quay lại sau khi mở đăng ký."
+      : "Perk sắp mở. Đăng ký trước, khi mở bạn nhận link qua email."
+    canRequest = !locked
+  } else {
+    heading = "Nhận perk"
+    why = "Gửi yêu cầu kèm mục đích sử dụng để nhận perk này."
+    canRequest = true
+  }
+
+  return (
+    <div className="flex flex-col gap-4 rounded-2xl border bg-card p-5 shadow-sm md:p-6 lg:sticky lg:top-24">
+      <div className="flex flex-col gap-1.5">
+        <h2 className="text-base font-medium">{heading}</h2>
+        <p className="text-sm text-muted-foreground">{why}</p>
+      </div>
+      <div className="flex flex-col gap-3">
+        <PerkAction perk={perk} request={request} onOpen={onOpen} size="xl" className="w-full" />
+        {canRequest && (
+          <p className="text-xs text-muted-foreground">
+            Yêu cầu sẽ được xem rồi duyệt hoặc từ chối. Bạn sẽ được báo qua email.
+          </p>
+        )}
+      </div>
     </div>
   )
 }
