@@ -19,7 +19,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 
-import { requestStatusLabels } from "./meta"
+import { requestStatusLabel } from "./meta"
 import { statusText } from "./perk-card"
 import { PerkLogo } from "./perk-logo"
 import { PerkSteps } from "./perk-steps"
@@ -68,10 +68,13 @@ export function PerkRequestDialog({
                 <PerkSteps steps={perk.steps ?? []} />
               </section>
             )}
-            {perk.status === "coming_soon" ? (
-              <Button variant="outline" size="lg" className="h-10 w-full" disabled>
-                Sắp mở
-              </Button>
+            {perk.status === "coming_soon" && !perk.preregister ? (
+              <>
+                {request && <RequestState request={request} />}
+                <Button variant="outline" size="lg" className="h-10 w-full" disabled>
+                  Sắp mở
+                </Button>
+              </>
             ) : (
               <>
                 {request && <RequestState request={request} />}
@@ -95,7 +98,7 @@ export function PerkRequestDialog({
 function RequestState({ request }: { request: PerkRequestBody }) {
   return (
     <output className="flex flex-col gap-1 rounded-lg bg-muted/60 px-3 py-2.5">
-      <span className={cn("font-medium", statusText[request.status])}>{requestStatusLabels[request.status]}</span>
+      <span className={cn("font-medium", statusText[request.status])}>{requestStatusLabel(request)}</span>
       {request.idea && <span className="text-muted-foreground">Cho ý tưởng: {request.idea.title}</span>}
       {request.adminNote && <span>Ghi chú: {request.adminNote}</span>}
     </output>
@@ -131,7 +134,12 @@ function RequestForm({ perk, again, onSent }: { perk: PerkBody; again: boolean; 
       queryClient.setQueryData<PerkRequestBody[]>(myPerkRequestsQuery.queryKey, (old) => [created, ...(old ?? [])])
       void queryClient.invalidateQueries({ queryKey: myPerkRequestsQuery.queryKey })
       void queryClient.invalidateQueries({ queryKey: perksQuery.queryKey })
-      toast.success("Đã gửi yêu cầu. Bạn sẽ nhận email khi có kết quả.")
+      const preregister = perk.status === "coming_soon"
+      toast.success(
+        preregister
+          ? "Đã đăng ký trước. Bạn sẽ nhận email khi có kết quả."
+          : "Đã gửi yêu cầu. Bạn sẽ nhận email khi có kết quả.",
+      )
       onSent()
     },
     onError: (err) => setError(messageOf(err)),
@@ -193,7 +201,7 @@ function RequestForm({ perk, again, onSent }: { perk: PerkBody; again: boolean; 
         </Field>
       </FieldGroup>
       <Button type="submit" size="lg" className="h-10 w-full" disabled={send.isPending}>
-        {again ? "Xin lại" : "Xin perk"}
+        {again ? "Xin lại" : perk.status === "coming_soon" ? "Đăng ký trước" : "Xin perk"}
       </Button>
     </form>
   )

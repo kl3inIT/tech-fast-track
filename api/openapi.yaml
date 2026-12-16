@@ -49,6 +49,8 @@ components:
           description: Requests waiting for an admin
           format: int64
           type: integer
+        preregister:
+          type: boolean
         sortOrder:
           format: int64
           type: integer
@@ -73,6 +75,7 @@ components:
         - steps
         - featured
         - status
+        - preregister
         - sortOrder
         - pendingRequests
         - createdAt
@@ -743,6 +746,8 @@ components:
         offer:
           description: The offer in a few words, such as "Miễn phí 3 tháng"
           type: string
+        preregister:
+          type: boolean
         sortOrder:
           format: int64
           type: integer
@@ -768,6 +773,7 @@ components:
         - steps
         - featured
         - status
+        - preregister
         - sortOrder
         - createdAt
       type: object
@@ -801,6 +807,9 @@ components:
         offer:
           maxLength: 120
           type: string
+        preregister:
+          description: Allow pre-registration while status is coming_soon
+          type: boolean
         sortOrder:
           description: Lower first
           format: int64
@@ -840,6 +849,11 @@ components:
         idea:
           $ref: "#/components/schemas/PerkIdeaBody"
           description: The idea it is for, while visible
+        kind:
+          enum:
+            - request
+            - preregister
+          type: string
         perk:
           $ref: "#/components/schemas/PerkSummaryBody"
         purpose:
@@ -857,6 +871,7 @@ components:
         - id
         - perk
         - purpose
+        - kind
         - status
         - adminNote
         - createdAt
@@ -1929,6 +1944,14 @@ paths:
               - pending
               - approved
               - declined
+            type: string
+        - explode: false
+          in: query
+          name: kind
+          schema:
+            enum:
+              - request
+              - preregister
             type: string
         - explode: false
           in: query

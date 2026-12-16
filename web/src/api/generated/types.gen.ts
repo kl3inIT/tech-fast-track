@@ -31,6 +31,7 @@ export type AdminPerkBody = {
    * Requests waiting for an admin
    */
   pendingRequests: number;
+  preregister: boolean;
   sortOrder: number;
   status: 'active' | 'coming_soon' | 'archived';
   steps: Array<string> | null;
@@ -372,6 +373,7 @@ export type PerkBody = {
    * The offer in a few words, such as "Miễn phí 3 tháng"
    */
   offer: string;
+  preregister: boolean;
   sortOrder: number;
   status: 'active' | 'coming_soon' | 'archived';
   /**
@@ -395,6 +397,10 @@ export type PerkInputBody = {
   name: string;
   offer?: string;
   /**
+   * Allow pre-registration while status is coming_soon
+   */
+  preregister?: boolean;
+  /**
    * Lower first
    */
   sortOrder?: number;
@@ -411,6 +417,7 @@ export type PerkRequestBody = {
    * The idea it is for, while visible
    */
   idea?: PerkIdeaBody;
+  kind: 'request' | 'preregister';
   perk: PerkSummaryBody;
   purpose: string;
   /**
@@ -1131,6 +1138,7 @@ export type ListPerkRequestsData = {
   path?: never;
   query?: {
     status?: 'pending' | 'approved' | 'declined';
+    kind?: 'request' | 'preregister';
     perkId?: string;
   };
   url: '/admin/perk-requests';

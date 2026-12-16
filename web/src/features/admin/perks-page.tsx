@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { Switch } from "@/components/ui/switch"
 import { perkStatuses, perkStatusLabels, type PerkStatus } from "@/features/perks/meta"
 import { PerkLogo } from "@/features/perks/perk-logo"
 
@@ -51,11 +52,36 @@ export function AdminPerksPage() {
             sortOrder: p.sortOrder,
             featured: status === "active" && p.featured,
             status,
+            preregister: p.preregister,
           },
         })
       ).data,
     onSuccess: (p) => {
       toast.success(`Đã chuyển perk sang ${perkStatusLabels[p.status]}`)
+      refresh()
+    },
+    onError: (error) => toast.error(messageOf(error)),
+  })
+  const setPreregister = useMutation({
+    mutationFn: async ({ p, preregister }: { p: AdminPerkBody; preregister: boolean }) =>
+      (
+        await updatePerk({
+          path: { perkId: p.id },
+          body: {
+            name: p.name,
+            offer: p.offer,
+            category: p.category,
+            description: p.description,
+            steps: p.steps,
+            sortOrder: p.sortOrder,
+            featured: p.featured,
+            status: p.status,
+            preregister,
+          },
+        })
+      ).data,
+    onSuccess: (p) => {
+      toast.success(p.preregister ? "Đã bật đăng ký trước" : "Đã tắt đăng ký trước")
       refresh()
     },
     onError: (error) => toast.error(messageOf(error)),
@@ -116,6 +142,20 @@ export function AdminPerksPage() {
               </SelectContent>
             </Select>
             {p.featured && <Badge>Nổi bật</Badge>}
+            {p.status === "coming_soon" && (
+              <div className="inline-flex items-center gap-2">
+                <Switch
+                  id={`preregister-${p.id}`}
+                  size="sm"
+                  checked={p.preregister}
+                  disabled={setPreregister.isPending}
+                  onCheckedChange={(checked) => setPreregister.mutate({ p, preregister: checked })}
+                />
+                <label htmlFor={`preregister-${p.id}`} className="cursor-pointer text-xs text-muted-foreground">
+                  Cho đăng ký trước
+                </label>
+              </div>
+            )}
           </div>
         )
       },
