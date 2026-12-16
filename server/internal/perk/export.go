@@ -206,13 +206,15 @@ func writeCSV(table [][]string) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// sheetName is a sheet's name: Excel takes 31 characters at most and none of
-// \ / ? * [ ] :.
+// sheetName is a sheet's name: Excel takes 31 characters at most, none of
+// \ / ? * [ ] :, and no single quote first or last.
 func sheetName(title string) string {
 	name := strings.TrimSpace(strings.NewReplacer(`\`, " ", "/", " ", "?", " ", "*", " ", "[", " ", "]", " ", ":", " ").Replace(title))
 	if r := []rune(name); len(r) > 31 {
 		name = string(r[:31])
 	}
+
+	name = strings.Trim(name, "' ")
 
 	if name == "" {
 		return "Requests"
