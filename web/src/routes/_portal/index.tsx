@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router"
 import { SlidersHorizontalIcon } from "lucide-react"
 import { useState } from "react"
@@ -11,7 +11,7 @@ import { FeedToolbar } from "@/features/ideas/feed-toolbar"
 import { FilterPanel, type FeedFilters } from "@/features/ideas/filter-panel"
 import { Hero } from "@/features/ideas/hero"
 import { sorts, statuses, type IdeaStatus, type Sort } from "@/features/ideas/meta"
-import { challengesQuery } from "@/features/ideas/queries"
+import { challengesQuery, feedQuery, type FeedQuery } from "@/features/ideas/queries"
 import { ChallengeRail, CtaPanel } from "@/features/ideas/rail"
 
 type Search = { sort?: Sort; q?: string; challenge?: string; status?: IdeaStatus }
@@ -35,6 +35,7 @@ function HomePage() {
   const navigate = useNavigate({ from: Route.fullPath })
   const challenges = useQuery(challengesQuery)
   const [openSignal, setOpenSignal] = useState(0)
+  const [draft, setDraft] = useState<{ title: string; key: number }>()
   const [sheetOpen, setSheetOpen] = useState(false)
   const hash = useLocation({ select: (l) => l.hash })
   // A challenge page links to "/?challenge=<slug>#composer" to open the composer on that challenge.
@@ -52,6 +53,15 @@ function HomePage() {
       : undefined
   const waiting = !!search.challenge && search.challenge !== "free" && challenges.isPending
   const filterCount = (search.challenge ? 1 : 0) + (search.status ? 1 : 0)
+  const feedSpec: FeedQuery = {
+    sort,
+    q: search.q,
+    status: search.status,
+    free: search.challenge === "free" ? true : undefined,
+    challengeId: named?.id,
+  }
+  const feedData = useInfiniteQuery({ ...feedQuery(feedSpec), enabled: !waiting })
+  const statusCounts = feedData.data?.pages[0]?.facets?.statuses
 
   const setFilters = (updates: FeedFilters) => {
     void navigate({ search: (prev) => ({ ...prev, ...updates }), replace: true })
@@ -66,7 +76,12 @@ function HomePage() {
       </div>
 
       <div className="order-3 flex min-w-0 flex-col gap-5 lg:order-none">
-        <Composer challenges={challenges.data ?? []} defaultChallengeId={named?.id} openSignal={openSignal} />
+        <Composer
+          challenges={challenges.data ?? []}
+          defaultChallengeId={named?.id}
+          openSignal={openSignal}
+          draft={draft}
+        />
         <FeedToolbar
           sort={sort}
           onSortChange={(next) =>
@@ -97,6 +112,7 @@ function HomePage() {
                     filters={filters}
                     setFilters={setFilters}
                     challenges={challenges.data ?? []}
+                    statusCounts={statusCounts}
                     layout="sheet"
                   />
                 </div>
@@ -105,24 +121,24 @@ function HomePage() {
           }
         />
         <Feed
-          feed={{
-            sort,
-            q: search.q,
-            status: search.status,
-            free: search.challenge === "free" ? true : undefined,
-            challengeId: named?.id,
-          }}
+          feed={feedSpec}
           enabled={!waiting}
           filtered={!!(search.q || search.challenge || search.status)}
           onClearFilters={() => void navigate({ search: { sort: search.sort }, replace: true })}
           onPost={post}
+          onPostFromSearch={(title) => setDraft({ title, key: Date.now() })}
         />
       </div>
 
       <aside className="order-2 flex flex-col gap-4 lg:order-none">
         <CtaPanel onPost={post} />
         <div className="hidden lg:block">
-          <FilterPanel filters={filters} setFilters={setFilters} challenges={challenges.data ?? []} />
+          <FilterPanel
+            filters={filters}
+            setFilters={setFilters}
+            challenges={challenges.data ?? []}
+            statusCounts={statusCounts}
+          />
         </div>
         <ChallengeRail challenges={challenges.data ?? []} loading={challenges.isPending} />
       </aside>

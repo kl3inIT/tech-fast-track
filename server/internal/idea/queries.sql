@@ -23,6 +23,21 @@ ORDER BY
   i.created_at DESC, i.id DESC
 LIMIT @page_size OFFSET @skip_rows;
 
+-- name: CountIdeasByStatus :many
+-- Per-status counts for the feed's filter panel, leaving out the status filter
+-- so picking one status still shows the counts of the others
+-- (Quackback apps/web/src/lib/server/domains/posts/post.public.facets.ts:41-46).
+SELECT i.status, count(*)::integer AS count
+FROM idea_ideas i
+WHERE (@include_hidden::boolean OR i.hidden_at IS NULL)
+  AND (NOT @hidden_only::boolean OR i.hidden_at IS NOT NULL)
+  AND (sqlc.narg(challenge_id)::uuid IS NULL OR i.challenge_id = sqlc.narg(challenge_id)::uuid)
+  AND (NOT @free_only::boolean OR i.challenge_id IS NULL)
+  AND (sqlc.narg(query)::text IS NULL
+       OR i.search_vector @@ websearch_to_tsquery('simple', sqlc.narg(query)::text)
+       OR i.title ILIKE '%' || sqlc.narg(like_pattern)::text || '%')
+GROUP BY i.status;
+
 -- name: GetIdea :one
 SELECT i.id, i.title, i.description, i.challenge_id, i.needs, i.status, i.author_account_id, i.anonymous,
        i.author_nickname, i.vote_count, i.hidden_at, i.created_at,

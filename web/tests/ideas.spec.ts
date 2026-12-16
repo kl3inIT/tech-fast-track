@@ -21,6 +21,19 @@ async function shot(page: Page, info: TestInfo, name: string, fullPage = true) {
   })
 }
 
+// Viewport-sized screenshot (1440x900 desktop, 390x844 phone) for PR evidence.
+async function viewportShot(page: Page, info: TestInfo, name: string, clipY?: number) {
+  const viewport = page.viewportSize()!
+  await page.screenshot({
+    path: `test-results/screens/${info.project.name}-${name}.png`,
+    fullPage: clipY !== undefined,
+    ...(clipY !== undefined
+      ? { clip: { x: 0, y: Math.max(0, Math.round(clipY)), width: viewport.width, height: viewport.height } }
+      : {}),
+    animations: "disabled",
+  })
+}
+
 // A frame of a short recording of one element, for the pull request's GIFs.
 async function frame(target: Locator, info: TestInfo, name: string, n: number) {
   await target.screenshot({
@@ -90,9 +103,9 @@ test("the feed shows the sample ideas, sorts, searches and filters", async ({ pa
   await expect(feed.getByTestId("idea-card").first()).toContainText("Một biểu mẫu cho người mới")
 
   await page.getByRole("searchbox", { name: "Tìm ý tưởng" }).fill("không có ý tưởng nào như thế này")
-  await expect(page.getByText("Không tìm thấy ý tưởng nào khớp.")).toBeVisible()
+  await expect(page.getByText("Không có ý tưởng nào khớp “không có ý tưởng nào như thế này”.")).toBeVisible()
   await shot(page, info, "feed-empty-search")
-  await page.getByRole("button", { name: "Xoá bộ lọc" }).click()
+  await page.getByRole("button", { name: "Xoá tìm kiếm" }).click()
   await expect(feed.getByTestId("idea-card").first()).toBeVisible()
 
   if (info.project.name === "phone") {
@@ -506,6 +519,275 @@ test("a signed-in member chooses an anonymous display name and posts without the
   await expect(detail).not.toContainText("Phạm Gia Bảo")
   await expect(detail.getByText("Khách", { exact: true })).toHaveCount(0)
   await shot(page, info, "member-anon-custom-name-post")
+})
+
+test("the feed shows a Xem thêm button that loads the next page and disappears at the end", async ({ page }, info) => {
+  await page.route(feedApi, async (route) => {
+    const url = new URL(route.request().url())
+    if (url.searchParams.get("cursor") === "page-2") {
+      await route.fulfill({
+        json: {
+          items: [
+            {
+              id: "00000000-0000-0000-0000-000000000099",
+              title: "Ý tưởng ở trang hai",
+              description: "Tải từ nút Xem thêm.",
+              needs: [],
+              status: "new",
+              author: { kind: "nickname", name: "Cáo Xanh", team: "", guest: true },
+              anonymous: false,
+              voteCount: 4,
+              commentCount: 0,
+              joinCount: 0,
+              voted: false,
+              hidden: false,
+              createdAt: "2026-12-15T00:00:00Z",
+            },
+          ],
+        },
+      })
+      return
+    }
+    const res = await route.fetch()
+    const body = (await res.json()) as { items?: Record<string, unknown>[]; facets?: unknown }
+    const seed = body.items?.[0] ?? {
+      id: "00000000-0000-0000-0000-000000000001",
+      title: "Ý tưởng trang một",
+      description: "Mô tả trang một.",
+      needs: [],
+      status: "new",
+      author: { kind: "nickname", name: "Mèo Mun", team: "", guest: true },
+      anonymous: false,
+      voteCount: 2,
+      commentCount: 0,
+      joinCount: 0,
+      voted: false,
+      hidden: false,
+      createdAt: "2026-12-15T00:00:00Z",
+    }
+    // Ten items keep the sentinel below the initial viewport so the button is visible before auto-loading fires.
+    const items = Array.from({ length: 10 }, (_, i) => ({
+      ...seed,
+      id: `00000000-0000-0000-0000-0000000000${String(i + 10)}`,
+      title: i === 0 ? String(seed.title) : `Ý tưởng trang một số ${i + 1}`,
+    }))
+    await route.fulfill({ response: res, json: { ...body, items, nextCursor: "page-2" } })
+  })
+
+  await page.goto("/")
+  const feed = page.getByTestId("feed")
+  await expect(feed.getByTestId("idea-card")).toHaveCount(10)
+  const more = page.getByRole("button", { name: "Xem thêm" })
+  await expect(more).toBeVisible()
+  const moreBox = await more.boundingBox()
+  await viewportShot(page, info, "feed-load-more", moreBox!.y + moreBox!.height + 40 - page.viewportSize()!.height)
+
+  // Focus without scrolling so the sentinel does not race the keyboard activation of Xem thêm.
+  await more.evaluate((el) =>
+    (el as { focus: (opts?: { preventScroll?: boolean }) => void }).focus({ preventScroll: true }),
+  )
+  await expect(more).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(feed.getByText("Ý tưởng ở trang hai")).toBeVisible()
+  await expect(more).toHaveCount(0)
+})
+
+test("the feed shows per-status counts in the filter panel and announces the total", async ({ page }, info) => {
+  await page.goto("/")
+  const feed = page.getByTestId("feed")
+  await expect(feed.getByTestId("idea-card").first()).toBeVisible()
+
+  const statusLine = page.getByTestId("feed-result-count")
+  await expect(statusLine).toHaveRole("status")
+  await expect(statusLine).toContainText(/\d+ ý tưởng/)
+
+  if (info.project.name === "phone") {
+    await page.getByRole("button", { name: "Lọc ý tưởng" }).click()
+    await expect(page.getByRole("dialog", { name: "Lọc ý tưởng" })).toBeVisible()
+  }
+  const newPill = page.getByRole("button", { name: /^Mới \d+$/ })
+  const plannedPill = page.getByRole("button", { name: /^Đã lên kế hoạch \d+$/ })
+  await expect(newPill).toBeVisible()
+  await expect(plannedPill).toBeVisible()
+  if (info.project.name === "desktop") await newPill.scrollIntoViewIfNeeded()
+  await viewportShot(page, info, "feed-status-counts")
+
+  await plannedPill.click()
+  await expect(page).toHaveURL(/status=planned/)
+  await expect(statusLine).toHaveText("1 ý tưởng")
+  if (info.project.name === "phone") {
+    await page.getByRole("button", { name: "Lọc ý tưởng" }).click()
+  }
+  await expect(newPill).toBeVisible()
+})
+
+test("the feed keeps the previous list dimmed with a loading bar while filtering", async ({ page }, info) => {
+  await page.goto("/")
+  const feed = page.getByTestId("feed")
+  await expect(feed.getByTestId("idea-card").first()).toBeVisible()
+  const firstTitle = await feed.getByTestId("idea-card").first().textContent()
+
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let sawSortRequest = false
+  await page.route(feedApi, async (route) => {
+    const url = new URL(route.request().url())
+    if (url.searchParams.get("sort") === "top") {
+      sawSortRequest = true
+      await held
+    }
+    await route.continue()
+  })
+
+  await page.getByRole("button", { name: "Nhiều upvote" }).click()
+  await expect.poll(() => sawSortRequest).toBe(true)
+
+  const region = page.getByTestId("feed-region")
+  await expect(region).toHaveAttribute("aria-busy", "true")
+  await expect(region).toHaveClass(/opacity-60/)
+  await expect(page.getByTestId("feed-loading-bar")).toBeVisible()
+  await expect(feed.getByTestId("idea-card").first()).toBeVisible()
+  await expect(page.getByTestId("idea-card-skeleton")).toHaveCount(0)
+  await expect(feed.getByTestId("idea-card").first()).toHaveText(firstTitle!)
+  await page.waitForTimeout(200)
+  await feed.getByTestId("idea-card").first().scrollIntoViewIfNeeded()
+  await viewportShot(page, info, "feed-filtering")
+
+  release()
+  await expect(region).toHaveAttribute("aria-busy", "false")
+  await expect(feed.getByTestId("idea-card").first()).toContainText("Hỏi đáp quy trình bằng tiếng Việt")
+})
+
+test("a search with no hits offers to open the composer prefilled with the query", async ({ page }, info) => {
+  await page.goto("/")
+  await expect(page.getByTestId("feed").getByTestId("idea-card").first()).toBeVisible()
+
+  const query = "ý tưởng chưa có bao giờ"
+  await page.getByRole("searchbox", { name: "Tìm ý tưởng" }).fill(query)
+  await expect(page).toHaveURL(/q=/)
+  const empty = page.getByTestId("feed-empty")
+  await expect(empty).toContainText(`Không có ý tưởng nào khớp “${query}”.`)
+  const createBtn = empty.getByRole("button", { name: "Đăng ý tưởng này" })
+  await expect(createBtn).toBeVisible()
+  await empty.scrollIntoViewIfNeeded()
+  await viewportShot(page, info, "feed-search-empty")
+
+  await createBtn.click()
+  const titleInput = page.getByRole("textbox", { name: "Tên ý tưởng, ngắn gọn" })
+  await expect(titleInput).toBeFocused()
+  await expect(titleInput).toHaveValue(query)
+})
+
+test("a new search after an empty search does not offer to post before the response arrives", async ({ page }) => {
+  await page.goto("/")
+  await expect(page.getByTestId("feed").getByTestId("idea-card").first()).toBeVisible()
+
+  const searchbox = page.getByRole("searchbox", { name: "Tìm ý tưởng" })
+  await searchbox.fill("ý tưởng chưa có bao giờ")
+  await expect(page.getByTestId("feed-empty").getByRole("button", { name: "Đăng ý tưởng này" })).toBeVisible()
+
+  const existing = "Hỏi đáp quy trình bằng tiếng Việt"
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let sawExistingRequest = false
+  await page.route(feedApi, async (route) => {
+    const url = new URL(route.request().url())
+    if (url.searchParams.get("q") === existing) {
+      sawExistingRequest = true
+      await held
+    }
+    await route.continue()
+  })
+
+  await searchbox.fill(existing)
+  await expect.poll(() => sawExistingRequest).toBe(true)
+  await expect(page.getByRole("button", { name: "Đăng ý tưởng này" })).toHaveCount(0)
+
+  release()
+  await expect(page.getByTestId("feed").getByTestId("idea-card").first()).toContainText(existing)
+})
+
+test("a failed next-page fetch keeps loaded items and shows a retry under them", async ({ page }, info) => {
+  let failSecondPage = true
+  await page.route(feedApi, async (route) => {
+    const url = new URL(route.request().url())
+    if (url.searchParams.get("cursor") === "page-2") {
+      if (failSecondPage) {
+        await route.fulfill({
+          status: 500,
+          contentType: "application/problem+json",
+          json: { title: "Internal Server Error", detail: "Lỗi máy chủ tạm thời" },
+        })
+        return
+      }
+      await route.fulfill({
+        json: {
+          items: [
+            {
+              id: "00000000-0000-0000-0000-000000000099",
+              title: "Ý tưởng sau khi thử lại",
+              description: "Đã tải được trang hai.",
+              needs: [],
+              status: "new",
+              author: { kind: "nickname", name: "Sóc Nâu", team: "", guest: true },
+              anonymous: false,
+              voteCount: 1,
+              commentCount: 0,
+              joinCount: 0,
+              voted: false,
+              hidden: false,
+              createdAt: "2026-12-15T00:00:00Z",
+            },
+          ],
+        },
+      })
+      return
+    }
+    const res = await route.fetch()
+    const body = (await res.json()) as { items?: Record<string, unknown>[]; facets?: unknown }
+    const seed = body.items?.[0] ?? {
+      id: "00000000-0000-0000-0000-000000000001",
+      title: "Ý tưởng trang một",
+      description: "Mô tả trang một.",
+      needs: [],
+      status: "new",
+      author: { kind: "nickname", name: "Mèo Mun", team: "", guest: true },
+      anonymous: false,
+      voteCount: 2,
+      commentCount: 0,
+      joinCount: 0,
+      voted: false,
+      hidden: false,
+      createdAt: "2026-12-15T00:00:00Z",
+    }
+    const items = Array.from({ length: 10 }, (_, i) => ({
+      ...seed,
+      id: `00000000-0000-0000-0000-0000000000${String(i + 10)}`,
+      title: i === 0 ? String(seed.title) : `Ý tưởng trang một số ${i + 1}`,
+    }))
+    await route.fulfill({ response: res, json: { ...body, items, nextCursor: "page-2" } })
+  })
+
+  await page.goto("/")
+  const feed = page.getByTestId("feed")
+  await expect(feed.getByTestId("idea-card")).toHaveCount(10)
+
+  // Scroll to the bottom card so the sentinel triggers the second page fetch.
+  await feed.getByTestId("idea-card").last().scrollIntoViewIfNeeded()
+  const nextError = page.getByTestId("feed-next-page-error")
+  await expect(nextError).toBeVisible()
+  await expect(feed.getByTestId("idea-card")).toHaveCount(10)
+  await nextError.scrollIntoViewIfNeeded()
+  await viewportShot(page, info, "feed-next-page-error")
+
+  failSecondPage = false
+  await nextError.getByRole("button", { name: "Thử lại" }).click()
+  await expect(feed.getByText("Ý tưởng sau khi thử lại")).toBeVisible()
+  await expect(nextError).toHaveCount(0)
 })
 
 test("a member with an empty display name shows their email local part on named posts and comments", async ({

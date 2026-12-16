@@ -124,15 +124,25 @@ func (in ListQuery) filter() Filter {
 	return f
 }
 
+type facetsBody struct {
+	Total    int            `json:"total"    doc:"Total ideas matching the active filters"`
+	Statuses map[string]int `json:"statuses" doc:"Matching ideas per status, ignoring the status filter"`
+}
+
 type pageBody struct {
-	Items      []IdeaBody `json:"items"`
-	NextCursor string     `json:"nextCursor,omitempty" doc:"Send it as cursor for the next page; none on the last"`
+	Items      []IdeaBody  `json:"items"`
+	NextCursor string      `json:"nextCursor,omitempty" doc:"Send it as cursor for the next page; none on the last"`
+	Facets     *facetsBody `json:"facets,omitempty"     doc:"Filter panel counts and list total; carried on the first page"`
 }
 
 func pageOf(p Page) pageBody {
 	b := pageBody{Items: make([]IdeaBody, 0, len(p.Items)), NextCursor: p.NextCursor}
 	for _, i := range p.Items {
 		b.Items = append(b.Items, bodyOfIdea(i))
+	}
+
+	if p.Facets != nil {
+		b.Facets = &facetsBody{Total: p.Facets.Total, Statuses: p.Facets.Statuses}
 	}
 
 	return b

@@ -50,9 +50,15 @@ type ideaResp struct {
 	} `json:"needs"`
 }
 
+type ideaFacets struct {
+	Total    int            `json:"total"`
+	Statuses map[string]int `json:"statuses"`
+}
+
 type ideaPage struct {
-	Items      []ideaResp `json:"items"`
-	NextCursor string     `json:"nextCursor"`
+	Items      []ideaResp  `json:"items"`
+	NextCursor string      `json:"nextCursor"`
+	Facets     *ideaFacets `json:"facets"`
 }
 
 type commentResp struct {
@@ -1392,9 +1398,12 @@ func checkFeedFilters(t *testing.T, svc service, admin http.Header, ids []string
 		t.Errorf("status %q", moved.Status)
 	}
 
-	if got := order(listIdeas(t, svc, nil, "status=planned&q="+tok)); len(got) != 1 || got[0] != ids[0] {
+	planned := listIdeas(t, svc, nil, "status=planned&q="+tok)
+	if got := order(planned); len(got) != 1 || got[0] != ids[0] {
 		t.Errorf("filtered by status: %v", got)
 	}
+
+	checkFeedFacets(t, svc, planned, tok)
 
 	if got := listIdeas(t, svc, nil, "free=true&q="+tok); len(got.Items) != 3 || len(got.Items[0].Needs) != 2 {
 		t.Errorf("free ideas: %+v", got.Items)
@@ -1413,6 +1422,19 @@ func checkFeedFilters(t *testing.T, svc service, admin http.Header, ids []string
 
 	if stats.Ideas < 3 || stats.Upvotes < 4 {
 		t.Errorf("stats %+v", stats)
+	}
+}
+
+func checkFeedFacets(t *testing.T, svc service, planned ideaPage, tok string) {
+	t.Helper()
+
+	if planned.Facets == nil || planned.Facets.Total != 1 || planned.Facets.Statuses["planned"] != 1 || planned.Facets.Statuses["new"] != 2 {
+		t.Errorf("planned facets: %+v, want total=1 planned=1 new=2", planned.Facets)
+	}
+
+	all := listIdeas(t, svc, nil, "q="+tok)
+	if all.Facets == nil || all.Facets.Total != 3 || all.Facets.Statuses["planned"] != 1 || all.Facets.Statuses["new"] != 2 {
+		t.Errorf("all facets: %+v, want total=3 planned=1 new=2", all.Facets)
 	}
 }
 
@@ -1594,12 +1616,12 @@ func checkFeedPages(t *testing.T, svc service, admin http.Header, ids []string, 
 	t.Helper()
 
 	first := listIdeas(t, svc, nil, "sort=new&limit=2&q="+tok)
-	if len(first.Items) != 2 || first.NextCursor == "" {
+	if len(first.Items) != 2 || first.NextCursor == "" || first.Facets == nil || first.Facets.Total != 3 {
 		t.Fatalf("the first page: %+v", first)
 	}
 
 	second := listIdeas(t, svc, nil, "sort=new&limit=2&q="+tok+"&cursor="+first.NextCursor)
-	if len(second.Items) != 1 || second.Items[0].ID != ids[0] || second.NextCursor != "" {
+	if len(second.Items) != 1 || second.Items[0].ID != ids[0] || second.NextCursor != "" || second.Facets != nil {
 		t.Errorf("the second page: %+v", second)
 	}
 

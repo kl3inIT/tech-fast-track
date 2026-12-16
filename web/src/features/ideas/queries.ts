@@ -8,7 +8,7 @@ import type { IdeaStatus, Sort } from "./meta"
 export type FeedQuery = { sort: Sort; q?: string; challengeId?: string; free?: boolean; status?: IdeaStatus }
 
 // One page of the feed after another, as the list scrolls (Quackback apps/web/src/lib/client/hooks/
-// use-portal-posts-query.ts @6ca7a1f, AGPL-3.0, pages by cursor the same way).
+// use-portal-posts-query.ts:177-196 @6ca7a1f, AGPL-3.0, pages by cursor and keeps previous data on filter changes).
 export const feedQuery = (feed: FeedQuery) =>
   infiniteQueryOptions({
     queryKey: ["ideas", "feed", feed],
@@ -18,6 +18,7 @@ export const feedQuery = (feed: FeedQuery) =>
     },
     initialPageParam: "",
     getNextPageParam: (page) => page.nextCursor || undefined,
+    placeholderData: (previousData) => previousData,
   })
 
 export const challengesQuery = queryOptions({

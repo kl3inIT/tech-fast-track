@@ -52,9 +52,11 @@ type ComposerProps = {
   defaultChallengeId?: string
   /** A new value opens the composer and brings it into view. */
   openSignal?: number
+  /** Opens the composer with this title, for example from a search that found nothing. A new `key` opens it again. */
+  draft?: { title: string; key: number }
 }
 
-export function Composer({ challenges, defaultChallengeId, openSignal }: ComposerProps) {
+export function Composer({ challenges, defaultChallengeId, openSignal, draft }: ComposerProps) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const me = useMe()
@@ -95,6 +97,20 @@ export function Composer({ challenges, defaultChallengeId, openSignal }: Compose
     titleInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
     titleInputRef.current?.focus({ preventScroll: true })
   }, [openSignal])
+
+  // From Quackback feedback-header-animated.tsx:189-195 @6ca7a1f (AGPL-3.0): a draft from an empty search opens the
+  // composer with that title in view.
+  const [seenDraftKey, setSeenDraftKey] = useState(draft?.key)
+  if (draft && seenDraftKey !== draft.key) {
+    setSeenDraftKey(draft.key)
+    setTitle(draft.title.slice(0, TITLE_MAX_LENGTH))
+    setExpanded(true)
+  }
+  useEffect(() => {
+    if (!draft) return
+    titleInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+    titleInputRef.current?.focus({ preventScroll: true })
+  }, [draft])
 
   useEffect(() => {
     if (expanded) requestAnimationFrame(() => titleInputRef.current?.focus())

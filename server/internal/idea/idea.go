@@ -174,10 +174,18 @@ type Filter struct {
 	HiddenOnly bool
 }
 
+// Facets holds the feed's matching total and per-status counts (ignoring the
+// status filter, as Quackback's post.public.facets.ts:41-46 does).
+type Facets struct {
+	Total    int
+	Statuses map[string]int
+}
+
 // Page is one page of the feed; NextCursor is empty on the last one.
 type Page struct {
 	Items      []Idea
 	NextCursor string
+	Facets     *Facets
 }
 
 // List answers one page of the ideas matching f. Admins read hidden ones too.
@@ -197,6 +205,36 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 		size = defaultPageSize
 	}
 
+	params := listParams(v, f, offset, size)
+
+	rows, err := s.queries.ListIdeas(ctx, params)
+	if err != nil {
+		return Page{}, fmt.Errorf("listing the ideas: %w", err)
+	}
+
+	var page Page
+
+	if len(rows) > size {
+		rows = rows[:size]
+		page.NextCursor = encodeCursor(offset + size)
+	}
+
+	page.Items, err = s.assemble(ctx, v, rowsOf(rows))
+	if err != nil {
+		return Page{}, err
+	}
+
+	if offset == 0 {
+		page.Facets, err = s.listFacets(ctx, params, f.Status)
+		if err != nil {
+			return Page{}, err
+		}
+	}
+
+	return page, nil
+}
+
+func listParams(v viewer, f Filter, offset, size int) db.ListIdeasParams {
 	params := db.ListIdeasParams{
 		IncludeHidden: v.admin, HiddenOnly: f.HiddenOnly && v.admin, FreeOnly: f.FreeOnly,
 		Sort: f.Sort, SkipRows: int32(offset), PageSize: int32(size + 1), //nolint:gosec // both are bounded above
@@ -218,21 +256,35 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 		params.LikePattern = pgtype.Text{String: likeEscaper.Replace(q), Valid: true}
 	}
 
-	rows, err := s.queries.ListIdeas(ctx, params)
+	return params
+}
+
+func (s *Service) listFacets(ctx context.Context, params db.ListIdeasParams, status string) (*Facets, error) {
+	counts, err := s.queries.CountIdeasByStatus(ctx, db.CountIdeasByStatusParams{
+		IncludeHidden: params.IncludeHidden,
+		HiddenOnly:    params.HiddenOnly,
+		ChallengeID:   params.ChallengeID,
+		FreeOnly:      params.FreeOnly,
+		Query:         params.Query,
+		LikePattern:   params.LikePattern,
+	})
 	if err != nil {
-		return Page{}, fmt.Errorf("listing the ideas: %w", err)
+		return nil, fmt.Errorf("counting ideas by status: %w", err)
 	}
 
-	var page Page
+	statuses := make(map[string]int, len(counts))
+	total := 0
 
-	if len(rows) > size {
-		rows = rows[:size]
-		page.NextCursor = encodeCursor(offset + size)
+	for _, c := range counts {
+		statuses[c.Status] = int(c.Count)
+		total += int(c.Count)
 	}
 
-	page.Items, err = s.assemble(ctx, v, rowsOf(rows))
+	if status != "" {
+		total = statuses[status]
+	}
 
-	return page, err
+	return &Facets{Total: total, Statuses: statuses}, nil
 }
 
 // Get returns the idea id; a hidden one only to admins.

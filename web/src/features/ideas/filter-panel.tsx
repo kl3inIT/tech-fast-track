@@ -1,6 +1,6 @@
 // Copied from Quackback apps/web/src/components/public/feedback/portal-filter-panel.tsx @6ca7a1f (AGPL-3.0), with its
-// status pill from feedback/filter-pill.tsx:24-62; changed: challenges in place of boards (with "Đề tự do"), the
-// five idea statuses, no views, tags or live counts, Vietnamese.
+// status pill and count from feedback/filter-pill.tsx:24-62 and filter-pill-groups.tsx:26-30; changed: challenges in
+// place of boards (with "Đề tự do"), the five idea statuses, no views or tags, contrast-safe pressed count, Vietnamese.
 import { useId, type ReactNode } from "react"
 
 import type { ChallengeBody } from "@/api/generated"
@@ -32,12 +32,14 @@ function FilterPill({
   pressed,
   onClick,
   color,
+  count,
   size,
   children,
 }: {
   pressed: boolean
   onClick: () => void
   color?: string
+  count?: string
   size: "sm" | "md"
   children: ReactNode
 }) {
@@ -56,6 +58,19 @@ function FilterPill({
     >
       {color && <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
       <span className="min-w-0 truncate">{children}</span>
+      {count && (
+        <>
+          {" "}
+          <span
+            className={cn(
+              "shrink-0 font-normal tabular-nums",
+              pressed ? "text-background/80" : "text-muted-foreground",
+            )}
+          >
+            {count}
+          </span>
+        </>
+      )}
     </button>
   )
 }
@@ -64,11 +79,12 @@ type FilterPanelProps = {
   filters: FeedFilters
   setFilters: (updates: FeedFilters) => void
   challenges: ChallengeBody[]
+  statusCounts?: Record<string, number>
   /** The phone sheet puts Status before the challenge list. */
   layout?: "sidebar" | "sheet"
 }
 
-export function FilterPanel({ filters, setFilters, challenges, layout = "sidebar" }: FilterPanelProps) {
+export function FilterPanel({ filters, setFilters, challenges, statusCounts, layout = "sidebar" }: FilterPanelProps) {
   const size = layout === "sheet" ? "md" : "sm"
 
   const challengeSection = (
@@ -113,17 +129,21 @@ export function FilterPanel({ filters, setFilters, challenges, layout = "sidebar
   const statusSection = (
     <PanelSection key="status" title="Trạng thái">
       <div className="flex flex-wrap gap-1.5 px-1">
-        {statuses.map((status) => (
-          <FilterPill
-            key={status.value}
-            size={size}
-            color={status.color}
-            pressed={filters.status === status.value}
-            onClick={() => setFilters({ status: filters.status === status.value ? undefined : status.value })}
-          >
-            {status.label}
-          </FilterPill>
-        ))}
+        {statuses.map((status) => {
+          const count = statusCounts?.[status.value]
+          return (
+            <FilterPill
+              key={status.value}
+              size={size}
+              color={status.color}
+              count={count ? count.toLocaleString("vi-VN") : undefined}
+              pressed={filters.status === status.value}
+              onClick={() => setFilters({ status: filters.status === status.value ? undefined : status.value })}
+            >
+              {status.label}
+            </FilterPill>
+          )
+        })}
       </div>
     </PanelSection>
   )
