@@ -79,7 +79,7 @@ func (q *Queries) GetLogo(ctx context.Context, perkID uuid.UUID) (GetLogoRow, er
 }
 
 const getPerk = `-- name: GetPerk :one
-SELECT p.id, p.name, p.description, p.offer, p.category, p.steps, p.featured, p.status, p.sort_order, p.created_at,
+SELECT p.id, p.name, p.description, p.offer, p.category, p.steps, p.featured, p.status, p.preregister, p.sort_order, p.created_at,
        l.updated_at AS logo_updated_at,
        (SELECT count(*) FROM perk_requests r WHERE r.perk_id = p.id AND r.status = 'pending')::integer AS pending_requests
 FROM perk_perks p LEFT JOIN perk_logos l ON l.perk_id = p.id
@@ -95,6 +95,7 @@ type GetPerkRow struct {
 	Steps           []string
 	Featured        bool
 	Status          string
+	Preregister     bool
 	SortOrder       int32
 	CreatedAt       time.Time
 	LogoUpdatedAt   *time.Time
@@ -113,6 +114,7 @@ func (q *Queries) GetPerk(ctx context.Context, id uuid.UUID) (GetPerkRow, error)
 		&i.Steps,
 		&i.Featured,
 		&i.Status,
+		&i.Preregister,
 		&i.SortOrder,
 		&i.CreatedAt,
 		&i.LogoUpdatedAt,
@@ -162,7 +164,7 @@ func (q *Queries) GetPerksByIDs(ctx context.Context, ids []uuid.UUID) ([]GetPerk
 }
 
 const getRequest = `-- name: GetRequest :one
-SELECT id, perk_id, account_id, idea_id, purpose, status, admin_note, decided_by, decided_at, created_at
+SELECT id, perk_id, account_id, idea_id, purpose, status, admin_note, decided_by, decided_at, created_at, kind
 FROM perk_requests WHERE id = $1
 `
 
@@ -180,6 +182,7 @@ func (q *Queries) GetRequest(ctx context.Context, id uuid.UUID) (PerkRequest, er
 		&i.DecidedBy,
 		&i.DecidedAt,
 		&i.CreatedAt,
+		&i.Kind,
 	)
 	return i, err
 }
@@ -203,8 +206,8 @@ func (q *Queries) HasApprovedRequest(ctx context.Context, arg HasApprovedRequest
 }
 
 const insertPerk = `-- name: InsertPerk :one
-INSERT INTO perk_perks (name, description, offer, category, steps, featured, status, sort_order)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO perk_perks (name, description, offer, category, steps, featured, status, preregister, sort_order)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 RETURNING id
 `
 
@@ -216,6 +219,7 @@ type InsertPerkParams struct {
 	Steps       []string
 	Featured    bool
 	Status      string
+	Preregister bool
 	SortOrder   int32
 }
 
@@ -228,6 +232,7 @@ func (q *Queries) InsertPerk(ctx context.Context, arg InsertPerkParams) (uuid.UU
 		arg.Steps,
 		arg.Featured,
 		arg.Status,
+		arg.Preregister,
 		arg.SortOrder,
 	)
 	var id uuid.UUID
@@ -236,8 +241,8 @@ func (q *Queries) InsertPerk(ctx context.Context, arg InsertPerkParams) (uuid.UU
 }
 
 const insertRequest = `-- name: InsertRequest :one
-INSERT INTO perk_requests (perk_id, account_id, idea_id, purpose)
-VALUES ($1, $2, $3, $4)
+INSERT INTO perk_requests (perk_id, account_id, idea_id, purpose, kind)
+VALUES ($1, $2, $3, $4, $5)
 RETURNING id
 `
 
@@ -246,6 +251,7 @@ type InsertRequestParams struct {
 	AccountID uuid.UUID
 	IdeaID    uuid.NullUUID
 	Purpose   string
+	Kind      string
 }
 
 func (q *Queries) InsertRequest(ctx context.Context, arg InsertRequestParams) (uuid.UUID, error) {
@@ -254,6 +260,7 @@ func (q *Queries) InsertRequest(ctx context.Context, arg InsertRequestParams) (u
 		arg.AccountID,
 		arg.IdeaID,
 		arg.Purpose,
+		arg.Kind,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -261,7 +268,7 @@ func (q *Queries) InsertRequest(ctx context.Context, arg InsertRequestParams) (u
 }
 
 const listPerks = `-- name: ListPerks :many
-SELECT p.id, p.name, p.description, p.offer, p.category, p.steps, p.featured, p.status, p.sort_order, p.created_at,
+SELECT p.id, p.name, p.description, p.offer, p.category, p.steps, p.featured, p.status, p.preregister, p.sort_order, p.created_at,
        l.updated_at AS logo_updated_at,
        (SELECT count(*) FROM perk_requests r WHERE r.perk_id = p.id AND r.status = 'pending')::integer AS pending_requests
 FROM perk_perks p LEFT JOIN perk_logos l ON l.perk_id = p.id
@@ -280,6 +287,7 @@ type ListPerksRow struct {
 	Steps           []string
 	Featured        bool
 	Status          string
+	Preregister     bool
 	SortOrder       int32
 	CreatedAt       time.Time
 	LogoUpdatedAt   *time.Time
@@ -306,6 +314,7 @@ func (q *Queries) ListPerks(ctx context.Context, publicOnly bool) ([]ListPerksRo
 			&i.Steps,
 			&i.Featured,
 			&i.Status,
+			&i.Preregister,
 			&i.SortOrder,
 			&i.CreatedAt,
 			&i.LogoUpdatedAt,
@@ -322,10 +331,11 @@ func (q *Queries) ListPerks(ctx context.Context, publicOnly bool) ([]ListPerksRo
 }
 
 const listRequests = `-- name: ListRequests :many
-SELECT id, perk_id, account_id, idea_id, purpose, status, admin_note, decided_by, decided_at, created_at
+SELECT id, perk_id, account_id, idea_id, purpose, status, admin_note, decided_by, decided_at, created_at, kind
 FROM perk_requests
 WHERE ($1::text IS NULL OR status = $1::text)
   AND ($2::uuid IS NULL OR perk_id = $2::uuid)
+  AND ($3::text IS NULL OR kind = $3::text)
 ORDER BY status <> 'pending', created_at DESC, id DESC
 LIMIT 500
 `
@@ -333,11 +343,12 @@ LIMIT 500
 type ListRequestsParams struct {
 	Status pgtype.Text
 	PerkID uuid.NullUUID
+	Kind   pgtype.Text
 }
 
 // The pending first, then the latest.
 func (q *Queries) ListRequests(ctx context.Context, arg ListRequestsParams) ([]PerkRequest, error) {
-	rows, err := q.db.Query(ctx, listRequests, arg.Status, arg.PerkID)
+	rows, err := q.db.Query(ctx, listRequests, arg.Status, arg.PerkID, arg.Kind)
 	if err != nil {
 		return nil, err
 	}
@@ -356,6 +367,7 @@ func (q *Queries) ListRequests(ctx context.Context, arg ListRequestsParams) ([]P
 			&i.DecidedBy,
 			&i.DecidedAt,
 			&i.CreatedAt,
+			&i.Kind,
 		); err != nil {
 			return nil, err
 		}
@@ -368,7 +380,7 @@ func (q *Queries) ListRequests(ctx context.Context, arg ListRequestsParams) ([]P
 }
 
 const listRequestsOfAccount = `-- name: ListRequestsOfAccount :many
-SELECT id, perk_id, account_id, idea_id, purpose, status, admin_note, decided_by, decided_at, created_at
+SELECT id, perk_id, account_id, idea_id, purpose, status, admin_note, decided_by, decided_at, created_at, kind
 FROM perk_requests WHERE account_id = $1
 ORDER BY created_at DESC, id DESC
 LIMIT 200
@@ -394,6 +406,7 @@ func (q *Queries) ListRequestsOfAccount(ctx context.Context, accountID uuid.UUID
 			&i.DecidedBy,
 			&i.DecidedAt,
 			&i.CreatedAt,
+			&i.Kind,
 		); err != nil {
 			return nil, err
 		}
@@ -417,12 +430,13 @@ func (q *Queries) LockFeatured(ctx context.Context) error {
 }
 
 const lockPerk = `-- name: LockPerk :one
-SELECT name, status FROM perk_perks WHERE id = $1 FOR SHARE
+SELECT name, status, preregister FROM perk_perks WHERE id = $1 FOR SHARE
 `
 
 type LockPerkRow struct {
-	Name   string
-	Status string
+	Name        string
+	Status      string
+	Preregister bool
 }
 
 // Holds the perk until the transaction ends, so it is not archived or
@@ -430,7 +444,7 @@ type LockPerkRow struct {
 func (q *Queries) LockPerk(ctx context.Context, id uuid.UUID) (LockPerkRow, error) {
 	row := q.db.QueryRow(ctx, lockPerk, id)
 	var i LockPerkRow
-	err := row.Scan(&i.Name, &i.Status)
+	err := row.Scan(&i.Name, &i.Status, &i.Preregister)
 	return i, err
 }
 
@@ -457,8 +471,8 @@ func (q *Queries) UnfeatureOthers(ctx context.Context, id uuid.UUID) error {
 const updatePerk = `-- name: UpdatePerk :execrows
 UPDATE perk_perks
 SET name = $1, description = $2, offer = $3, category = $4, steps = $5,
-    featured = $6, status = $7, sort_order = $8, updated_at = now()
-WHERE id = $9
+    featured = $6, status = $7, preregister = $8, sort_order = $9, updated_at = now()
+WHERE id = $10
 `
 
 type UpdatePerkParams struct {
@@ -469,6 +483,7 @@ type UpdatePerkParams struct {
 	Steps       []string
 	Featured    bool
 	Status      string
+	Preregister bool
 	SortOrder   int32
 	ID          uuid.UUID
 }
@@ -482,6 +497,7 @@ func (q *Queries) UpdatePerk(ctx context.Context, arg UpdatePerkParams) (int64, 
 		arg.Steps,
 		arg.Featured,
 		arg.Status,
+		arg.Preregister,
 		arg.SortOrder,
 		arg.ID,
 	)

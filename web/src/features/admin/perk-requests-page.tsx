@@ -20,12 +20,13 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { formatDate } from "@/features/challenges/deadline"
-import { requestStatusLabels, type RequestStatus } from "@/features/perks/meta"
+import { requestKindLabels, requestStatusLabels, type RequestKind, type RequestStatus } from "@/features/perks/meta"
 import { statusText } from "@/features/perks/perk-card"
 import { PerkLogo } from "@/features/perks/perk-logo"
 import { cn } from "@/lib/utils"
@@ -34,12 +35,19 @@ import { AdminPageHeader } from "./admin-page"
 import { TableSkeleton } from "./ideas-page"
 
 export type StatusFilter = RequestStatus | "all"
+export type KindFilter = RequestKind | "all"
 
 const statusItems: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "Mọi trạng thái" },
   { value: "pending", label: requestStatusLabels.pending },
   { value: "approved", label: requestStatusLabels.approved },
   { value: "declined", label: requestStatusLabels.declined },
+]
+
+const kindItems: { value: KindFilter; label: string }[] = [
+  { value: "all", label: "Mọi loại" },
+  { value: "request", label: requestKindLabels.request },
+  { value: "preregister", label: requestKindLabels.preregister },
 ]
 
 const column = createColumnHelper<DataTableFeatures, PerkRequestBody>()
@@ -49,12 +57,23 @@ const column = createColumnHelper<DataTableFeatures, PerkRequestBody>()
 // keyed by the filter so a new filter starts on its first page, as the ideas table is since PR #9.
 export function AdminPerkRequestsPage({
   status,
+  kind,
   onStatusChange,
+  onKindChange,
 }: {
   status: StatusFilter
+  kind: KindFilter
   onStatusChange: (status: StatusFilter) => void
+  onKindChange: (kind: KindFilter) => void
 }) {
-  const requests = useQuery(listPerkRequestsOptions({ query: status === "all" ? {} : { status } }))
+  const requests = useQuery(
+    listPerkRequestsOptions({
+      query: {
+        ...(status !== "all" && { status }),
+        ...(kind !== "all" && { kind }),
+      },
+    }),
+  )
   const queryClient = useQueryClient()
 
   const decide = useMutation({
@@ -121,8 +140,11 @@ export function AdminPerkRequestsPage({
       cell: ({ row }) => {
         const r = row.original
         return (
-          <div className="flex max-w-56 flex-col gap-0.5 whitespace-normal">
-            <span className={cn("font-medium", statusText[r.status])}>{requestStatusLabels[r.status]}</span>
+          <div className="flex max-w-56 flex-col gap-1 whitespace-normal">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className={cn("font-medium", statusText[r.status])}>{requestStatusLabels[r.status]}</span>
+              {r.kind === "preregister" && <Badge variant="outline">Đăng ký trước</Badge>}
+            </div>
             {r.adminNote && <span className="line-clamp-2 text-xs text-muted-foreground">{r.adminNote}</span>}
           </div>
         )
@@ -164,27 +186,43 @@ export function AdminPerkRequestsPage({
         title="Yêu cầu perk"
         description="Duyệt hoặc từ chối, kèm ghi chú nếu cần. Người xin nhận email kết quả."
       />
-      <Select items={statusItems} value={status} onValueChange={(v) => onStatusChange((v as StatusFilter) ?? "all")}>
-        <SelectTrigger className="h-10 w-full sm:h-8 sm:w-44" aria-label="Lọc theo trạng thái">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {statusItems.map((s) => (
-            <SelectItem key={s.value} value={s.value}>
-              {s.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <div className="flex flex-wrap gap-2">
+        <Select items={statusItems} value={status} onValueChange={(v) => onStatusChange((v as StatusFilter) ?? "all")}>
+          <SelectTrigger className="h-10 w-full sm:h-8 sm:w-44" aria-label="Lọc theo trạng thái">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {statusItems.map((s) => (
+              <SelectItem key={s.value} value={s.value}>
+                {s.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select items={kindItems} value={kind} onValueChange={(v) => onKindChange((v as KindFilter) ?? "all")}>
+          <SelectTrigger className="h-10 w-full sm:h-8 sm:w-44" aria-label="Lọc theo loại">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {kindItems.map((k) => (
+              <SelectItem key={k.value} value={k.value}>
+                {k.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       {requests.isPending ? (
         <TableSkeleton />
       ) : (
         <DataTable
-          key={status}
+          key={`${status}:${kind}`}
           columns={columns}
           data={requests.data?.items ?? []}
           getRowId={(r) => r.id}
-          emptyText={status === "all" ? "Chưa có yêu cầu perk nào." : "Không có yêu cầu nào ở trạng thái này."}
+          emptyText={
+            status === "all" && kind === "all" ? "Chưa có yêu cầu perk nào." : "Không có yêu cầu nào khớp bộ lọc."
+          }
         />
       )}
     </div>

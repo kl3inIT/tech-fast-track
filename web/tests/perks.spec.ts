@@ -349,3 +349,80 @@ test("a coming soon perk shows its badge and disabled button after active perks,
   await expect(dialog.getByRole("button", { name: "Xin perk" })).toHaveCount(0)
   await shot(page, info, "perks-coming-soon-detail")
 })
+
+test("a coming soon perk with preregister allows pre-registration and filters in admin", async ({
+  page,
+  browser,
+}, info) => {
+  const tok = `${info.project.name === "phone" ? "P" : "D"}${Date.now().toString(36)}`
+  const perkName = `Gói API sắp mở ${tok}`
+  const adminEmail = `e2e.perk.prereg.${info.project.name}@example.com`
+  grantAdmin(adminEmail)
+  await signInByApi(page.request, adminEmail)
+
+  await page.goto("/admin/perks")
+  await expect(page.getByRole("main").getByRole("heading", { name: "Perk", exact: true })).toBeVisible()
+
+  await page.getByRole("button", { name: "Thêm perk" }).click()
+  await page.getByLabel("Tên perk").fill(perkName)
+  await page.getByLabel("Ưu đãi").fill("Miễn phí 5 triệu token")
+  await page.getByLabel("Nhóm").fill("Cloud & AI")
+  await page.getByLabel("Mô tả ngắn").fill("Hạn mức thử nghiệm cho nhóm xây dựng trợ lý nội bộ.")
+  await page.getByLabel("Cách nhận").fill("Đăng ký trước\nNhận mã khi mở đợt")
+  await page.getByRole("combobox", { name: "Trạng thái" }).click()
+  await page.getByRole("option", { name: "Sắp có" }).click()
+  await expect(page.getByRole("switch", { name: "Cho đăng ký trước" })).toBeVisible()
+  await page.getByRole("button", { name: "Lưu perk" }).click()
+  await expect(page.getByText("Đã lưu perk")).toBeVisible()
+
+  const row = page.getByRole("row").filter({ hasText: perkName })
+  const toggle = row.getByRole("switch", { name: /Cho đăng ký trước/ })
+  await expect(toggle).toBeVisible()
+  await expect(toggle).not.toBeChecked()
+  await toggle.click()
+  await expect(toggle).toBeChecked()
+  await shot(page, info, "admin-perks-preregister-switch")
+
+  // Guest sees "Đăng ký trước" enabled and is sent to sign-in on click.
+  const guestCtx = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: info.project.use.viewport })
+  const guestPage = await guestCtx.newPage()
+  await guestPage.goto("/perks")
+  const preCard = card(guestPage, perkName)
+  await expect(preCard).toBeVisible()
+  await expect(preCard.getByText("Sắp có", { exact: true })).toBeVisible()
+  await expect(preCard.getByRole("button", { name: "Đăng ký trước" })).toBeEnabled()
+  await expect(preCard.getByRole("button", { name: "Sắp mở" })).toHaveCount(0)
+  await shot(guestPage, info, "perks-preregister-card")
+
+  await preCard.getByRole("button", { name: "Đăng ký trước" }).click()
+  await expect(guestPage).toHaveURL(/\/sign-in\?.*reason=perk/)
+
+  // Signed-in member pre-registers through the same request dialog.
+  const memberEmail = uniqueEmail(info, "perk.prereg")
+  await signInByApi(guestCtx.request, memberEmail)
+  await guestPage.goto("/perks")
+  await card(guestPage, perkName).getByRole("button", { name: "Đăng ký trước" }).click()
+  const dialog = guestPage.getByRole("dialog")
+  await expect(dialog.getByRole("heading", { name: perkName })).toBeVisible()
+  await expect(dialog.getByLabel("Dùng cho ý tưởng nào")).toBeVisible()
+  await dialog.getByLabel("Bạn sẽ dùng để làm gì").fill("Đăng ký trước để chạy thử nghiệm ngay khi mở đợt.")
+  await shot(guestPage, info, "perks-preregister-dialog")
+  await dialog.getByRole("button", { name: "Đăng ký trước" }).click()
+
+  await expect(dialog).toBeHidden()
+  await expect(card(guestPage, perkName).getByRole("button", { name: "Đã đăng ký trước" })).toBeVisible()
+  await shot(guestPage, info, "perks-preregister-done")
+  await guestCtx.close()
+
+  // Admin sees the "Đăng ký trước" badge and filters by kind.
+  if (info.project.name === "phone") await page.getByRole("button", { name: "Toggle Sidebar" }).click()
+  await page.getByRole("link", { name: "Yêu cầu perk", exact: true }).click()
+  await expect(page.getByRole("main").getByRole("heading", { name: "Yêu cầu perk" })).toBeVisible()
+  await page.getByRole("combobox", { name: "Lọc theo loại" }).click()
+  await page.getByRole("option", { name: "Đăng ký trước" }).click()
+  await expect(page).toHaveURL(/kind=preregister/)
+  const reqRow = page.getByRole("row").filter({ hasText: memberEmail })
+  await expect(reqRow).toBeVisible()
+  await expect(reqRow.getByText("Đăng ký trước", { exact: true })).toBeVisible()
+  await shot(page, info, "admin-perk-requests-preregister")
+})

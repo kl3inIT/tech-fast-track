@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { perkStatuses, type PerkStatus } from "@/features/perks/meta"
 import { PerkLogo } from "@/features/perks/perk-logo"
@@ -26,6 +27,7 @@ type Values = {
   sortOrder: string
   status: PerkStatus
   featured: boolean
+  preregister: boolean
 }
 
 function valuesOf(p?: AdminPerkBody): Values {
@@ -38,6 +40,7 @@ function valuesOf(p?: AdminPerkBody): Values {
     sortOrder: String(p?.sortOrder ?? 0),
     status: p?.status ?? "active",
     featured: p?.featured ?? false,
+    preregister: p?.preregister ?? false,
   }
 }
 
@@ -71,6 +74,7 @@ export function PerkForm({ perk, onSaved }: { perk?: AdminPerkBody; onSaved: () 
         sortOrder: Number.parseInt(v.sortOrder, 10) || 0,
         featured: v.status === "active" && v.featured,
         status: v.status,
+        preregister: v.preregister,
       }
       let next = saved
         ? (await updatePerk({ path: { perkId: saved.id }, body })).data
@@ -250,22 +254,41 @@ export function PerkForm({ perk, onSaved }: { perk?: AdminPerkBody; onSaved: () 
         </form.Field>
         <form.Subscribe selector={(s) => s.values.status}>
           {(status) => (
-            <form.Field name="featured">
-              {(field) => (
-                <Field orientation="horizontal">
-                  <Checkbox
-                    id="perk-featured"
-                    disabled={status !== "active"}
-                    checked={status === "active" && field.state.value}
-                    onCheckedChange={(checked) => field.handleChange(checked === true)}
-                  />
-                  <div className="grid gap-0.5">
-                    <FieldLabel htmlFor="perk-featured">Nổi bật</FieldLabel>
-                    <FieldDescription>Hiện to ở đầu trang Perk. Chỉ một perk đang mở được nổi bật.</FieldDescription>
-                  </div>
-                </Field>
+            <>
+              {status === "coming_soon" && (
+                <form.Field name="preregister">
+                  {(field) => (
+                    <Field orientation="horizontal">
+                      <Switch
+                        id="perk-preregister"
+                        checked={field.state.value}
+                        onCheckedChange={(checked) => field.handleChange(checked)}
+                      />
+                      <div className="grid gap-0.5">
+                        <FieldLabel htmlFor="perk-preregister">Cho đăng ký trước</FieldLabel>
+                        <FieldDescription>Cho phép người đã đăng nhập đăng ký trước khi perk mở.</FieldDescription>
+                      </div>
+                    </Field>
+                  )}
+                </form.Field>
               )}
-            </form.Field>
+              <form.Field name="featured">
+                {(field) => (
+                  <Field orientation="horizontal">
+                    <Checkbox
+                      id="perk-featured"
+                      disabled={status !== "active"}
+                      checked={status === "active" && field.state.value}
+                      onCheckedChange={(checked) => field.handleChange(checked === true)}
+                    />
+                    <div className="grid gap-0.5">
+                      <FieldLabel htmlFor="perk-featured">Nổi bật</FieldLabel>
+                      <FieldDescription>Hiện to ở đầu trang Perk. Chỉ một perk đang mở được nổi bật.</FieldDescription>
+                    </div>
+                  </Field>
+                )}
+              </form.Field>
+            </>
           )}
         </form.Subscribe>
         <Field data-invalid={logoError ? true : undefined}>

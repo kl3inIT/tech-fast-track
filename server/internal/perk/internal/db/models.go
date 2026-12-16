@@ -21,4 +21,5 @@ type PerkRequest struct {
 	DecidedBy uuid.NullUUID
 	DecidedAt *time.Time
 	CreatedAt time.Time
+	Kind      string
 }

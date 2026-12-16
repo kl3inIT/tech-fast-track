@@ -25,6 +25,7 @@ type perkBody struct {
 	Steps       []string  `json:"steps"           doc:"How to claim it, in order"`
 	Featured    bool      `json:"featured"`
 	Status      string    `json:"status"          enum:"active,coming_soon,archived"`
+	Preregister bool      `json:"preregister"`
 	SortOrder   int       `json:"sortOrder"`
 	LogoURL     string    `json:"logoUrl,omitempty" doc:"The logo, versioned so it is cached for ever; none without a logo"`
 	CreatedAt   time.Time `json:"createdAt"`
@@ -41,6 +42,7 @@ type adminPerkBody struct {
 	Steps           []string  `json:"steps"`
 	Featured        bool      `json:"featured"`
 	Status          string    `json:"status"            enum:"active,coming_soon,archived"`
+	Preregister     bool      `json:"preregister"`
 	SortOrder       int       `json:"sortOrder"`
 	LogoURL         string    `json:"logoUrl,omitempty"`
 	PendingRequests int       `json:"pendingRequests"   doc:"Requests waiting for an admin"`
@@ -58,8 +60,8 @@ func logoURL(id uuid.UUID, updated *time.Time) string {
 func bodyOf(p Perk) perkBody {
 	return perkBody{
 		ID: p.ID, Name: p.Name, Description: p.Description, Offer: p.Offer, Category: p.Category, Steps: p.Steps,
-		Featured: p.Featured, Status: p.Status, SortOrder: p.SortOrder, LogoURL: logoURL(p.ID, p.LogoUpdatedAt),
-		CreatedAt: p.CreatedAt,
+		Featured: p.Featured, Status: p.Status, Preregister: p.Preregister, SortOrder: p.SortOrder,
+		LogoURL: logoURL(p.ID, p.LogoUpdatedAt), CreatedAt: p.CreatedAt,
 	}
 }
 
@@ -68,7 +70,7 @@ func adminBodyOf(p Perk) adminPerkBody {
 
 	return adminPerkBody{
 		ID: b.ID, Name: b.Name, Description: b.Description, Offer: b.Offer, Category: b.Category, Steps: b.Steps,
-		Featured: b.Featured, Status: b.Status, SortOrder: b.SortOrder, LogoURL: b.LogoURL,
+		Featured: b.Featured, Status: b.Status, Preregister: b.Preregister, SortOrder: b.SortOrder, LogoURL: b.LogoURL,
 		PendingRequests: p.PendingRequests, CreatedAt: b.CreatedAt,
 	}
 }
@@ -113,6 +115,7 @@ type perkInputBody struct {
 	Steps       []string `json:"steps,omitempty"       maxItems:"10"`
 	Featured    bool     `json:"featured,omitempty"    doc:"Featuring a perk unfeatures the one featured before"`
 	Status      string   `json:"status,omitempty"      enum:"active,coming_soon,archived" default:"active"`
+	Preregister bool     `json:"preregister,omitempty" doc:"Allow pre-registration while status is coming_soon"`
 	SortOrder   int      `json:"sortOrder,omitempty"   minimum:"-1000" maximum:"1000" doc:"Lower first"`
 }
 
@@ -146,6 +149,7 @@ type perkRequestBody struct {
 	Idea      *perkIdeaBody      `json:"idea,omitempty"      doc:"The idea it is for, while visible"`
 	Requester *perkRequesterBody `json:"requester,omitempty" doc:"Who asked; for admins only"`
 	Purpose   string             `json:"purpose"`
+	Kind      string             `json:"kind"                enum:"request,preregister"`
 	Status    string             `json:"status"              enum:"pending,approved,declined"`
 	AdminNote string             `json:"adminNote"`
 	CreatedAt time.Time          `json:"createdAt"`
@@ -159,7 +163,7 @@ func perkRequestBodyOf(r Request, withRequester bool) perkRequestBody {
 			ID: r.Perk.ID, Name: r.Perk.Name, Offer: r.Perk.Offer, Category: r.Perk.Category,
 			LogoURL: logoURL(r.Perk.ID, r.Perk.LogoUpdatedAt),
 		},
-		Purpose: r.Purpose, Status: r.Status, AdminNote: r.AdminNote, CreatedAt: r.CreatedAt, DecidedAt: r.DecidedAt,
+		Purpose: r.Purpose, Kind: r.Kind, Status: r.Status, AdminNote: r.AdminNote, CreatedAt: r.CreatedAt, DecidedAt: r.DecidedAt,
 	}
 
 	if r.Idea != nil {
@@ -348,10 +352,11 @@ func RegisterAdminOperations(admin huma.API, s *Service) {
 		Summary: "Perk requests, the pending first, then the latest; at most 500",
 	}, func(ctx context.Context, in *struct {
 		Status string    `query:"status" enum:"pending,approved,declined"`
+		Kind   string    `query:"kind"   enum:"request,preregister"`
 		PerkID uuid.UUID `query:"perkId"`
 	},
 	) (*struct{ Body perkRequestsBody }, error) {
-		f := RequestFilter{Status: in.Status}
+		f := RequestFilter{Status: in.Status, Kind: in.Kind}
 		if in.PerkID != uuid.Nil {
 			f.PerkID = &in.PerkID
 		}
