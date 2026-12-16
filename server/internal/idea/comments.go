@@ -123,7 +123,7 @@ func (s *Service) Comment(ctx context.Context, ideaID uuid.UUID, d CommentDraft)
 		return Comment{}, nil, err
 	}
 
-	w, err := s.writerOf(ctx)
+	w, err := s.writerOf(ctx, d.Anonymous)
 	if err != nil {
 		return Comment{}, nil, err
 	}
