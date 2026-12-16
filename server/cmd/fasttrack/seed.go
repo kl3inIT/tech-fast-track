@@ -8,8 +8,11 @@ import (
 	"io"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/kl3inIT/tech-fast-track/server/internal/perk"
 )
 
 // sampleChallenge is a neutral challenge for development and screenshots.
@@ -120,6 +123,10 @@ var samplePerks = []samplePerk{
 // seedPerks adds the sample perks when there are none, so a database
 // seeded before perks existed gains them too.
 func seedPerks(ctx context.Context, tx pgx.Tx) (int, error) {
+	if err := perk.LockFeatured(ctx, tx); err != nil {
+		return 0, err
+	}
+
 	var exists bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM perk_perks)`).Scan(&exists); err != nil {
 		return 0, err
@@ -130,8 +137,14 @@ func seedPerks(ctx context.Context, tx pgx.Tx) (int, error) {
 	}
 
 	for i, p := range samplePerks {
+		if p.featured {
+			if err := perk.UnfeatureOthers(ctx, tx, uuid.Nil); err != nil {
+				return 0, fmt.Errorf("unfeaturing perks: %w", err)
+			}
+		}
+
 		if _, err := tx.Exec(ctx, `INSERT INTO perk_perks (name, description, offer, category, steps, featured, sort_order)
-			VALUES ($1, $2, $3, $4, $5, $6 AND NOT EXISTS (SELECT 1 FROM perk_perks WHERE featured), $7)`,
+			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 			p.name, p.description, p.offer, p.category, p.steps, p.featured, i); err != nil {
 			return 0, fmt.Errorf("adding perk %q: %w", p.name, err)
 		}
