@@ -508,6 +508,37 @@ test("a signed-in member chooses an anonymous display name and posts without the
   await shot(page, info, "member-anon-custom-name-post")
 })
 
+test("a member with an empty display name shows their email local part on named posts and comments", async ({
+  page,
+}, info) => {
+  const local = `lan.nguyen.${info.project.name}.${Date.now().toString(36)}`
+  await signInByApi(page.request, `${local}@example.com`)
+  await page.goto("/")
+
+  const composer = page.getByTestId("composer")
+  await openComposer(page)
+  const title = unique(info, "Ý tưởng thành viên chưa đặt tên")
+  await page.getByRole("textbox", { name: "Tên ý tưởng, ngắn gọn" }).fill(title)
+  await composer.getByRole("button", { name: "Đăng", exact: true }).click()
+  await expect(page.getByText("Đã đăng ý tưởng")).toBeVisible()
+  await page.getByRole("button", { name: "Xem", exact: true }).click()
+
+  const detail = page.getByTestId("idea-detail")
+  await expect(detail.getByRole("heading", { name: title })).toBeVisible()
+  await expect(detail.getByText(local, { exact: true }).first()).toBeVisible()
+  await expect(detail).not.toContainText("@example.com")
+  await expect(detail.getByText("Khách", { exact: true })).toHaveCount(0)
+
+  const commentText = "Bình luận dưới tên mặc định từ email"
+  await detail.getByPlaceholder("Góp ý, hỏi thêm, hoặc nói bạn giúp được gì").fill(commentText)
+  await detail.getByRole("button", { name: "Gửi", exact: true }).click()
+  const comment = detail.getByTestId("comment").filter({ hasText: commentText })
+  await expect(comment.getByText(local, { exact: true })).toBeVisible()
+  await expect(comment).not.toContainText("@example.com")
+  await expect(comment.getByText("Khách", { exact: true })).toHaveCount(0)
+  await shot(page, info, "member-empty-name-post")
+})
+
 // keepVideo copies the page's recording under test-results/videos, for the pull request.
 async function keepVideo(page: Page, info: TestInfo, name: string) {
   const video = page.video()
