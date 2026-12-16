@@ -442,6 +442,23 @@ components:
         - resourceLabel
         - details
       type: object
+    FacetsBody:
+      additionalProperties: false
+      properties:
+        statuses:
+          additionalProperties:
+            format: int64
+            type: integer
+          description: Matching ideas per status, ignoring the status filter
+          type: object
+        total:
+          description: Total ideas matching the active filters
+          format: int64
+          type: integer
+      required:
+        - total
+        - statuses
+      type: object
     GetIdeaStatsResponse:
       additionalProperties: false
       properties:
@@ -745,6 +762,9 @@ components:
     PageBody:
       additionalProperties: false
       properties:
+        facets:
+          $ref: "#/components/schemas/FacetsBody"
+          description: Filter panel counts and list total; carried on the first page
         items:
           items:
             $ref: "#/components/schemas/IdeaBody"

@@ -222,6 +222,19 @@ export type EventBody = {
   resourceType: string;
 };
 
+export type FacetsBody = {
+  /**
+   * Matching ideas per status, ignoring the status filter
+   */
+  statuses: {
+    [key: string]: number;
+  };
+  /**
+   * Total ideas matching the active filters
+   */
+  total: number;
+};
+
 export type GetIdeaStatsResponse = {
   ideas: number;
   /**
@@ -364,6 +377,10 @@ export type NeedBody = {
 };
 
 export type PageBody = {
+  /**
+   * Filter panel counts and list total; carried on the first page
+   */
+  facets?: FacetsBody;
   items: Array<IdeaBody> | null;
   /**
    * Send it as cursor for the next page; none on the last
