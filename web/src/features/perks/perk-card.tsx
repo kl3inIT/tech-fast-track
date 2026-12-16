@@ -66,28 +66,32 @@ export const statusText: Record<PerkRequestBody["status"], string> = {
 }
 
 // "Xin perk", or the state of the caller's latest request for the perk; either opens the perk's dialog. An approved
-// perk is granted, so it is not asked for again; a declined one is, with "Xin lại".
+// perk is granted, so it is not asked for again; a declined one is, with "Xin lại". The `xl` size matches the owner's
+// earlier perk module (web/src/components/actions/button.tsx:20) without altering shadcn's Button.
 export function PerkAction({
   perk,
   request,
   onOpen,
+  size = "default",
   className,
 }: {
   perk: PerkBody
   request?: PerkRequestBody
   onOpen: (perk: PerkBody) => void
+  size?: "default" | "xl"
   className?: string
 }) {
+  const sizeClass = size === "xl" ? "h-11 rounded-xl px-6 text-sm" : "h-10 sm:h-8"
   const locked = perk.status === "coming_soon" && !perk.preregister
   if (!request) {
     if (locked)
       return (
-        <Button variant="outline" disabled className={cn("h-10 sm:h-8", className)}>
+        <Button variant="outline" disabled className={cn(sizeClass, className)}>
           Sắp mở
         </Button>
       )
     return (
-      <Button className={cn("h-10 sm:h-8", className)} onClick={() => onOpen(perk)}>
+      <Button className={cn(sizeClass, className)} onClick={() => onOpen(perk)}>
         {perk.status === "coming_soon" ? "Đăng ký trước" : "Xin perk"}
       </Button>
     )
@@ -101,11 +105,11 @@ export function PerkAction({
           {requestStatusLabels.declined}
         </span>
         {locked ? (
-          <Button variant="outline" disabled className="h-10 sm:h-8">
+          <Button variant="outline" disabled className={sizeClass}>
             Sắp mở
           </Button>
         ) : (
-          <Button className="h-10 sm:h-8" onClick={() => onOpen(perk)}>
+          <Button className={sizeClass} onClick={() => onOpen(perk)}>
             {perk.status === "coming_soon" ? "Đăng ký trước" : "Xin lại"}
           </Button>
         )}
@@ -114,7 +118,7 @@ export function PerkAction({
   return (
     <Button
       variant="outline"
-      className={cn("h-10 sm:h-8", statusText[request.status], className)}
+      className={cn(sizeClass, statusText[request.status], className)}
       onClick={() => onOpen(perk)}
     >
       <Icon data-icon="inline-start" />

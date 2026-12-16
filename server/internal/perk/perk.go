@@ -413,6 +413,21 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 	})
 }
 
+// LockFeatured takes the featured lock for tx, held until it ends.
+func LockFeatured(ctx context.Context, tx pgx.Tx) error {
+	if err := db.New(tx).LockFeatured(ctx); err != nil {
+		return fmt.Errorf("locking the featured perk: %w", err)
+	}
+
+	return nil
+}
+
+// UnfeatureOthers takes the featured lock for tx and unfeatures every perk but
+// id (uuid.Nil unfeatures all).
+func UnfeatureOthers(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+	return unfeatureOthers(ctx, db.New(tx), id)
+}
+
 // unfeatureOthers unfeatures every perk but id, one featuring at a time.
 func unfeatureOthers(ctx context.Context, q *db.Queries, id uuid.UUID) error {
 	if err := q.LockFeatured(ctx); err != nil {

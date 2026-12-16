@@ -251,7 +251,7 @@ export function AdminPerkRequestsPage({
             {(["xlsx", "csv"] as const).map((format) => (
               <a
                 key={format}
-                href={`/api/admin/perks/${perkId}/requests/export?format=${format}`}
+                href={`/api/admin/perks/${encodeURIComponent(perkId)}/requests/export?format=${format}`}
                 download
                 className={buttonVariants({ variant: "outline", className: "h-10 flex-1 sm:h-8 sm:flex-none" })}
               >
