@@ -7,7 +7,10 @@ import "./index.css"
 import "@/api/client"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { installPreloadErrorReload } from "@/lib/preload-error"
 import { createApp } from "@/router"
+
+installPreloadErrorReload()
 
 const { queryClient, router } = createApp()
 
