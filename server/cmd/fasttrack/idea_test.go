@@ -34,9 +34,10 @@ type ideaResp struct {
 	VoteCount int    `json:"voteCount"`
 	Voted     bool   `json:"voted"`
 	Author    struct {
-		Kind string `json:"kind"`
-		Name string `json:"name"`
-		Team string `json:"team"`
+		Kind  string `json:"kind"`
+		Name  string `json:"name"`
+		Team  string `json:"team"`
+		Guest bool   `json:"guest"`
 	} `json:"author"`
 	Challenge *struct {
 		ID   string `json:"id"`
@@ -635,6 +636,140 @@ func checkGuestReroll(t *testing.T, svc service) {
 		problem(t, http.StatusForbidden); p.Code != "PLATFORM_CROSS_ORIGIN_REFUSED" {
 		t.Errorf("a cross-site post with the guest cookie: %s", p.Code)
 	}
+}
+
+// checkGuestSetNickname: a guest sets their own display name, earlier posts
+// keep their earlier name, new posts use the chosen name and stay a guest to
+// admins; filtered, reserved, taken (case/accent/space-insensitive) and
+// out-of-range names are refused.
+func checkGuestSetNickname(t *testing.T, svc service) {
+	t.Helper()
+
+	var g struct {
+		Exists   bool   `json:"exists"`
+		Nickname string `json:"nickname"`
+	}
+
+	first := send(t, http.MethodPost, svc.api+"/guest", nil, nil)
+	jar := cookieHeader(t, first)
+	jar.Set(forwardedFor, "203.0.113.71")
+	first.decode(t, http.StatusOK, &g)
+
+	animalName := g.Nickname
+	earlier := postIdea(t, svc, jar, map[string]any{keyTitle: "Trước khi tự đặt tên " + token()})
+
+	// Valid name is trimmed, saved and shown on a new post; earlier post keeps the animal name.
+	send(t, http.MethodPut, svc.api+"/guest/nickname", jar, nicknameBody("  Minh Anh  ")).
+		decode(t, http.StatusOK, &g)
+
+	if !g.Exists || g.Nickname != "Minh Anh" {
+		t.Fatalf("set nickname: %+v, want Minh Anh", g)
+	}
+
+	after := postIdea(t, svc, jar, map[string]any{keyTitle: "Sau khi tự đặt tên " + token()})
+	if after.Author.Kind != kindNickname || after.Author.Name != "Minh Anh" || !after.Author.Guest {
+		t.Errorf("new post author = %+v, want guest nickname Minh Anh", after.Author)
+	}
+
+	// A signed-in member posting without a display name or anonymously is not marked as a guest.
+	namelessAuth := bearer(signIn(t, svc, "nameless.member."+token()+"@example.com").Token)
+	namelessAuth.Set(forwardedFor, "203.0.113.72")
+
+	namelessPost := postIdea(t, svc, namelessAuth, map[string]any{keyTitle: "Thành viên chưa đặt tên " + token()})
+	if namelessPost.Author.Guest {
+		t.Errorf("signed-in member without display name marked as guest: %+v", namelessPost.Author)
+	}
+
+	anonPost := postIdea(t, svc, namelessAuth, map[string]any{keyTitle: "Thành viên ẩn danh " + token(), keyAnonymous: true})
+	if anonPost.Author.Guest {
+		t.Errorf("signed-in anonymous post marked as guest: %+v", anonPost.Author)
+	}
+
+	var readEarlier ideaResp
+
+	send(t, http.MethodGet, svc.api+"/ideas/"+earlier.ID, jar, nil).decode(t, http.StatusOK, &readEarlier)
+
+	if readEarlier.Author.Name != animalName {
+		t.Errorf("earlier post now shows %q, want %q", readEarlier.Author.Name, animalName)
+	}
+
+	// Admin still sees the post as a guest with no account to reveal.
+	adminAuth := bearer(signIn(t, svc, adminEmail).Token)
+	p := send(t, http.MethodPost, svc.api+"/admin/ideas/"+after.ID+"/author-reveals", adminAuth, map[string]any{
+		keyReason: reasonCheck,
+	}).problem(t, http.StatusConflict)
+
+	if p.Code != "IDEA_AUTHOR_IS_GUEST" {
+		t.Errorf("reveal guest post: %q, want IDEA_AUTHOR_IS_GUEST", p.Code)
+	}
+
+	checkGuestNicknameRefusals(t, svc, jar)
+
+	for _, okName := range []string{"An", strings.Repeat("a", 40)} {
+		send(t, http.MethodPut, svc.api+"/guest/nickname", jar, nicknameBody(okName)).
+			decode(t, http.StatusOK, &g)
+
+		if g.Nickname != okName {
+			t.Errorf("valid boundary name %q: got %q", okName, g.Nickname)
+		}
+	}
+}
+
+func checkGuestNicknameRefusals(t *testing.T, svc service, jar http.Header) {
+	t.Helper()
+
+	// Filtered names are refused by the same content filter as posts.
+	for _, tc := range []struct {
+		name, code string
+	}{
+		{"0912345678", codePhone},
+		{"guest@example.com", "IDEA_CONTENT_EMAIL"},
+		{"001092001234", "IDEA_CONTENT_ID_NUMBER"},
+		{"dm", "IDEA_CONTENT_PROFANITY"},
+	} {
+		p := send(t, http.MethodPut, svc.api+"/guest/nickname", jar, nicknameBody(tc.name)).
+			problem(t, http.StatusBadRequest)
+		if p.Code != tc.code {
+			t.Errorf("filtered name %q: got %q (%q), want %q", tc.name, p.Code, p.Detail, tc.code)
+		}
+	}
+
+	// Reserved names are refused regardless of case, accents, repeated spaces or zero-width chars.
+	for _, reserved := range []string{
+		"Admin", "Ad\u200bmin", "ADMINISTRATOR", "Quản trị", "quan   tri", "QUẢN TRỊ VIÊN",
+		"Ban   quản  trị", "mod", "Moderator", "Hệ thống", "system",
+		"Support", "ho   tro", "Fast  Track",
+	} {
+		p := send(t, http.MethodPut, svc.api+"/guest/nickname", jar, nicknameBody(reserved)).
+			problem(t, http.StatusBadRequest)
+		if p.Code != "GUEST_NICKNAME_RESERVED" {
+			t.Errorf("reserved name %q: got %q (%q), want GUEST_NICKNAME_RESERVED", reserved, p.Code, p.Detail)
+		}
+	}
+
+	// A name matching a signed-in account's display_name (different case, accents, spaces) is refused.
+	memberAuth := bearer(signIn(t, svc, "real.member."+token()+"@example.com").Token)
+	send(t, http.MethodPut, svc.api+"/accounts/me", memberAuth, profileBody("Nguyễn Đức Anh", "")).
+		decode(t, http.StatusOK, &struct{}{})
+
+	p := send(t, http.MethodPut, svc.api+"/guest/nickname", jar, nicknameBody("  nguyen   duc  anh  ")).
+		problem(t, http.StatusConflict)
+	if p.Code != "GUEST_NICKNAME_TAKEN" {
+		t.Errorf("taken name: got %q (%q), want GUEST_NICKNAME_TAKEN", p.Code, p.Detail)
+	}
+
+	// 1 character and 41 characters are refused.
+	for _, bad := range []string{"", " ", "A", strings.Repeat("a", 41)} {
+		p := send(t, http.MethodPut, svc.api+"/guest/nickname", jar, nicknameBody(bad)).
+			problem(t, http.StatusBadRequest)
+		if p.Code != "GUEST_NICKNAME_INVALID" {
+			t.Errorf("length-invalid name %q: got %q (%q), want GUEST_NICKNAME_INVALID", bad, p.Code, p.Detail)
+		}
+	}
+}
+
+func nicknameBody(name string) map[string]any {
+	return map[string]any{kindNickname: name}
 }
 
 // checkIdeaLimitPerNetwork: one network posting more ideas than its limit

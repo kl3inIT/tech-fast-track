@@ -29,7 +29,7 @@ Modules live under `server/internal/`; each root package is that module's publis
 | `identity` | Accounts and roles (`member`, `admin`), display name and team, sign-in codes (emailed or issued by the command line), sessions in a cookie or as a Bearer token (`identity_*`) | `Service`, `Authenticate` middleware |
 | `notification` | Email delivery chosen by admins or the command line (SMTP or Brevo), sealed with a key, and the log of emails sent (`notification_*`) | `Service` (email, settings) |
 | `audit` | The transactional log of admin and operator actions (`audit_events`), listed to admins | `Service` (record in the change's transaction, list) |
-| `guest` | The identity of a browser that writes without signing in, or writes at all: a signed, httpOnly cookie and its animal nickname (`guest_*`) | `Service` (`Identify` middleware, `Ensure`, `Reroll`) |
+| `guest` | The identity of a browser that writes without signing in, or writes at all: a signed, httpOnly cookie and its animal or chosen nickname (`guest_*`) | `Service` (`Identify` middleware, `Ensure`, `Reroll`, `SetNickname`) |
 | `challenge` | Challenges admins set, with their cover images in PostgreSQL (`challenge_*`) | `Service` |
 | `idea` | Ideas with their needs and statuses, upvotes, comments with one level of replies, joins, hiding and revealing the author of an anonymous post; the content filter (`idea_*`) | `Service` |
 | `moderation` | Reports of ideas and comments, listed to admins, who may dismiss them (`moderation_*`) | `Service` |

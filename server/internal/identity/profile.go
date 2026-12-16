@@ -53,6 +53,17 @@ func (s *Service) SetProfile(ctx context.Context, name, team string) (Account, e
 	return accountOf(db.GetAccountRow(row)), nil
 }
 
+// DisplayNames returns every non-empty display name of signed-in accounts,
+// so a guest cannot choose a name already held by a member.
+func (s *Service) DisplayNames(ctx context.Context) ([]string, error) {
+	names, err := s.queries.ListDisplayNames(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listing display names: %w", err)
+	}
+
+	return names, nil
+}
+
 // normalizeText trims raw and reports whether it holds at most maxLength
 // characters and no control character.
 func normalizeText(raw string, maxLength int) (string, bool) {

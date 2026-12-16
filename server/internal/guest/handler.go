@@ -17,6 +17,12 @@ type guestOutput struct {
 	Body      guestBody
 }
 
+type setNicknameInput struct {
+	Body struct {
+		Nickname string `json:"nickname" maxLength:"200" doc:"2 to 40 characters once trimmed"`
+	}
+}
+
 // RegisterOperations adds the module's operations to api.
 func RegisterOperations(api huma.API, s *Service) {
 	tags := []string{"Guests"}
@@ -54,6 +60,20 @@ func RegisterOperations(api huma.API, s *Service) {
 		Tags:        tags,
 	}, func(ctx context.Context, _ *struct{}) (*guestOutput, error) {
 		g, cookies, err := s.Reroll(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		return &guestOutput{SetCookie: cookies, Body: guestBody{Exists: true, Nickname: g.Nickname}}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "setGuestNickname", Method: http.MethodPut, Path: "/guest/nickname",
+		Summary:     "Set this browser's guest display name",
+		Description: "2 to 40 characters once trimmed, filtered like posts, and refusing reserved or member names. Earlier posts keep their name.",
+		Tags:        tags,
+	}, func(ctx context.Context, in *setNicknameInput) (*guestOutput, error) {
+		g, cookies, err := s.SetNickname(ctx, in.Body.Nickname)
 		if err != nil {
 			return nil, err
 		}

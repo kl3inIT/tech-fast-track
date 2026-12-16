@@ -86,6 +86,7 @@ func TestService(t *testing.T) {
 		"admins set challenges with covers that ideas answer":      checkChallenges,
 		"reports are kept once per browser and listed to admins":   checkReports,
 		"a guest rerolls its nickname":                             checkGuestReroll,
+		"a guest sets its own display name":                        checkGuestSetNickname,
 		"one network posting too many ideas is refused":            checkIdeaLimitPerNetwork,
 		"the site's words are read with their defaults":            checkSiteSettings,
 		"the sample seed adds neutral data once":                   checkSeed,

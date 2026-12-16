@@ -118,3 +118,6 @@ RETURNING id, email, role, display_name, team;
 -- name: PurgeExpiredSessions :execrows
 -- Every account's sessions past their end, which signing in only clears for its own account.
 DELETE FROM identity_sessions WHERE expires_at <= now();
+
+-- name: ListDisplayNames :many
+SELECT DISTINCT display_name FROM identity_accounts WHERE display_name <> '';
