@@ -47,7 +47,11 @@ export type AdminPerksBody = {
 
 export type AuthorBody = {
   /**
-   * member: an account by name and team; nickname: an animal nickname
+   * True when written without a signed-in account
+   */
+  guest: boolean;
+  /**
+   * member: an account by name and team; nickname: an animal or chosen nickname
    */
   kind: 'member' | 'nickname';
   name: string;
@@ -601,6 +605,13 @@ export type SessionOutputBody = {
 
 export type SetIdeaStatusRequest = {
   status: 'new' | 'under_review' | 'planned' | 'in_progress' | 'done';
+};
+
+export type SetNicknameInputBody = {
+  /**
+   * 2 to 40 characters once trimmed
+   */
+  nickname: string;
 };
 
 export type SetProfileInputBody = {
@@ -1621,6 +1632,31 @@ export type EnsureGuestResponses = {
 };
 
 export type EnsureGuestResponse = EnsureGuestResponses[keyof EnsureGuestResponses];
+
+export type SetGuestNicknameData = {
+  body: SetNicknameInputBody;
+  path?: never;
+  query?: never;
+  url: '/guest/nickname';
+};
+
+export type SetGuestNicknameErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type SetGuestNicknameError = SetGuestNicknameErrors[keyof SetGuestNicknameErrors];
+
+export type SetGuestNicknameResponses = {
+  /**
+   * OK
+   */
+  200: GuestBody;
+};
+
+export type SetGuestNicknameResponse = SetGuestNicknameResponses[keyof SetGuestNicknameResponses];
 
 export type RerollGuestData = {
   body?: never;

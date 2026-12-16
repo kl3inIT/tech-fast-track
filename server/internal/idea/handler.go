@@ -21,9 +21,10 @@ type challengeRef struct {
 }
 
 type authorBody struct {
-	Kind string `json:"kind" enum:"member,nickname" doc:"member: an account by name and team; nickname: an animal nickname"`
-	Name string `json:"name"`
-	Team string `json:"team" doc:"A member's team; empty for a nickname"`
+	Kind  string `json:"kind"  enum:"member,nickname" doc:"member: an account by name and team; nickname: an animal or chosen nickname"`
+	Name  string `json:"name"`
+	Team  string `json:"team"  doc:"A member's team; empty for a nickname"`
+	Guest bool   `json:"guest" doc:"True when written without a signed-in account"`
 }
 
 type needBody struct {
@@ -54,7 +55,7 @@ type IdeaBody struct { //nolint:revive // the contract names its schema after th
 func bodyOfIdea(i Idea) IdeaBody {
 	b := IdeaBody{
 		ID: i.ID, Title: i.Title, Description: i.Description, Status: i.Status,
-		Author:    authorBody{Kind: i.Author.Kind, Name: i.Author.Name, Team: i.Author.Team},
+		Author:    authorBody{Kind: i.Author.Kind, Name: i.Author.Name, Team: i.Author.Team, Guest: i.Author.Guest},
 		Anonymous: i.Anonymous, VoteCount: i.VoteCount, CommentCount: i.CommentCount, JoinCount: i.JoinCount,
 		Voted: i.Voted, Hidden: i.Hidden, CreatedAt: i.CreatedAt, Needs: make([]needBody, 0, len(i.Needs)),
 	}
@@ -151,7 +152,7 @@ type commentBody struct {
 func commentBodyOf(c Comment) commentBody {
 	b := commentBody{
 		ID: c.ID, ParentID: c.ParentID, Body: c.Body, Anonymous: c.Anonymous, Hidden: c.Hidden, CreatedAt: c.CreatedAt,
-		Author: authorBody{Kind: c.Author.Kind, Name: c.Author.Name, Team: c.Author.Team},
+		Author: authorBody{Kind: c.Author.Kind, Name: c.Author.Name, Team: c.Author.Team, Guest: c.Author.Guest},
 	}
 
 	if c.ParentID == nil {

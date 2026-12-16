@@ -80,9 +80,10 @@ type Need struct {
 // Author is who wrote an idea or a comment as everyone but admins reads it.
 type Author struct {
 	// Kind is member, shown by name and team, or nickname.
-	Kind string
-	Name string
-	Team string
+	Kind  string
+	Name  string
+	Team  string
+	Guest bool
 }
 
 // Idea is one idea as a viewer reads it.
@@ -337,7 +338,7 @@ func authorOf(account uuid.NullUUID, anonymous bool, nickname string, accounts m
 		}
 	}
 
-	return Author{Kind: authorKindNick, Name: nickname}
+	return Author{Kind: authorKindNick, Name: nickname, Guest: !account.Valid}
 }
 
 func (s *Service) voted(ctx context.Context, v viewer, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
@@ -402,6 +403,12 @@ func (s *Service) Similar(ctx context.Context, title string) ([]Similar, error) 
 	}
 
 	return out, nil
+}
+
+// TakeCommentLimit spends one call against the per-network comment write limit,
+// shared by guest custom name saves.
+func (s *Service) TakeCommentLimit(ctx context.Context) error {
+	return s.commentsByNetwork.TakeFor(ctx)
 }
 
 // CountByChallenge counts the visible ideas of each challenge of ids.

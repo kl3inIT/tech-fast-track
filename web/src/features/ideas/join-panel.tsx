@@ -93,7 +93,7 @@ export function JoinPanel({ idea }: { idea: IdeaDetailBody }) {
           {members.map((member) => (
             <li key={member.accountId} className="flex min-w-0 items-center gap-2 text-sm">
               <AuthorAvatar
-                author={{ kind: "member", name: member.name || "Thành viên", team: member.team }}
+                author={{ kind: "member", name: member.name || "Thành viên", team: member.team, guest: false }}
                 size="sm"
               />
               <span className="truncate font-medium">{member.name || "Thành viên"}</span>
