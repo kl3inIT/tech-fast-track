@@ -1,6 +1,6 @@
 // Learned from Vite docs/guide/build.md:75-87 (@25517bc, MIT), Kestra ui/src/utils/preloadErrorReload.ts:1-50
 // (@d009c05, Apache-2.0), Libredesk frontend/apps/main/src/router/index.js:699-714 (@04ddd57, AGPL-3.0),
-// and Frappe Gameplan frontend/src/router.ts:819-840 (@f4548f7, AGPL-3.0).
+// and Frappe Gameplan frontend/src/router.ts:819-844 (@f4548f7, AGPL-3.0).
 
 import type { AnyRouter } from "@tanstack/react-router"
 
@@ -39,6 +39,9 @@ export function installPreloadErrorReload(router: AnyRouter) {
   })
 
   window.addEventListener("vite:preloadError", (event) => {
+    // Ignore hover/intent preload failures while idle; reload only when an actual navigation fails to load
+    // its target route (Libredesk router/index.js:705-710, Frappe Gameplan router.ts:836-844).
+    if (router.state.status !== "pending") return
     preloadFailed = true
     const target = router.state.location.href
     if (readReloadGuard() === target) {
