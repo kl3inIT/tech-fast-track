@@ -123,6 +123,7 @@ export function QuestionField({
         maxLength={answerLimits.short}
         value={held.other}
         onChange={(e) => set({ other: e.target.value })}
+        aria-invalid={invalid || undefined}
       />
     </Field>
   )
