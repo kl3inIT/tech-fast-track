@@ -112,6 +112,13 @@ function PerkView({ perk }: { perk: PerkBody }) {
           </div>
         </div>
         {perk.description && <p className="max-w-prose text-muted-foreground">{perk.description}</p>}
+        {perk.submittedByName && (
+          // The member who submitted the perk, by display name only, as a published post names its author
+          // (Quackback apps/web/src/components/shared/compact-post-card.tsx:87-91 @ab5db47).
+          <p className="text-sm text-muted-foreground" data-testid="perk-credit">
+            Đề xuất bởi <span className="font-medium text-foreground">{perk.submittedByName}</span>
+          </p>
+        )}
       </header>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-8">
         <div className="flex min-w-0 flex-col gap-6 wrap-anywhere">

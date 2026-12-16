@@ -36,6 +36,8 @@ const actionLabels: Record<string, string> = {
   "perk.change_logo": "Đổi logo perk",
   "perk_request.decide": "Xử lý yêu cầu perk",
   "perk.export_requests": "Tải yêu cầu perk",
+  "perk.submission_approved": "Duyệt đề xuất perk",
+  "perk.submission_declined": "Từ chối đề xuất perk",
 }
 
 const settingLabels: Record<string, string> = Object.fromEntries(settingFields.map((f) => [f.name, f.label]))
@@ -53,6 +55,8 @@ function detailOf(e: Event): string {
       return `${String(d.reports ?? "")} báo cáo`
     case "perk_request.decide":
       return `${d.status === "approved" ? "Đã duyệt" : "Bị từ chối"}${d.note ? ` · ${String(d.note)}` : ""}`
+    case "perk.submission_declined":
+      return `Lý do: ${String(d.note ?? "")}`
     case "perk.change":
       return d.status === "archived"
         ? "Lưu trữ"

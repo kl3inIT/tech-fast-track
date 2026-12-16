@@ -24,3 +24,20 @@ type PerkRequest struct {
 	Kind      string
 	Answers   []byte
 }
+
+type PerkSubmission struct {
+	ID            uuid.UUID
+	AccountID     uuid.UUID
+	Name          string
+	Offer         string
+	Description   string
+	Category      string
+	TermsUrl      string
+	SubmitterNote string
+	Status        string
+	AdminNote     string
+	PerkID        uuid.NullUUID
+	DecidedBy     uuid.NullUUID
+	DecidedAt     *time.Time
+	CreatedAt     time.Time
+}
