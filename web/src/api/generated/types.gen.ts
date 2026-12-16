@@ -596,6 +596,13 @@ export type SetIdeaStatusRequest = {
   status: 'new' | 'under_review' | 'planned' | 'in_progress' | 'done';
 };
 
+export type SetNicknameInputBody = {
+  /**
+   * 2 to 40 characters once trimmed
+   */
+  nickname: string;
+};
+
 export type SetProfileInputBody = {
   /**
    * 1 to 50 characters once trimmed
@@ -1613,6 +1620,31 @@ export type EnsureGuestResponses = {
 };
 
 export type EnsureGuestResponse = EnsureGuestResponses[keyof EnsureGuestResponses];
+
+export type SetGuestNicknameData = {
+  body: SetNicknameInputBody;
+  path?: never;
+  query?: never;
+  url: '/guest/nickname';
+};
+
+export type SetGuestNicknameErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type SetGuestNicknameError = SetGuestNicknameErrors[keyof SetGuestNicknameErrors];
+
+export type SetGuestNicknameResponses = {
+  /**
+   * OK
+   */
+  200: GuestBody;
+};
+
+export type SetGuestNicknameResponse = SetGuestNicknameResponses[keyof SetGuestNicknameResponses];
 
 export type RerollGuestData = {
   body?: never;

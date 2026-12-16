@@ -345,6 +345,30 @@ func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) (I
 	return i, err
 }
 
+const listDisplayNames = `-- name: ListDisplayNames :many
+SELECT DISTINCT display_name FROM identity_accounts WHERE display_name <> ''
+`
+
+func (q *Queries) ListDisplayNames(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listDisplayNames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var display_name string
+		if err := rows.Scan(&display_name); err != nil {
+			return nil, err
+		}
+		items = append(items, display_name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const liveChallenge = `-- name: LiveChallenge :one
 SELECT id FROM identity_sign_in_challenges
 WHERE email = $1 AND purpose = $2 AND expires_at > now()

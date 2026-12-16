@@ -404,6 +404,12 @@ func (s *Service) Similar(ctx context.Context, title string) ([]Similar, error) 
 	return out, nil
 }
 
+// TakeCommentLimit spends one call against the per-network comment write limit,
+// shared by guest custom name saves.
+func (s *Service) TakeCommentLimit(ctx context.Context) error {
+	return s.commentsByNetwork.TakeFor(ctx)
+}
+
 // CountByChallenge counts the visible ideas of each challenge of ids.
 func (s *Service) CountByChallenge(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]int, error) {
 	out := map[uuid.UUID]int{}

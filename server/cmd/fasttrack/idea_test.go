@@ -658,7 +658,7 @@ func checkGuestSetNickname(t *testing.T, svc service) {
 	earlier := postIdea(t, svc, jar, map[string]any{keyTitle: "Trước khi tự đặt tên " + token()})
 
 	// Valid name is trimmed, saved and shown on a new post; earlier post keeps the animal name.
-	send(t, http.MethodPut, svc.api+"/guest/nickname", jar, map[string]any{"nickname": "  Minh Anh  "}).
+	send(t, http.MethodPut, svc.api+"/guest/nickname", jar, nicknameBody("  Minh Anh  ")).
 		decode(t, http.StatusOK, &g)
 
 	if !g.Exists || g.Nickname != "Minh Anh" {
@@ -680,13 +680,28 @@ func checkGuestSetNickname(t *testing.T, svc service) {
 
 	// Admin still sees the post as a guest with no account to reveal.
 	adminAuth := bearer(signIn(t, svc, adminEmail).Token)
-	p := send(t, http.MethodPost, svc.api+"/admin/ideas/"+after.ID+"/reveal-author", adminAuth, map[string]any{
+	p := send(t, http.MethodPost, svc.api+"/admin/ideas/"+after.ID+"/author-reveals", adminAuth, map[string]any{
 		keyReason: reasonCheck,
 	}).problem(t, http.StatusConflict)
 
 	if p.Code != "IDEA_AUTHOR_IS_GUEST" {
 		t.Errorf("reveal guest post: %q, want IDEA_AUTHOR_IS_GUEST", p.Code)
 	}
+
+	checkGuestNicknameRefusals(t, svc, jar)
+
+	for _, okName := range []string{"An", strings.Repeat("a", 40)} {
+		send(t, http.MethodPut, svc.api+"/guest/nickname", jar, nicknameBody(okName)).
+			decode(t, http.StatusOK, &g)
+
+		if g.Nickname != okName {
+			t.Errorf("valid boundary name %q: got %q", okName, g.Nickname)
+		}
+	}
+}
+
+func checkGuestNicknameRefusals(t *testing.T, svc service, jar http.Header) {
+	t.Helper()
 
 	// Filtered names are refused by the same content filter as posts.
 	for _, tc := range []struct {
@@ -697,7 +712,7 @@ func checkGuestSetNickname(t *testing.T, svc service) {
 		{"001092001234", "IDEA_CONTENT_ID_NUMBER"},
 		{"dm", "IDEA_CONTENT_PROFANITY"},
 	} {
-		p := send(t, http.MethodPut, svc.api+"/guest/nickname", jar, map[string]any{"nickname": tc.name}).
+		p := send(t, http.MethodPut, svc.api+"/guest/nickname", jar, nicknameBody(tc.name)).
 			problem(t, http.StatusBadRequest)
 		if p.Code != tc.code {
 			t.Errorf("filtered name %q: got %q (%q), want %q", tc.name, p.Code, p.Detail, tc.code)
@@ -710,7 +725,7 @@ func checkGuestSetNickname(t *testing.T, svc service) {
 		"Ban   quản  trị", "mod", "Moderator", "Hệ thống", "system",
 		"Support", "ho   tro", "Fast  Track",
 	} {
-		p := send(t, http.MethodPut, svc.api+"/guest/nickname", jar, map[string]any{"nickname": reserved}).
+		p := send(t, http.MethodPut, svc.api+"/guest/nickname", jar, nicknameBody(reserved)).
 			problem(t, http.StatusBadRequest)
 		if p.Code != "GUEST_NICKNAME_RESERVED" {
 			t.Errorf("reserved name %q: got %q (%q), want GUEST_NICKNAME_RESERVED", reserved, p.Code, p.Detail)
@@ -722,28 +737,24 @@ func checkGuestSetNickname(t *testing.T, svc service) {
 	send(t, http.MethodPut, svc.api+"/accounts/me", memberAuth, profileBody("Nguyễn Đức Anh", "")).
 		decode(t, http.StatusOK, &struct{}{})
 
-	p = send(t, http.MethodPut, svc.api+"/guest/nickname", jar, map[string]any{"nickname": "  nguyen   duc  anh  "}).
+	p := send(t, http.MethodPut, svc.api+"/guest/nickname", jar, nicknameBody("  nguyen   duc  anh  ")).
 		problem(t, http.StatusConflict)
 	if p.Code != "GUEST_NICKNAME_TAKEN" {
 		t.Errorf("taken name: got %q (%q), want GUEST_NICKNAME_TAKEN", p.Code, p.Detail)
 	}
 
-	// 1 character and 41 characters are refused; 2 and 40 are accepted.
+	// 1 character and 41 characters are refused.
 	for _, bad := range []string{"", " ", "A", strings.Repeat("a", 41)} {
-		p := send(t, http.MethodPut, svc.api+"/guest/nickname", jar, map[string]any{"nickname": bad}).
+		p := send(t, http.MethodPut, svc.api+"/guest/nickname", jar, nicknameBody(bad)).
 			problem(t, http.StatusBadRequest)
 		if p.Code != "GUEST_NICKNAME_INVALID" {
 			t.Errorf("length-invalid name %q: got %q (%q), want GUEST_NICKNAME_INVALID", bad, p.Code, p.Detail)
 		}
 	}
+}
 
-	for _, okName := range []string{"An", strings.Repeat("a", 40)} {
-		send(t, http.MethodPut, svc.api+"/guest/nickname", jar, map[string]any{"nickname": okName}).
-			decode(t, http.StatusOK, &g)
-		if g.Nickname != okName {
-			t.Errorf("valid boundary name %q: got %q", okName, g.Nickname)
-		}
-	}
+func nicknameBody(name string) map[string]any {
+	return map[string]any{kindNickname: name}
 }
 
 // checkIdeaLimitPerNetwork: one network posting more ideas than its limit

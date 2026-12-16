@@ -16,6 +16,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -45,7 +47,10 @@ type Service struct {
 	logger  *slog.Logger
 	// crossOrigin refuses changes made with the cookie from other origins,
 	// as identity does for the session cookie.
-	crossOrigin *http.CrossOriginProtection
+	crossOrigin  *http.CrossOriginProtection
+	checkContent func(texts ...string) error
+	displayNames func(ctx context.Context) ([]string, error)
+	takeLimit    func(ctx context.Context) error
 }
 
 // NewService assembles the module; key signs the cookie and is 32 bytes.
@@ -54,8 +59,28 @@ func NewService(pool *pgxpool.Pool, key []byte, logger *slog.Logger) (*Service, 
 		return nil, errors.New("the guest key must be 32 bytes")
 	}
 
-	return &Service{queries: db.New(pool), key: key, logger: logger, crossOrigin: http.NewCrossOriginProtection()}, nil
+	return &Service{
+		queries:      db.New(pool),
+		key:          key,
+		logger:       logger,
+		crossOrigin:  http.NewCrossOriginProtection(),
+		checkContent: func(...string) error { return nil },
+		displayNames: func(context.Context) ([]string, error) { return nil, nil },
+		takeLimit:    func(context.Context) error { return nil },
+	}, nil
 }
+
+// CheckContentWith sets the content filter applied to chosen guest names.
+func (s *Service) CheckContentWith(fn func(texts ...string) error) { s.checkContent = fn }
+
+// DisplayNamesWith sets how signed-in account names are read to prevent
+// impersonation.
+func (s *Service) DisplayNamesWith(fn func(ctx context.Context) ([]string, error)) {
+	s.displayNames = fn
+}
+
+// LimitWith sets the per-network write limiter counted on custom name saves.
+func (s *Service) LimitWith(fn func(ctx context.Context) error) { s.takeLimit = fn }
 
 type guestKey struct{}
 
@@ -131,6 +156,55 @@ func (s *Service) Reroll(ctx context.Context) (Guest, []http.Cookie, error) {
 	row, err := s.queries.SetNickname(ctx, db.SetNicknameParams{ID: g.ID, Nickname: newNickname(g.Nickname)})
 	if err != nil {
 		return Guest{}, nil, fmt.Errorf("rerolling the nickname: %w", err)
+	}
+
+	return Guest(row), cookies, nil
+}
+
+// SetNickname gives the browser's guest a name it chose (2 to 40 characters
+// after trimming, passing the content filter, not reserved and not matching
+// any signed-in member's display name). Earlier posts keep the name they were
+// written under.
+func (s *Service) SetNickname(ctx context.Context, raw string) (Guest, []http.Cookie, error) {
+	name := strings.TrimSpace(raw)
+	n := utf8.RuneCountInString(name)
+
+	if !utf8.ValidString(name) || n < minNicknameRunes || n > maxNicknameRunes || strings.ContainsFunc(name, unicode.IsControl) {
+		return Guest{}, nil, ErrNicknameInvalid
+	}
+
+	if err := s.checkContent(name); err != nil {
+		return Guest{}, nil, err
+	}
+
+	folded := foldName(name)
+	if _, reserved := reservedNames[folded]; reserved {
+		return Guest{}, nil, ErrNicknameReserved
+	}
+
+	if err := s.takeLimit(ctx); err != nil {
+		return Guest{}, nil, err
+	}
+
+	existing, err := s.displayNames(ctx)
+	if err != nil {
+		return Guest{}, nil, fmt.Errorf("checking member names: %w", err)
+	}
+
+	for _, memberName := range existing {
+		if foldName(memberName) == folded {
+			return Guest{}, nil, ErrNicknameTaken
+		}
+	}
+
+	g, cookies, err := s.Ensure(ctx)
+	if err != nil {
+		return Guest{}, nil, err
+	}
+
+	row, err := s.queries.SetNickname(ctx, db.SetNicknameParams{ID: g.ID, Nickname: name})
+	if err != nil {
+		return Guest{}, nil, fmt.Errorf("saving the nickname: %w", err)
 	}
 
 	return Guest(row), cookies, nil

@@ -1221,6 +1221,16 @@ components:
       required:
         - status
       type: object
+    SetNicknameInputBody:
+      additionalProperties: false
+      properties:
+        nickname:
+          description: 2 to 40 characters once trimmed
+          maxLength: 200
+          type: string
+      required:
+        - nickname
+      type: object
     SetProfileInputBody:
       additionalProperties: false
       properties:
@@ -2471,6 +2481,37 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: Error
       summary: Give this browser a guest nickname, or return the one it has
+      tags:
+        - Guests
+  /guest/nickname:
+    put:
+      description: 2 to 40 characters once trimmed, filtered like posts, and refusing reserved or member names. Earlier posts keep their name.
+      operationId: setGuestNickname
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetNicknameInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestBody"
+          description: OK
+          headers:
+            Set-Cookie:
+              schema:
+                description: The guest cookie, when this call made the guest
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: Set this browser's guest display name
       tags:
         - Guests
   /guest/reroll:

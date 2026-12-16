@@ -16,6 +16,7 @@ import {
   ensureGuest,
   listSimilarIdeas,
   rerollGuest,
+  setGuestNickname,
   type ChallengeBody,
   type NeedBody,
 } from "@/api/generated"
@@ -30,10 +31,12 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox"
+import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { useMe } from "@/features/auth/session"
 import { cn } from "@/lib/utils"
 
+import { splitNickname } from "./meta"
 import { NeedsInput } from "./needs-input"
 import { SimilarIdeasCard } from "./similar-ideas-card"
 
@@ -62,7 +65,11 @@ export function Composer({ challenges, defaultChallengeId, openSignal }: Compose
   const [details, setDetails] = useState("")
   const [needs, setNeeds] = useState<NeedBody[]>([])
   const [anonymous, setAnonymous] = useState(false)
+  const [editingName, setEditingName] = useState(false)
+  const [nameDraft, setNameDraft] = useState("")
+  const [nameError, setNameError] = useState("")
   const titleInputRef = useRef<HTMLInputElement>(null)
+  const nameInputRef = useRef<HTMLInputElement>(null)
   const anonymousId = useId()
 
   // Only open challenges take ideas; "Đề tự do" is always there, and alone it is already chosen.
@@ -102,8 +109,21 @@ export function Composer({ challenges, defaultChallengeId, openSignal }: Compose
   })
   const reroll = useMutation({
     mutationFn: async () => (await rerollGuest()).data,
-    onSuccess: (data) => queryClient.setQueryData(getGuestOptions().queryKey, data),
+    onSuccess: (data) => {
+      queryClient.setQueryData(getGuestOptions().queryKey, data)
+      setEditingName(false)
+      setNameError("")
+    },
     onError: (err) => toast.error(messageOf(err)),
+  })
+  const saveNickname = useMutation({
+    mutationFn: async () => (await setGuestNickname({ body: { nickname: nameDraft } })).data,
+    onSuccess: (data) => {
+      queryClient.setQueryData(getGuestOptions().queryKey, data)
+      setEditingName(false)
+      setNameError("")
+    },
+    onError: (err) => setNameError(messageOf(err)),
   })
   const giveNicknameMutate = giveNickname.mutate
   useEffect(() => {
@@ -158,6 +178,21 @@ export function Composer({ challenges, defaultChallengeId, openSignal }: Compose
     setAnonymous(false)
     setChallengeId(defaultChallengeId ?? "")
     setError("")
+    setEditingName(false)
+    setNameDraft("")
+    setNameError("")
+  }
+
+  function startEditName() {
+    setNameDraft(nickname && !splitNickname(nickname).emoji ? nickname : "")
+    setNameError("")
+    setEditingName(true)
+    requestAnimationFrame(() => nameInputRef.current?.focus())
+  }
+
+  function cancelEditName() {
+    setEditingName(false)
+    setNameError("")
   }
 
   function handleCancel() {
@@ -328,8 +363,8 @@ export function Composer({ challenges, defaultChallengeId, openSignal }: Compose
                   </div>
                 </div>
               ) : (
-                <div className="grid min-w-0 gap-0.5">
-                  <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+                <div className="grid min-w-0 gap-1">
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
                     <span>
                       Bạn đang là <span className="font-medium text-foreground">{nickname || "…"}</span>
                     </span>
@@ -342,8 +377,74 @@ export function Composer({ challenges, defaultChallengeId, openSignal }: Compose
                       <RefreshCwIcon className={cn("size-3.5", reroll.isPending && "animate-spin")} />
                       Đổi tên khác
                     </button>
+                    {!editingName && (
+                      <button
+                        type="button"
+                        onClick={startEditName}
+                        disabled={!nickname || reroll.isPending}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded text-sm font-medium text-brand-ink hover:underline disabled:cursor-wait disabled:opacity-60"
+                      >
+                        <PencilIcon className="size-3.5" />
+                        Tự đặt tên
+                      </button>
+                    )}
                   </p>
-                  <p className="text-xs text-muted-foreground">Bạn chưa đăng nhập nên bài sẽ hiện dưới tên con vật.</p>
+                  {editingName && (
+                    <div className="grid gap-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Input
+                          ref={nameInputRef}
+                          type="text"
+                          aria-label="Tên hiển thị của bạn"
+                          placeholder="Nhập tên của bạn"
+                          maxLength={60}
+                          value={nameDraft}
+                          disabled={saveNickname.isPending}
+                          onChange={(e) => setNameDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault()
+                              e.stopPropagation()
+                              saveNickname.mutate()
+                            } else if (e.key === "Escape") {
+                              e.preventDefault()
+                              e.stopPropagation()
+                              cancelEditName()
+                            }
+                          }}
+                          className="h-8 w-44 text-sm sm:w-52"
+                        />
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          className="h-8"
+                          disabled={saveNickname.isPending}
+                          onClick={() => saveNickname.mutate()}
+                        >
+                          {saveNickname.isPending ? "Đang lưu…" : "Lưu"}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-8"
+                          disabled={saveNickname.isPending}
+                          onClick={cancelEditName}
+                        >
+                          Huỷ
+                        </Button>
+                      </div>
+                      {nameError && (
+                        <p role="alert" className="text-xs text-destructive">
+                          {nameError}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    Bạn chưa đăng nhập nên bài sẽ hiện dưới tên bạn chọn hoặc tên con vật.
+                  </p>
                 </div>
               )}
               <div className="ms-auto flex items-center gap-2">
