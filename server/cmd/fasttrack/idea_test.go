@@ -637,6 +637,115 @@ func checkGuestReroll(t *testing.T, svc service) {
 	}
 }
 
+// checkGuestSetNickname: a guest sets their own display name, earlier posts
+// keep their earlier name, new posts use the chosen name and stay a guest to
+// admins; filtered, reserved, taken (case/accent/space-insensitive) and
+// out-of-range names are refused.
+func checkGuestSetNickname(t *testing.T, svc service) {
+	t.Helper()
+
+	var g struct {
+		Exists   bool   `json:"exists"`
+		Nickname string `json:"nickname"`
+	}
+
+	first := send(t, http.MethodPost, svc.api+"/guest", nil, nil)
+	jar := cookieHeader(t, first)
+	jar.Set(forwardedFor, "203.0.113.71")
+	first.decode(t, http.StatusOK, &g)
+
+	animalName := g.Nickname
+	earlier := postIdea(t, svc, jar, map[string]any{keyTitle: "Trước khi tự đặt tên " + token()})
+
+	// Valid name is trimmed, saved and shown on a new post; earlier post keeps the animal name.
+	send(t, http.MethodPut, svc.api+"/guest/nickname", jar, map[string]any{"nickname": "  Minh Anh  "}).
+		decode(t, http.StatusOK, &g)
+
+	if !g.Exists || g.Nickname != "Minh Anh" {
+		t.Fatalf("set nickname: %+v, want Minh Anh", g)
+	}
+
+	after := postIdea(t, svc, jar, map[string]any{keyTitle: "Sau khi tự đặt tên " + token()})
+	if after.Author.Kind != kindNickname || after.Author.Name != "Minh Anh" {
+		t.Errorf("new post author = %+v, want nickname Minh Anh", after.Author)
+	}
+
+	var readEarlier ideaResp
+
+	send(t, http.MethodGet, svc.api+"/ideas/"+earlier.ID, jar, nil).decode(t, http.StatusOK, &readEarlier)
+
+	if readEarlier.Author.Name != animalName {
+		t.Errorf("earlier post now shows %q, want %q", readEarlier.Author.Name, animalName)
+	}
+
+	// Admin still sees the post as a guest with no account to reveal.
+	adminAuth := bearer(signIn(t, svc, adminEmail).Token)
+	p := send(t, http.MethodPost, svc.api+"/admin/ideas/"+after.ID+"/reveal-author", adminAuth, map[string]any{
+		keyReason: reasonCheck,
+	}).problem(t, http.StatusConflict)
+
+	if p.Code != "IDEA_AUTHOR_IS_GUEST" {
+		t.Errorf("reveal guest post: %q, want IDEA_AUTHOR_IS_GUEST", p.Code)
+	}
+
+	// Filtered names are refused by the same content filter as posts.
+	for _, tc := range []struct {
+		name, code string
+	}{
+		{"0912345678", codePhone},
+		{"guest@example.com", "IDEA_CONTENT_EMAIL"},
+		{"001092001234", "IDEA_CONTENT_ID_NUMBER"},
+		{"dm", "IDEA_CONTENT_PROFANITY"},
+	} {
+		p := send(t, http.MethodPut, svc.api+"/guest/nickname", jar, map[string]any{"nickname": tc.name}).
+			problem(t, http.StatusBadRequest)
+		if p.Code != tc.code {
+			t.Errorf("filtered name %q: got %q (%q), want %q", tc.name, p.Code, p.Detail, tc.code)
+		}
+	}
+
+	// Reserved names are refused regardless of case, accents or repeated spaces.
+	for _, reserved := range []string{
+		"Admin", "ADMINISTRATOR", "Quản trị", "quan   tri", "QUẢN TRỊ VIÊN",
+		"Ban   quản  trị", "mod", "Moderator", "Hệ thống", "system",
+		"Support", "ho   tro", "Fast  Track",
+	} {
+		p := send(t, http.MethodPut, svc.api+"/guest/nickname", jar, map[string]any{"nickname": reserved}).
+			problem(t, http.StatusBadRequest)
+		if p.Code != "GUEST_NICKNAME_RESERVED" {
+			t.Errorf("reserved name %q: got %q (%q), want GUEST_NICKNAME_RESERVED", reserved, p.Code, p.Detail)
+		}
+	}
+
+	// A name matching a signed-in account's display_name (different case, accents, spaces) is refused.
+	memberAuth := bearer(signIn(t, svc, "real.member."+token()+"@example.com").Token)
+	send(t, http.MethodPut, svc.api+"/accounts/me", memberAuth, profileBody("Nguyễn Đức Anh", "")).
+		decode(t, http.StatusOK, &struct{}{})
+
+	p = send(t, http.MethodPut, svc.api+"/guest/nickname", jar, map[string]any{"nickname": "  nguyen   duc  anh  "}).
+		problem(t, http.StatusConflict)
+	if p.Code != "GUEST_NICKNAME_TAKEN" {
+		t.Errorf("taken name: got %q (%q), want GUEST_NICKNAME_TAKEN", p.Code, p.Detail)
+	}
+
+	// 1 character and 41 characters are refused; 2 and 40 are accepted.
+	for _, bad := range []string{"", " ", "A", strings.Repeat("a", 41)} {
+		p := send(t, http.MethodPut, svc.api+"/guest/nickname", jar, map[string]any{"nickname": bad}).
+			problem(t, http.StatusBadRequest)
+		if p.Code != "GUEST_NICKNAME_INVALID" {
+			t.Errorf("length-invalid name %q: got %q (%q), want GUEST_NICKNAME_INVALID", bad, p.Code, p.Detail)
+		}
+	}
+
+	for _, okName := range []string{"An", strings.Repeat("a", 40)} {
+		send(t, http.MethodPut, svc.api+"/guest/nickname", jar, map[string]any{"nickname": okName}).
+			decode(t, http.StatusOK, &g)
+		if g.Nickname != okName {
+			t.Errorf("valid boundary name %q: got %q", okName, g.Nickname)
+		}
+	}
+}
+
 // checkIdeaLimitPerNetwork: one network posting more ideas than its limit
 // in an hour is refused with a wait; another network is not.
 func checkIdeaLimitPerNetwork(t *testing.T, svc service) {
