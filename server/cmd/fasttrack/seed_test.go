@@ -15,7 +15,8 @@ import (
 
 // TestSeedPerksFeaturedRace verifies that seedPerks serializes with a
 // concurrent transaction featuring a perk, leaving exactly one featured perk
-// instead of hitting perk_perks_one_featured.
+// instead of hitting perk_perks_one_featured, and that it skips when the
+// other transaction's perk is there once it gets the lock.
 func TestSeedPerksFeaturedRace(t *testing.T) {
 	t.Parallel()
 
@@ -68,8 +69,8 @@ func TestSeedPerksFeaturedRace(t *testing.T) {
 		t.Fatalf("seedPerks failed while another transaction featured a perk: %v", res.err)
 	}
 
-	if res.count != len(samplePerks) {
-		t.Errorf("seedPerks added %d perks, want %d", res.count, len(samplePerks))
+	if res.count != 0 {
+		t.Errorf("seedPerks added %d perks, want 0: the table was not empty under the lock", res.count)
 	}
 
 	var featured int
@@ -79,6 +80,15 @@ func TestSeedPerksFeaturedRace(t *testing.T) {
 
 	if featured != 1 {
 		t.Errorf("%d featured perks, want 1", featured)
+	}
+
+	var name string
+	if err := pool.QueryRow(ctx, `SELECT name FROM perk_perks WHERE featured`).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+
+	if name != "In-flight featured perk" {
+		t.Errorf("featured perk is %q, the seed unfeatured the admin's perk", name)
 	}
 }
 
