@@ -520,23 +520,44 @@ export const reportComment = <ThrowOnError extends boolean = true>(options: Opti
 });
 
 /**
- * This browser's guest nickname, if it has one
+ * This browser's guest nickname, or the signed-in account's anonymous nickname, if set
  */
-export const getGuest = <ThrowOnError extends boolean = true>(options?: Options<GetGuestData, ThrowOnError>): RequestResult<GetGuestResponses, GetGuestErrors, ThrowOnError> => (options?.client ?? client).get<GetGuestResponses, GetGuestErrors, ThrowOnError>({ url: '/guest', ...options });
+export const getGuest = <ThrowOnError extends boolean = true>(options?: Options<GetGuestData, ThrowOnError>): RequestResult<GetGuestResponses, GetGuestErrors, ThrowOnError> => (options?.client ?? client).get<GetGuestResponses, GetGuestErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/guest',
+  ...options
+});
 
 /**
- * Give this browser a guest nickname, or return the one it has
+ * Give this browser or signed-in account an anonymous nickname, or return the one it has
  *
- * Sets the signed, httpOnly guest cookie on the first call. Every write makes the guest the same way.
+ * Sets the signed, httpOnly guest cookie on the first call when not signed in; signed-in accounts keep their anonymous nickname per account.
  */
-export const ensureGuest = <ThrowOnError extends boolean = true>(options?: Options<EnsureGuestData, ThrowOnError>): RequestResult<EnsureGuestResponses, EnsureGuestErrors, ThrowOnError> => (options?.client ?? client).post<EnsureGuestResponses, EnsureGuestErrors, ThrowOnError>({ url: '/guest', ...options });
+export const ensureGuest = <ThrowOnError extends boolean = true>(options?: Options<EnsureGuestData, ThrowOnError>): RequestResult<EnsureGuestResponses, EnsureGuestErrors, ThrowOnError> => (options?.client ?? client).post<EnsureGuestResponses, EnsureGuestErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/guest',
+  ...options
+});
 
 /**
- * Set this browser's guest display name
+ * Set this browser's guest or signed-in account's anonymous display name
  *
  * 2 to 40 characters once trimmed, filtered like posts, and refusing reserved or member names. Earlier posts keep their name.
  */
 export const setGuestNickname = <ThrowOnError extends boolean = true>(options: Options<SetGuestNicknameData, ThrowOnError>): RequestResult<SetGuestNicknameResponses, SetGuestNicknameErrors, ThrowOnError> => (options.client ?? client).put<SetGuestNicknameResponses, SetGuestNicknameErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
   url: '/guest/nickname',
   ...options,
   headers: {
@@ -546,11 +567,19 @@ export const setGuestNickname = <ThrowOnError extends boolean = true>(options: O
 });
 
 /**
- * Give this browser another nickname
+ * Give this browser or signed-in account another anonymous nickname
  *
  * Posts written before keep the nickname they were written under.
  */
-export const rerollGuest = <ThrowOnError extends boolean = true>(options?: Options<RerollGuestData, ThrowOnError>): RequestResult<RerollGuestResponses, RerollGuestErrors, ThrowOnError> => (options?.client ?? client).post<RerollGuestResponses, RerollGuestErrors, ThrowOnError>({ url: '/guest/reroll', ...options });
+export const rerollGuest = <ThrowOnError extends boolean = true>(options?: Options<RerollGuestData, ThrowOnError>): RequestResult<RerollGuestResponses, RerollGuestErrors, ThrowOnError> => (options?.client ?? client).post<RerollGuestResponses, RerollGuestErrors, ThrowOnError>({
+  security: [{ scheme: 'bearer', type: 'http' }, {
+      in: 'cookie',
+      name: 'fasttrack_session',
+      type: 'apiKey'
+    }],
+  url: '/guest/reroll',
+  ...options
+});
 
 /**
  * One page of the feed

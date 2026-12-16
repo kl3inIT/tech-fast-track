@@ -100,9 +100,10 @@ export function Composer({ challenges, defaultChallengeId, openSignal }: Compose
     if (expanded) requestAnimationFrame(() => titleInputRef.current?.focus())
   }, [expanded])
 
-  // A guest writes under the browser's animal nickname: the composer gives the browser one as it opens, so it can
-  // say which before anything is posted.
-  const guest = useQuery({ ...getGuestOptions(), enabled: expanded && !account && !me.isPending })
+  // Guests and signed-in members posting anonymously write under a nickname: the composer ensures one as soon as
+  // those controls open, so it can show which name will be used before anything is posted.
+  const needsNickname = expanded && !me.isPending && (!account || anonymous)
+  const guest = useQuery({ ...getGuestOptions(), enabled: needsNickname })
   const giveNickname = useMutation({
     mutationFn: async () => (await ensureGuest()).data,
     onSuccess: (data) => queryClient.setQueryData(getGuestOptions().queryKey, data),
@@ -127,8 +128,9 @@ export function Composer({ challenges, defaultChallengeId, openSignal }: Compose
   })
   const giveNicknameMutate = giveNickname.mutate
   useEffect(() => {
-    if (guest.data && !guest.data.exists && !giveNickname.isPending && !giveNickname.isSuccess) giveNicknameMutate()
-  }, [guest.data, giveNickname.isPending, giveNickname.isSuccess, giveNicknameMutate])
+    if (needsNickname && guest.data && !guest.data.exists && !giveNickname.isPending && !giveNickname.isSuccess)
+      giveNicknameMutate()
+  }, [needsNickname, guest.data, giveNickname.isPending, giveNickname.isSuccess, giveNicknameMutate])
 
   const post = useMutation({
     mutationFn: async () =>
@@ -211,6 +213,23 @@ export function Composer({ challenges, defaultChallengeId, openSignal }: Compose
   }
 
   const nickname = guest.data?.nickname
+
+  const nicknameControls = (
+    <NicknameControls
+      nickname={nickname}
+      rerolling={reroll.isPending}
+      saving={saveNickname.isPending}
+      editing={editingName}
+      draft={nameDraft}
+      error={nameError}
+      inputRef={nameInputRef}
+      onReroll={() => reroll.mutate()}
+      onStartEdit={startEditName}
+      onDraftChange={setNameDraft}
+      onSave={() => saveNickname.mutate()}
+      onCancelEdit={cancelEditName}
+    />
+  )
 
   return (
     <motion.div
@@ -352,98 +371,29 @@ export function Composer({ challenges, defaultChallengeId, openSignal }: Compose
                   <Checkbox
                     id={anonymousId}
                     checked={anonymous}
-                    onCheckedChange={(checked) => setAnonymous(checked === true)}
+                    onCheckedChange={(checked) => {
+                      const next = checked === true
+                      setAnonymous(next)
+                      if (!next) {
+                        setEditingName(false)
+                        setNameError("")
+                      }
+                    }}
                     className="mt-0.5"
                   />
-                  <div className="grid gap-0.5">
+                  <div className="grid min-w-0 gap-1">
                     <label htmlFor={anonymousId} className="cursor-pointer text-sm font-medium text-foreground">
                       Đăng ẩn danh
                     </label>
-                    <p className="text-xs text-muted-foreground">Mọi người sẽ thấy tên con vật thay cho tên bạn.</p>
+                    {anonymous ? (
+                      nicknameControls
+                    ) : (
+                      <p className="text-xs text-muted-foreground">Mọi người sẽ thấy tên con vật thay cho tên bạn.</p>
+                    )}
                   </div>
                 </div>
               ) : (
-                <div className="grid min-w-0 gap-1">
-                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                    <span>
-                      Bạn đang là <span className="font-medium text-foreground">{nickname || "…"}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => reroll.mutate()}
-                      disabled={!nickname || reroll.isPending}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded text-sm font-medium text-brand-ink hover:underline disabled:cursor-wait disabled:opacity-60"
-                    >
-                      <RefreshCwIcon className={cn("size-3.5", reroll.isPending && "animate-spin")} />
-                      Đổi tên khác
-                    </button>
-                    {!editingName && (
-                      <button
-                        type="button"
-                        onClick={startEditName}
-                        disabled={!nickname || reroll.isPending}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded text-sm font-medium text-brand-ink hover:underline disabled:cursor-wait disabled:opacity-60"
-                      >
-                        <PencilIcon className="size-3.5" />
-                        Tự đặt tên
-                      </button>
-                    )}
-                  </p>
-                  {editingName && (
-                    <div className="grid gap-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Input
-                          ref={nameInputRef}
-                          type="text"
-                          aria-label="Tên hiển thị của bạn"
-                          placeholder="Nhập tên của bạn"
-                          maxLength={60}
-                          value={nameDraft}
-                          disabled={saveNickname.isPending}
-                          onChange={(e) => setNameDraft(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault()
-                              e.stopPropagation()
-                              saveNickname.mutate()
-                            } else if (e.key === "Escape") {
-                              e.preventDefault()
-                              e.stopPropagation()
-                              cancelEditName()
-                            }
-                          }}
-                          className="h-8 w-44 text-sm sm:w-52"
-                        />
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          className="h-8"
-                          disabled={saveNickname.isPending}
-                          onClick={() => saveNickname.mutate()}
-                        >
-                          {saveNickname.isPending ? "Đang lưu…" : "Lưu"}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-8"
-                          disabled={saveNickname.isPending}
-                          onClick={cancelEditName}
-                        >
-                          Huỷ
-                        </Button>
-                      </div>
-                      {nameError && (
-                        <p role="alert" className="text-xs text-destructive">
-                          {nameError}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                  <p className="text-xs text-muted-foreground">Bài sẽ hiện dưới tên này.</p>
-                </div>
+                nicknameControls
               )}
               <div className="ms-auto flex items-center gap-2">
                 <Button type="button" variant="ghost" size="sm" onClick={handleCancel} disabled={post.isPending}>
@@ -458,6 +408,104 @@ export function Composer({ challenges, defaultChallengeId, openSignal }: Compose
         )}
       </AnimatePresence>
     </motion.div>
+  )
+}
+
+function NicknameControls({
+  nickname,
+  rerolling,
+  saving,
+  editing,
+  draft,
+  error,
+  inputRef,
+  onReroll,
+  onStartEdit,
+  onDraftChange,
+  onSave,
+  onCancelEdit,
+}: {
+  nickname?: string
+  rerolling: boolean
+  saving: boolean
+  editing: boolean
+  draft: string
+  error: string
+  inputRef: React.RefObject<HTMLInputElement | null>
+  onReroll: () => void
+  onStartEdit: () => void
+  onDraftChange: (value: string) => void
+  onSave: () => void
+  onCancelEdit: () => void
+}) {
+  return (
+    <div className="grid min-w-0 gap-1">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+        <span>
+          Bạn đang là <span className="font-medium text-foreground">{nickname || "…"}</span>
+        </span>
+        <button
+          type="button"
+          onClick={onReroll}
+          disabled={!nickname || rerolling}
+          className="inline-flex cursor-pointer items-center gap-1 rounded text-sm font-medium text-brand-ink hover:underline disabled:cursor-wait disabled:opacity-60"
+        >
+          <RefreshCwIcon className={cn("size-3.5", rerolling && "animate-spin")} />
+          Đổi tên khác
+        </button>
+        {!editing && (
+          <button
+            type="button"
+            onClick={onStartEdit}
+            disabled={!nickname || rerolling}
+            className="inline-flex cursor-pointer items-center gap-1 rounded text-sm font-medium text-brand-ink hover:underline disabled:cursor-wait disabled:opacity-60"
+          >
+            <PencilIcon className="size-3.5" />
+            Tự đặt tên
+          </button>
+        )}
+      </p>
+      {editing && (
+        <div className="grid gap-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Input
+              ref={inputRef}
+              type="text"
+              aria-label="Tên hiển thị của bạn"
+              placeholder="Nhập tên của bạn"
+              maxLength={60}
+              value={draft}
+              disabled={saving}
+              onChange={(e) => onDraftChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  onSave()
+                } else if (e.key === "Escape") {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  onCancelEdit()
+                }
+              }}
+              className="h-8 w-44 text-sm sm:w-52"
+            />
+            <Button type="button" variant="secondary" size="sm" className="h-8" disabled={saving} onClick={onSave}>
+              {saving ? "Đang lưu…" : "Lưu"}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" className="h-8" disabled={saving} onClick={onCancelEdit}>
+              Huỷ
+            </Button>
+          </div>
+          {error && (
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground">Bài sẽ hiện dưới tên này.</p>
+    </div>
   )
 }
 

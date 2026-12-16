@@ -186,8 +186,8 @@ function CommentForm({
       setError("")
       void queryClient.invalidateQueries({ queryKey: commentsQuery(ideaId).queryKey })
       void queryClient.invalidateQueries({ queryKey: ideaQuery(ideaId).queryKey })
-      // A guest's first comment gives the browser its nickname.
-      if (!account) void queryClient.invalidateQueries({ queryKey: getGuestOptions().queryKey })
+      // A guest's first comment or a member's first anonymous comment gives them an anonymous nickname.
+      if (!account || anonymous) void queryClient.invalidateQueries({ queryKey: getGuestOptions().queryKey })
       onSuccess?.()
     },
     onError: (err) => setError(messageOf(err)),

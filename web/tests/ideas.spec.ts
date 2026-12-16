@@ -449,7 +449,9 @@ test("a guest sets their own display name, posts and sees the Khách badge", asy
   await shot(page, info, "guest-custom-name-post")
 })
 
-test("a signed-in member chooses an anonymous display name and posts without the Khách badge", async ({ page }, info) => {
+test("a signed-in member chooses an anonymous display name and posts without the Khách badge", async ({
+  page,
+}, info) => {
   await signIn(page, info, "Phạm Gia Bảo")
 
   const composer = page.getByTestId("composer")

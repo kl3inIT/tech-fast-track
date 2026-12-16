@@ -2483,11 +2483,15 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Error
-      summary: This browser's guest nickname, if it has one
+      security:
+        - {}
+        - bearer: []
+        - cookie: []
+      summary: This browser's guest nickname, or the signed-in account's anonymous nickname, if set
       tags:
         - Guests
     post:
-      description: Sets the signed, httpOnly guest cookie on the first call. Every write makes the guest the same way.
+      description: Sets the signed, httpOnly guest cookie on the first call when not signed in; signed-in accounts keep their anonymous nickname per account.
       operationId: ensureGuest
       responses:
         "200":
@@ -2507,7 +2511,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Error
-      summary: Give this browser a guest nickname, or return the one it has
+      security:
+        - {}
+        - bearer: []
+        - cookie: []
+      summary: Give this browser or signed-in account an anonymous nickname, or return the one it has
       tags:
         - Guests
   /guest/nickname:
@@ -2538,7 +2546,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Error
-      summary: Set this browser's guest display name
+      security:
+        - {}
+        - bearer: []
+        - cookie: []
+      summary: Set this browser's guest or signed-in account's anonymous display name
       tags:
         - Guests
   /guest/reroll:
@@ -2563,7 +2575,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Error
-      summary: Give this browser another nickname
+      security:
+        - {}
+        - bearer: []
+        - cookie: []
+      summary: Give this browser or signed-in account another anonymous nickname
       tags:
         - Guests
   /ideas:

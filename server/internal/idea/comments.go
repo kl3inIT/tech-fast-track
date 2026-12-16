@@ -132,7 +132,7 @@ func (s *Service) Comment(ctx context.Context, ideaID uuid.UUID, d CommentDraft)
 
 	row, err := s.queries.InsertComment(ctx, db.InsertCommentParams{
 		IdeaID: ideaID, ParentID: nullable(parent), Body: d.Body, AuthorAccountID: nullable(w.account),
-		AuthorGuestID: w.guest.ID, Anonymous: anonymous, AuthorNickname: w.guest.Nickname,
+		AuthorGuestID: w.guest.ID, Anonymous: anonymous, AuthorNickname: w.nickname,
 	})
 	if err != nil {
 		return Comment{}, nil, fmt.Errorf("adding the comment: %w", err)
@@ -156,7 +156,7 @@ func (s *Service) Comment(ctx context.Context, ideaID uuid.UUID, d CommentDraft)
 
 	return Comment{
 		ID: row.ID, ParentID: parent, Body: d.Body, Anonymous: anonymous, CreatedAt: row.CreatedAt,
-		Author:  authorOf(nullable(w.account), anonymous, w.guest.Nickname, accounts),
+		Author:  authorOf(nullable(w.account), anonymous, w.nickname, accounts),
 		Replies: []Comment{},
 	}, w.cookies, nil
 }
