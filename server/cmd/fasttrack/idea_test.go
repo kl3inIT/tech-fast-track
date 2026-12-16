@@ -944,6 +944,101 @@ func checkMemberAnonymousRevealAndRefusals(
 	}
 }
 
+// checkMemberAnonymousNicknameLazy: voting, posting named ideas and posting
+// named comments create no guest_account_nicknames row; an anonymous idea or
+// anonymous comment creates one.
+func checkMemberAnonymousNicknameLazy(t *testing.T, svc service) {
+	t.Helper()
+
+	type guestResp struct {
+		Exists   bool   `json:"exists"`
+		Nickname string `json:"nickname"`
+	}
+
+	const countQuery = "SELECT count(*) FROM guest_account_nicknames WHERE account_id = $1"
+
+	seedAuth := http.Header{forwardedFor: {"203.0.113.84"}}
+	target := postIdea(t, svc, seedAuth, map[string]any{keyTitle: "Ý tưởng để bình chọn " + token()})
+
+	s := signIn(t, svc, "lazy.member."+token()+"@example.com")
+	auth := bearer(s.Token)
+	auth.Set(forwardedFor, "203.0.113.85")
+
+	send(t, http.MethodPut, svc.api+"/accounts/me", auth, profileBody("Phạm Gia Huy", "Nhóm Sản phẩm")).
+		decode(t, http.StatusOK, &struct{}{})
+
+	// Voting and unvoting must not create an account nickname row.
+	send(t, http.MethodPut, svc.api+"/ideas/"+target.ID+"/vote", auth, nil).decode(t, http.StatusOK, &struct{}{})
+	send(t, http.MethodDelete, svc.api+"/ideas/"+target.ID+"/vote", auth, nil).decode(t, http.StatusOK, &struct{}{})
+
+	if n := countRows(t, svc, countQuery, s.Account.ID); n != 0 {
+		t.Errorf("after vote/unvote: %d guest_account_nicknames rows, want 0", n)
+	}
+
+	// A named idea and a named comment must not create an account nickname row.
+	named := postIdea(t, svc, auth, map[string]any{keyTitle: "Ý tưởng hiện tên " + token()})
+	if named.Author.Kind != "member" || named.Author.Name != "Phạm Gia Huy" {
+		t.Errorf("named idea author = %+v, want member Phạm Gia Huy", named.Author)
+	}
+
+	var namedComment commentResp
+
+	send(t, http.MethodPost, svc.api+"/ideas/"+target.ID+"/comments", auth, map[string]any{
+		keyBody: "Bình luận hiện tên",
+	}).decode(t, http.StatusCreated, &namedComment)
+
+	if namedComment.Author.Kind != "member" || namedComment.Author.Name != "Phạm Gia Huy" {
+		t.Errorf("named comment author = %+v, want member Phạm Gia Huy", namedComment.Author)
+	}
+
+	if n := countRows(t, svc, countQuery, s.Account.ID); n != 0 {
+		t.Errorf("after named idea and comment: %d guest_account_nicknames rows, want 0", n)
+	}
+
+	var g guestResp
+
+	send(t, http.MethodGet, svc.api+"/guest", auth, nil).decode(t, http.StatusOK, &g)
+
+	if g.Exists || g.Nickname != "" {
+		t.Errorf("GET /guest before any anonymous write: %+v, want empty", g)
+	}
+
+	// An anonymous idea creates the account's nickname row.
+	anonIdea := postIdea(t, svc, auth, map[string]any{keyTitle: "Ý tưởng ẩn danh " + token(), keyAnonymous: true})
+	if anonIdea.Author.Kind != kindNickname || anonIdea.Author.Name == "" || anonIdea.Author.Guest {
+		t.Errorf("anonymous idea author = %+v, want non-guest nickname", anonIdea.Author)
+	}
+
+	if n := countRows(t, svc, countQuery, s.Account.ID); n != 1 {
+		t.Errorf("after anonymous idea: %d guest_account_nicknames rows, want 1", n)
+	}
+
+	send(t, http.MethodGet, svc.api+"/guest", auth, nil).decode(t, http.StatusOK, &g)
+
+	if !g.Exists || g.Nickname != anonIdea.Author.Name {
+		t.Errorf("GET /guest after anonymous idea: %+v, want %q", g, anonIdea.Author.Name)
+	}
+
+	// A second member whose first anonymous write is a comment also gets one row lazily.
+	s2 := signIn(t, svc, "lazy.commenter."+token()+"@example.com")
+	auth2 := bearer(s2.Token)
+	auth2.Set(forwardedFor, "203.0.113.86")
+
+	var anonComment commentResp
+
+	send(t, http.MethodPost, svc.api+"/ideas/"+target.ID+"/comments", auth2, map[string]any{
+		keyBody: "Bình luận ẩn danh đầu tiên", keyAnonymous: true,
+	}).decode(t, http.StatusCreated, &anonComment)
+
+	if anonComment.Author.Kind != kindNickname || anonComment.Author.Name == "" || anonComment.Author.Guest {
+		t.Errorf("anonymous comment author = %+v, want non-guest nickname", anonComment.Author)
+	}
+
+	if n := countRows(t, svc, countQuery, s2.Account.ID); n != 1 {
+		t.Errorf("after anonymous comment: %d guest_account_nicknames rows, want 1", n)
+	}
+}
+
 // checkIdeaLimitPerNetwork: one network posting more ideas than its limit
 // in an hour is refused with a wait; another network is not.
 func checkIdeaLimitPerNetwork(t *testing.T, svc service) {
