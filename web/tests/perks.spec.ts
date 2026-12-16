@@ -198,15 +198,26 @@ async function finishAdminSignIn(page: Page, code: string) {
 }
 
 test("the perks page shows skeleton cards while it loads, and its empty states", async ({ page }, info) => {
+  // Hold /api/perks until the skeleton state is captured, then release it and wait for the in-flight handler before
+  // unrouting so Playwright's unroute cannot race route.continue().
+  let releasePerks: () => void = () => {}
+  const holdPerks = new Promise<void>((resolve) => {
+    releasePerks = resolve
+  })
+  const perksRequest = page.waitForRequest(perksApi)
   await page.route(perksApi, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 4000))
+    await holdPerks
     await route.continue()
   })
-  await page.goto("/perks")
-  await expect(page.getByTestId("perk-card")).toHaveCount(0)
-  await shot(page, info, "perks-loading")
-
-  await page.unroute(perksApi)
+  try {
+    await page.goto("/perks")
+    await perksRequest
+    await expect(page.getByTestId("perk-card")).toHaveCount(0)
+    await shot(page, info, "perks-loading")
+  } finally {
+    releasePerks()
+  }
+  await page.unrouteAll({ behavior: "wait" })
   // Production starts with no perks.
   await page.route(perksApi, (route) => route.fulfill({ json: { items: [], categories: [] } }))
   await page.goto("/perks")
