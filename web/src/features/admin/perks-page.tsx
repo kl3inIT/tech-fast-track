@@ -12,7 +12,9 @@ import { DataTable } from "@/components/data-table/data-table"
 import type { DataTableFeatures } from "@/components/data-table/data-table-features"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { perkStatuses, perkStatusLabels, type PerkStatus } from "@/features/perks/meta"
 import { PerkLogo } from "@/features/perks/perk-logo"
 
 import { AdminPageHeader } from "./admin-page"
@@ -53,7 +55,7 @@ export function AdminPerksPage() {
         })
       ).data,
     onSuccess: (p) => {
-      toast.success(p.status === "archived" ? "Đã lưu trữ perk" : "Đã hiện lại perk")
+      toast.success(`Đã chuyển perk sang ${perkStatusLabels[p.status]}`)
       refresh()
     },
     onError: (error) => toast.error(messageOf(error)),
@@ -95,12 +97,24 @@ export function AdminPerksPage() {
       cell: ({ row }) => {
         const p = row.original
         return (
-          <div className="flex flex-wrap gap-1">
-            {p.status === "archived" ? (
-              <Badge variant="secondary">Đã lưu trữ</Badge>
-            ) : (
-              <Badge variant="outline">Đang hiện</Badge>
-            )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              items={perkStatuses}
+              value={p.status}
+              disabled={setStatus.isPending}
+              onValueChange={(v) => v && v !== p.status && setStatus.mutate({ p, status: v as PerkStatus })}
+            >
+              <SelectTrigger className="h-10 w-36 sm:h-8" aria-label={`Trạng thái của "${p.name}"`}>
+                <SelectValue>{(value: PerkStatus) => <PerkStatusBadge status={value} />}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {perkStatuses.map((s) => (
+                  <SelectItem key={s.value} value={s.value}>
+                    <PerkStatusBadge status={s.value} />
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             {p.featured && <Badge>Nổi bật</Badge>}
           </div>
         )
@@ -131,25 +145,6 @@ export function AdminPerksPage() {
             <Button variant="outline" size="sm" onClick={() => setEditing(p)}>
               Sửa
             </Button>
-            {p.status === "active" ? (
-              <ConfirmButton
-                label="Lưu trữ"
-                variant="outline"
-                title="Lưu trữ perk này?"
-                description="Perk thôi hiện ở trang Perk. Các yêu cầu đã gửi vẫn giữ nguyên."
-                pending={setStatus.isPending}
-                onConfirm={() => setStatus.mutateAsync({ p, status: "archived" })}
-              />
-            ) : (
-              <ConfirmButton
-                label="Hiện lại"
-                variant="outline"
-                title="Hiện lại perk này?"
-                description="Perk hiện lại ở trang Perk và nhận yêu cầu mới."
-                pending={setStatus.isPending}
-                onConfirm={() => setStatus.mutateAsync({ p, status: "active" })}
-              />
-            )}
             <ConfirmButton
               label="Xoá"
               variant="destructive"
@@ -202,4 +197,8 @@ export function AdminPerksPage() {
       </Sheet>
     </div>
   )
+}
+
+function PerkStatusBadge({ status }: { status: PerkStatus }) {
+  return <Badge variant={status === "archived" ? "secondary" : "outline"}>{perkStatusLabels[status]}</Badge>
 }

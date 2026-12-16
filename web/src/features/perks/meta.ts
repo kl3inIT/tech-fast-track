@@ -8,7 +8,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-import type { PerkRequestBody } from "@/api/generated"
+import type { PerkBody, PerkRequestBody } from "@/api/generated"
 
 // Categories are free text in admin; the owner picked one lucide icon for each known name (2026-12-16), Gift for the
 // rest.
@@ -23,6 +23,20 @@ const categoryIcons: Record<string, LucideIcon> = {
 
 export function categoryIcon(category: string): LucideIcon {
   return categoryIcons[category.trim().toLocaleLowerCase("vi")] ?? GiftIcon
+}
+
+export type PerkStatus = PerkBody["status"]
+
+export const perkStatuses: { value: PerkStatus; label: string }[] = [
+  { value: "active", label: "Đang mở" },
+  { value: "coming_soon", label: "Sắp có" },
+  { value: "archived", label: "Lưu trữ" },
+]
+
+export const perkStatusLabels: Record<PerkStatus, string> = {
+  active: "Đang mở",
+  coming_soon: "Sắp có",
+  archived: "Lưu trữ",
 }
 
 export type RequestStatus = PerkRequestBody["status"]

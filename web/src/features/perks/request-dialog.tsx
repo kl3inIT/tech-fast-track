@@ -4,6 +4,7 @@ import { toast } from "sonner"
 
 import { messageOf } from "@/api/client"
 import { listIdeas, requestPerk, type PerkBody, type PerkRequestBody } from "@/api/generated"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Combobox,
@@ -46,7 +47,10 @@ export function PerkRequestDialog({
             <DialogHeader className="flex-row items-center gap-3 text-left">
               <PerkLogo perk={perk} />
               <div className="flex min-w-0 flex-col gap-0.5">
-                <DialogTitle>{perk.name}</DialogTitle>
+                <div className="flex flex-wrap items-center gap-2">
+                  <DialogTitle>{perk.name}</DialogTitle>
+                  {perk.status === "coming_soon" && <Badge variant="outline">Sắp có</Badge>}
+                </div>
                 {perk.category && <DialogDescription>{perk.category}</DialogDescription>}
               </div>
             </DialogHeader>
@@ -64,14 +68,22 @@ export function PerkRequestDialog({
                 <PerkSteps steps={perk.steps ?? []} />
               </section>
             )}
-            {request && <RequestState request={request} />}
-            {(!request || request.status === "declined") && (
-              <RequestForm
-                key={perk.id}
-                perk={perk}
-                again={request?.status === "declined"}
-                onSent={() => onOpenChange(false)}
-              />
+            {perk.status === "coming_soon" ? (
+              <Button variant="outline" size="lg" className="h-10 w-full" disabled>
+                Sắp mở
+              </Button>
+            ) : (
+              <>
+                {request && <RequestState request={request} />}
+                {(!request || request.status === "declined") && (
+                  <RequestForm
+                    key={perk.id}
+                    perk={perk}
+                    again={request?.status === "declined"}
+                    onSent={() => onOpenChange(false)}
+                  />
+                )}
+              </>
             )}
           </>
         )}

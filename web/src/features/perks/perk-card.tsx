@@ -30,7 +30,10 @@ export function PerkCard({
       <CardContent className="flex flex-1 flex-col gap-3">
         <div className="flex items-start justify-between gap-3">
           <PerkLogo perk={perk} />
-          {perk.category && <Badge variant="secondary">{perk.category}</Badge>}
+          <div className="flex flex-wrap justify-end gap-1">
+            {perk.status === "coming_soon" && <Badge variant="outline">Sắp có</Badge>}
+            {perk.category && <Badge variant="secondary">{perk.category}</Badge>}
+          </div>
         </div>
         <div className="flex flex-col gap-1">
           <h2 className="line-clamp-1 font-medium transition-colors group-hover/perk:text-brand-ink">{perk.name}</h2>
@@ -68,6 +71,12 @@ export function PerkAction({
   onOpen: (perk: PerkBody) => void
   className?: string
 }) {
+  if (perk.status === "coming_soon")
+    return (
+      <Button variant="outline" disabled className={cn("h-10 sm:h-8", className)}>
+        Sắp mở
+      </Button>
+    )
   if (!request)
     return (
       <Button className={cn("h-10 sm:h-8", className)} onClick={() => onOpen(perk)}>

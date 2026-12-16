@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { perkStatuses, type PerkStatus } from "@/features/perks/meta"
 import { PerkLogo } from "@/features/perks/perk-logo"
 
 const maxLogoBytes = 1024 * 1024
@@ -22,6 +24,7 @@ type Values = {
   description: string
   steps: string
   sortOrder: string
+  status: PerkStatus
   featured: boolean
 }
 
@@ -33,6 +36,7 @@ function valuesOf(p?: AdminPerkBody): Values {
     description: p?.description ?? "",
     steps: p?.steps?.join("\n") ?? "",
     sortOrder: String(p?.sortOrder ?? 0),
+    status: p?.status ?? "active",
     featured: p?.featured ?? false,
   }
 }
@@ -65,8 +69,8 @@ export function PerkForm({ perk, onSaved }: { perk?: AdminPerkBody; onSaved: () 
           .map((s) => s.trim())
           .filter(Boolean),
         sortOrder: Number.parseInt(v.sortOrder, 10) || 0,
-        featured: v.featured,
-        status: saved?.status ?? ("active" as const),
+        featured: v.status === "active" && v.featured,
+        status: v.status,
       }
       let next = saved
         ? (await updatePerk({ path: { perkId: saved.id }, body })).data
@@ -217,21 +221,53 @@ export function PerkForm({ perk, onSaved }: { perk?: AdminPerkBody; onSaved: () 
             </Field>
           )}
         </form.Field>
-        <form.Field name="featured">
+        <form.Field name="status">
           {(field) => (
-            <Field orientation="horizontal">
-              <Checkbox
-                id="perk-featured"
-                checked={field.state.value}
-                onCheckedChange={(checked) => field.handleChange(checked === true)}
-              />
-              <div className="grid gap-0.5">
-                <FieldLabel htmlFor="perk-featured">Nổi bật</FieldLabel>
-                <FieldDescription>Hiện to ở đầu trang Perk. Chỉ một perk được nổi bật.</FieldDescription>
-              </div>
+            <Field>
+              <FieldLabel htmlFor="perk-status">Trạng thái</FieldLabel>
+              <Select
+                items={perkStatuses}
+                value={field.state.value}
+                onValueChange={(v) => {
+                  const next = (v as PerkStatus | null) ?? "active"
+                  field.handleChange(next)
+                  if (next !== "active") form.setFieldValue("featured", false)
+                }}
+              >
+                <SelectTrigger id="perk-status" className="h-10 w-44 sm:h-8" aria-label="Trạng thái">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {perkStatuses.map((s) => (
+                    <SelectItem key={s.value} value={s.value}>
+                      {s.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </Field>
           )}
         </form.Field>
+        <form.Subscribe selector={(s) => s.values.status}>
+          {(status) => (
+            <form.Field name="featured">
+              {(field) => (
+                <Field orientation="horizontal">
+                  <Checkbox
+                    id="perk-featured"
+                    disabled={status !== "active"}
+                    checked={status === "active" && field.state.value}
+                    onCheckedChange={(checked) => field.handleChange(checked === true)}
+                  />
+                  <div className="grid gap-0.5">
+                    <FieldLabel htmlFor="perk-featured">Nổi bật</FieldLabel>
+                    <FieldDescription>Hiện to ở đầu trang Perk. Chỉ một perk đang mở được nổi bật.</FieldDescription>
+                  </div>
+                </Field>
+              )}
+            </form.Field>
+          )}
+        </form.Subscribe>
         <Field data-invalid={logoError ? true : undefined}>
           <FieldLabel htmlFor="perk-logo">Logo</FieldLabel>
           <form.Subscribe selector={(s) => [s.values.name, s.values.category] as const}>

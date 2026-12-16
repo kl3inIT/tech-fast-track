@@ -1,11 +1,14 @@
 -- name: ListPerks :many
--- The featured perk first, then by the admins' order and name.
+-- The featured perk first, then active perks before coming-soon ones, then by
+-- the admins' order and name.
 SELECT p.id, p.name, p.description, p.offer, p.category, p.steps, p.featured, p.status, p.sort_order, p.created_at,
        l.updated_at AS logo_updated_at,
        (SELECT count(*) FROM perk_requests r WHERE r.perk_id = p.id AND r.status = 'pending')::integer AS pending_requests
 FROM perk_perks p LEFT JOIN perk_logos l ON l.perk_id = p.id
-WHERE (NOT @active_only::boolean OR p.status = 'active')
-ORDER BY p.featured DESC, p.sort_order, p.name, p.id;
+WHERE (NOT @public_only::boolean OR p.status IN ('active', 'coming_soon'))
+ORDER BY p.featured DESC,
+         CASE p.status WHEN 'active' THEN 0 WHEN 'coming_soon' THEN 1 ELSE 2 END,
+         p.sort_order, p.name, p.id;
 
 -- name: GetPerk :one
 SELECT p.id, p.name, p.description, p.offer, p.category, p.steps, p.featured, p.status, p.sort_order, p.created_at,

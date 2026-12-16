@@ -35,8 +35,9 @@ const MaxLogoBytes = 1 << 20
 
 // The statuses of a perk.
 const (
-	StatusActive   = "active"
-	StatusArchived = "archived"
+	StatusActive     = "active"
+	StatusComingSoon = "coming_soon"
+	StatusArchived   = "archived"
 )
 
 // The statuses of a request.
@@ -153,7 +154,8 @@ func NewService(
 	}
 }
 
-// List returns the active perks, the featured one first.
+// List returns the active and coming-soon perks, the featured one first and
+// active ones before coming-soon ones.
 func (s *Service) List(ctx context.Context) ([]Perk, error) {
 	return s.list(ctx, true)
 }
@@ -167,8 +169,8 @@ func (s *Service) ListAll(ctx context.Context) ([]Perk, error) {
 	return s.list(ctx, false)
 }
 
-func (s *Service) list(ctx context.Context, activeOnly bool) ([]Perk, error) {
-	rows, err := s.queries.ListPerks(ctx, activeOnly)
+func (s *Service) list(ctx context.Context, publicOnly bool) ([]Perk, error) {
+	rows, err := s.queries.ListPerks(ctx, publicOnly)
 	if err != nil {
 		return nil, fmt.Errorf("listing the perks: %w", err)
 	}
@@ -264,7 +266,7 @@ func (s *Service) Create(ctx context.Context, in Input) (Perk, error) {
 	return s.byID(ctx, id)
 }
 
-// Update changes a perk, for an admin; archiving one unfeatures it.
+// Update changes a perk, for an admin; any non-active status unfeatures it.
 func (s *Service) Update(ctx context.Context, id uuid.UUID, in Input) (Perk, error) {
 	if _, err := platform.RequireAdmin(ctx); err != nil {
 		return Perk{}, err
@@ -724,7 +726,7 @@ func (in Input) normalize() (db.InsertPerkParams, error) {
 		p.Status = StatusActive
 	}
 
-	if p.Status == StatusArchived {
+	if p.Status != StatusActive {
 		p.Featured = false
 	}
 
@@ -737,7 +739,7 @@ func (in Input) normalize() (db.InsertPerkParams, error) {
 
 	if p.Name == "" || !within(p.Name, maxNameRunes) || !within(p.Description, maxDescRunes) ||
 		!within(p.Offer, maxOfferRunes) || !within(p.Category, maxCategoryRunes) ||
-		(p.Status != StatusActive && p.Status != StatusArchived) {
+		(p.Status != StatusActive && p.Status != StatusComingSoon && p.Status != StatusArchived) {
 		return db.InsertPerkParams{}, ErrInvalid
 	}
 

@@ -34,10 +34,15 @@ type perkRequestResp struct {
 }
 
 const (
-	keyPurpose  = "purpose"
-	keyName     = "name"
-	keyHidden   = "hidden"
-	keyFeatured = "featured"
+	keyPurpose     = "purpose"
+	keyName        = "name"
+	keyHidden      = "hidden"
+	keyFeatured    = "featured"
+	keyCategory    = "category"
+	catTools       = "Công cụ"
+	purposeTry     = "Làm thử"
+	statusSoon     = "coming_soon"
+	statusArchived = "archived"
 )
 
 func newPerk(t *testing.T, svc service, admin http.Header, body map[string]any) perkResp {
@@ -81,15 +86,15 @@ func checkPerks(t *testing.T, svc service) {
 	tok := token()
 
 	first := newPerk(t, svc, admin, map[string]any{
-		keyName: "Perk một " + tok, "offer": "Miễn phí 3 tháng", "category": "Cloud & AI", keyFeatured: true,
+		keyName: "Perk một " + tok, "offer": "Miễn phí 3 tháng", keyCategory: "Cloud & AI", keyFeatured: true,
 		"steps": []string{"Gửi yêu cầu", "Nhận mã qua email"},
 	})
-	second := newPerk(t, svc, admin, map[string]any{keyName: "Perk hai " + tok, "category": "Công cụ"})
+	second := newPerk(t, svc, admin, map[string]any{keyName: "Perk hai " + tok, keyCategory: catTools})
 
 	var changed perkResp
 
 	send(t, http.MethodPut, svc.api+"/admin/perks/"+second.ID, admin, map[string]any{
-		keyName: second.Name, "category": "Công cụ", keyFeatured: true,
+		keyName: second.Name, keyCategory: catTools, keyFeatured: true,
 	}).decode(t, http.StatusOK, &changed)
 
 	if !changed.Featured {
@@ -202,7 +207,7 @@ func checkPerkRequests(t *testing.T, svc service, admin http.Header, first, seco
 		t.Errorf("a phone number in the purpose: %s", p.Code)
 	}
 
-	if p := requestPerk(t, svc, member, first.ID, map[string]any{"ideaId": hidden.ID, keyPurpose: "Làm thử"}).
+	if p := requestPerk(t, svc, member, first.ID, map[string]any{"ideaId": hidden.ID, keyPurpose: purposeTry}).
 		problem(t, http.StatusNotFound); p.Code != "IDEA_NOT_FOUND" {
 		t.Errorf("a hidden idea: %s", p.Code)
 	}
@@ -320,10 +325,10 @@ func checkArchivedPerk(t *testing.T, svc service, admin, member http.Header, p p
 	var archived perkResp
 
 	send(t, http.MethodPut, svc.api+"/admin/perks/"+p.ID, admin, map[string]any{
-		keyName: p.Name, "status": "archived", keyFeatured: true,
+		keyName: p.Name, keyStatus: statusArchived, keyFeatured: true,
 	}).decode(t, http.StatusOK, &archived)
 
-	if archived.Status != "archived" || archived.Featured {
+	if archived.Status != statusArchived || archived.Featured {
 		t.Errorf("archived %+v", archived)
 	}
 
@@ -348,7 +353,7 @@ func checkArchivedPerk(t *testing.T, svc service, admin, member http.Header, p p
 		}
 	}
 
-	if pr := requestPerk(t, svc, member, p.ID, map[string]any{keyPurpose: "Làm thử"}).problem(t, http.StatusNotFound); pr.Code != "PERK_NOT_FOUND" {
+	if pr := requestPerk(t, svc, member, p.ID, map[string]any{keyPurpose: purposeTry}).problem(t, http.StatusNotFound); pr.Code != "PERK_NOT_FOUND" {
 		t.Errorf("requesting an archived perk: %s", pr.Code)
 	}
 }
@@ -359,21 +364,21 @@ func checkComingSoonPerk(t *testing.T, svc service, admin, member http.Header) {
 	t.Helper()
 
 	coming := newPerk(t, svc, admin, map[string]any{
-		keyName: "Perk sắp có " + token(), "category": "Công cụ", "status": "coming_soon",
+		keyName: "Perk sắp có " + token(), keyCategory: catTools, keyStatus: statusSoon,
 		keyFeatured: true, "sortOrder": -100,
 	})
-	if coming.Status != "coming_soon" || coming.Featured {
+	if coming.Status != statusSoon || coming.Featured {
 		t.Errorf("created coming_soon %+v", coming)
 	}
 
 	var updated perkResp
 
 	send(t, http.MethodPut, svc.api+"/admin/perks/"+coming.ID, admin, map[string]any{
-		keyName: coming.Name, "category": "Công cụ", "status": "coming_soon",
+		keyName: coming.Name, keyCategory: catTools, keyStatus: statusSoon,
 		keyFeatured: true, "sortOrder": -100,
 	}).decode(t, http.StatusOK, &updated)
 
-	if updated.Status != "coming_soon" || updated.Featured {
+	if updated.Status != statusSoon || updated.Featured {
 		t.Errorf("updated coming_soon %+v", updated)
 	}
 
@@ -384,6 +389,7 @@ func checkComingSoonPerk(t *testing.T, svc service, admin, member http.Header) {
 	send(t, http.MethodGet, svc.api+"/perks", nil, nil).decode(t, http.StatusOK, &public)
 
 	foundAt, lastActive := -1, -1
+
 	for i, item := range public.Items {
 		if item.Status == "active" {
 			lastActive = i
@@ -391,7 +397,8 @@ func checkComingSoonPerk(t *testing.T, svc service, admin, member http.Header) {
 
 		if item.ID == coming.ID {
 			foundAt = i
-			if item.Status != "coming_soon" {
+
+			if item.Status != statusSoon {
 				t.Errorf("listed coming_soon perk status = %q", item.Status)
 			}
 		}
@@ -405,7 +412,7 @@ func checkComingSoonPerk(t *testing.T, svc service, admin, member http.Header) {
 		t.Errorf("coming_soon perk at %d should be ordered after last active perk at %d", foundAt, lastActive)
 	}
 
-	if pr := requestPerk(t, svc, member, coming.ID, map[string]any{keyPurpose: "Làm thử"}).problem(t, http.StatusNotFound); pr.Code != "PERK_NOT_FOUND" {
+	if pr := requestPerk(t, svc, member, coming.ID, map[string]any{keyPurpose: purposeTry}).problem(t, http.StatusNotFound); pr.Code != "PERK_NOT_FOUND" {
 		t.Errorf("requesting a coming_soon perk: %s", pr.Code)
 	}
 }
@@ -421,7 +428,7 @@ func callUpdatePerk(t *testing.T, svc service, admin http.Header) (response, fun
 
 	p := newPerk(t, svc, admin, map[string]any{keyName: "Perk sửa " + token()})
 
-	return send(t, http.MethodPut, svc.api+"/admin/perks/"+p.ID, admin, map[string]any{keyName: p.Name, "status": "archived"}), func() {}
+	return send(t, http.MethodPut, svc.api+"/admin/perks/"+p.ID, admin, map[string]any{keyName: p.Name, keyStatus: statusArchived}), func() {}
 }
 
 func callDeletePerk(t *testing.T, svc service, admin http.Header) (response, func()) {
@@ -448,7 +455,7 @@ func callDecidePerkRequest(t *testing.T, svc service, admin http.Header) (respon
 
 	var req perkRequestResp
 
-	requestPerk(t, svc, member, p.ID, map[string]any{keyPurpose: "Làm thử"}).decode(t, http.StatusCreated, &req)
+	requestPerk(t, svc, member, p.ID, map[string]any{keyPurpose: purposeTry}).decode(t, http.StatusCreated, &req)
 
 	return send(t, http.MethodPut, svc.api+"/admin/perk-requests/"+req.ID+"/decision", admin,
 		map[string]string{keyStatus: "declined"}), func() {}

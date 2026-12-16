@@ -197,7 +197,7 @@ function PerksPage() {
       )}
 
       <PerkRequestDialog
-        perk={signedIn ? open : null}
+        perk={signedIn || open?.status === "coming_soon" ? open : null}
         request={open ? latest.get(open.id) : undefined}
         onOpenChange={(isOpen) => !isOpen && setOpen(null)}
       />

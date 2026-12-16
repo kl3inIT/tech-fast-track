@@ -32,7 +32,7 @@ export type AdminPerkBody = {
    */
   pendingRequests: number;
   sortOrder: number;
-  status: 'active' | 'archived';
+  status: 'active' | 'coming_soon' | 'archived';
   steps: Array<string> | null;
 };
 
@@ -369,7 +369,7 @@ export type PerkBody = {
    */
   offer: string;
   sortOrder: number;
-  status: 'active' | 'archived';
+  status: 'active' | 'coming_soon' | 'archived';
   /**
    * How to claim it, in order
    */
@@ -394,7 +394,7 @@ export type PerkInputBody = {
    * Lower first
    */
   sortOrder?: number;
-  status?: 'active' | 'archived';
+  status?: 'active' | 'coming_soon' | 'archived';
   steps?: Array<string> | null;
 };
 
