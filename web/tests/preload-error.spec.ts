@@ -47,6 +47,9 @@ test("reloads once on vite:preloadError when a lazy route chunk 404s and renders
     await expect(page.getByRole("heading", { name: "Đề bài", exact: true })).toBeVisible()
   }
   expect(reloads).toBe(1)
+  await expect
+    .poll(() => page.evaluate(() => globalThis.sessionStorage.getItem("fasttrack:vite-preload-error-reloaded")))
+    .toBeNull()
   await shot(page, info, "preload-error-reloaded")
 })
 
