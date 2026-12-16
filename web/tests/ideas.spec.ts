@@ -449,6 +449,15 @@ test("a guest sets their own display name, posts and sees the Khách badge", asy
   await shot(page, info, "guest-custom-name-post")
 })
 
+test("a fresh guest sees the guest helper line in the comment box", async ({ page }) => {
+  await page.goto("/")
+  const firstCard = page.getByTestId("feed").getByTestId("idea-card").first()
+  await expect(firstCard).toBeVisible()
+  await firstCard.getByRole("heading").getByRole("link").click()
+  await expect(page.getByTestId("idea-detail")).toBeVisible()
+  await expect(page.getByText("Bạn chưa đăng nhập: bình luận hiện dưới tên khách.")).toBeVisible()
+})
+
 test("a signed-in member chooses an anonymous display name and posts without the Khách badge", async ({
   page,
 }, info) => {

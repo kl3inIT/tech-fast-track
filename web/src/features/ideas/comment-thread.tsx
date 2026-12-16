@@ -253,7 +253,7 @@ function CommentForm({
                 Bạn đang là <span className="font-medium text-foreground">{nickname}</span>
               </span>
             ) : (
-              <span>Bài sẽ hiện dưới tên này.</span>
+              <span>Bạn chưa đăng nhập: bình luận hiện dưới tên khách.</span>
             )}
           </div>
           {onCancel && (
