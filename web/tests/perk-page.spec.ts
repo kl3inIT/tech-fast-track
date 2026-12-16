@@ -221,3 +221,35 @@ test("a perk without questions asks only the idea and the purpose", async ({ pag
   await page.goto("/perks/00000000-0000-7000-8000-000000000000")
   await expect(page.getByText("Không tìm thấy perk này")).toBeVisible()
 })
+
+test("a perk's page shows an admin's edit when the admin comes back to it in the same visit", async ({
+  page,
+}, info) => {
+  const tok = `${info.project.name === "phone" ? "P" : "D"}${Date.now().toString(36)}`
+  const perkName = `Giờ cố vấn ${tok}`
+  const adminEmail = `e2e.perk.edit.${info.project.name}@example.com`
+  grantAdmin(adminEmail)
+  await signInByApi(page.request, adminEmail)
+  const created = await page.request.post("/api/admin/perks", {
+    data: { name: perkName, about: "Một buổi cố vấn với người làm sản phẩm." },
+  })
+  expect(created.status(), await created.text()).toBe(201)
+  const perk = await created.json()
+
+  await page.goto(`/perks/${perk.id}`)
+  await expect(page.getByText("Một buổi cố vấn với người làm sản phẩm.")).toBeVisible()
+
+  await page.getByRole("button", { name: "Mở menu tài khoản" }).click()
+  await page.getByRole("menuitem", { name: "Quản trị" }).click()
+  if (info.project.name === "phone") await page.getByRole("button", { name: "Toggle Sidebar" }).click()
+  await page.getByRole("link", { name: "Perk", exact: true }).click()
+  await page.getByRole("row").filter({ hasText: perkName }).getByRole("button", { name: "Sửa" }).click()
+  await page.getByLabel("Giới thiệu").fill("Hai buổi cố vấn với người làm sản phẩm.")
+  await page.getByRole("button", { name: "Lưu perk" }).click()
+  await expect(page.getByText("Đã lưu perk")).toBeVisible()
+
+  await page.goBack()
+  await page.goBack()
+  await expect(page).toHaveURL(new RegExp(`/perks/${perk.id}$`))
+  await expect(page.getByText("Hai buổi cố vấn với người làm sản phẩm.")).toBeVisible()
+})
