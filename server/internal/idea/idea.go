@@ -333,8 +333,15 @@ func (s *Service) assemble(ctx context.Context, v viewer, rows []ideaRow) ([]Ide
 // shows its nickname only, whoever wrote it.
 func authorOf(account uuid.NullUUID, anonymous bool, nickname string, accounts map[uuid.UUID]identity.Account) Author {
 	if account.Valid && !anonymous {
-		if a, ok := accounts[account.UUID]; ok && a.DisplayName != "" {
-			return Author{Kind: authorKindMember, Name: a.DisplayName, Team: a.Team}
+		if a, ok := accounts[account.UUID]; ok {
+			if a.DisplayName != "" {
+				return Author{Kind: authorKindMember, Name: a.DisplayName, Team: a.Team}
+			}
+
+			// Same fallback as the header (web/src/features/auth/session.ts), but never the domain.
+			if local, _, found := strings.Cut(a.Email, "@"); found && local != "" {
+				return Author{Kind: authorKindMember, Name: local, Team: a.Team}
+			}
 		}
 	}
 
