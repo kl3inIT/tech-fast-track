@@ -17,36 +17,52 @@ var tags = []string{"Perks"}
 
 // perkBody is a perk as the public API answers it.
 type perkBody struct {
-	ID          uuid.UUID `json:"id"`
-	Name        string    `json:"name"`
-	Description string    `json:"description"`
-	Offer       string    `json:"offer"           doc:"The offer in a few words, such as \"Miễn phí 3 tháng\""`
-	Category    string    `json:"category"        doc:"Free text; the web picks an icon by it"`
-	Steps       []string  `json:"steps"           doc:"How to claim it, in order"`
-	Featured    bool      `json:"featured"`
-	Status      string    `json:"status"          enum:"active,coming_soon,archived"`
-	Preregister bool      `json:"preregister"`
-	SortOrder   int       `json:"sortOrder"`
-	LogoURL     string    `json:"logoUrl,omitempty" doc:"The logo, versioned so it is cached for ever; none without a logo"`
-	CreatedAt   time.Time `json:"createdAt"`
+	ID          uuid.UUID  `json:"id"`
+	Name        string     `json:"name"`
+	Description string     `json:"description"`
+	Offer       string     `json:"offer"           doc:"The offer in a few words, such as \"Miễn phí 3 tháng\""`
+	Category    string     `json:"category"        doc:"Free text; the web picks an icon by it"`
+	Steps       []string   `json:"steps"           doc:"How to claim it, in order"`
+	Featured    bool       `json:"featured"`
+	Status      string     `json:"status"          enum:"active,coming_soon,archived"`
+	Preregister bool       `json:"preregister"`
+	SortOrder   int        `json:"sortOrder"`
+	About       string     `json:"about"           doc:"The perk's page: what it is, in full"`
+	Terms       string     `json:"terms"`
+	TermsURL    string     `json:"termsUrl"        doc:"An https address of the full terms; empty for none"`
+	Questions   []Question `json:"questions"      doc:"What a request answers, in order; empty asks only the idea and the purpose"`
+	LogoURL     string     `json:"logoUrl,omitempty" doc:"The logo, versioned so it is cached for ever; none without a logo"`
+	CreatedAt   time.Time  `json:"createdAt"`
 }
 
 // adminPerkBody is a perk as admins read it. Its fields are spelled out, as
 // huma leaves an unexported embedded struct out of the schema.
 type adminPerkBody struct {
-	ID              uuid.UUID `json:"id"`
-	Name            string    `json:"name"`
-	Description     string    `json:"description"`
-	Offer           string    `json:"offer"`
-	Category        string    `json:"category"`
-	Steps           []string  `json:"steps"`
-	Featured        bool      `json:"featured"`
-	Status          string    `json:"status"            enum:"active,coming_soon,archived"`
-	Preregister     bool      `json:"preregister"`
-	SortOrder       int       `json:"sortOrder"`
-	LogoURL         string    `json:"logoUrl,omitempty"`
-	PendingRequests int       `json:"pendingRequests"   doc:"Requests waiting for an admin"`
-	CreatedAt       time.Time `json:"createdAt"`
+	ID              uuid.UUID  `json:"id"`
+	Name            string     `json:"name"`
+	Description     string     `json:"description"`
+	Offer           string     `json:"offer"`
+	Category        string     `json:"category"`
+	Steps           []string   `json:"steps"`
+	Featured        bool       `json:"featured"`
+	Status          string     `json:"status"            enum:"active,coming_soon,archived"`
+	Preregister     bool       `json:"preregister"`
+	SortOrder       int        `json:"sortOrder"`
+	About           string     `json:"about"`
+	Terms           string     `json:"terms"`
+	TermsURL        string     `json:"termsUrl"`
+	Questions       []Question `json:"questions"        doc:"Loaded by the owner; read-only here"`
+	LogoURL         string     `json:"logoUrl,omitempty"`
+	PendingRequests int        `json:"pendingRequests"   doc:"Requests waiting for an admin"`
+	CreatedAt       time.Time  `json:"createdAt"`
+}
+
+func questionsOrEmpty(q []Question) []Question {
+	if q == nil {
+		return []Question{}
+	}
+
+	return q
 }
 
 func logoURL(id uuid.UUID, updated *time.Time) string {
@@ -61,6 +77,7 @@ func bodyOf(p Perk) perkBody {
 	return perkBody{
 		ID: p.ID, Name: p.Name, Description: p.Description, Offer: p.Offer, Category: p.Category, Steps: p.Steps,
 		Featured: p.Featured, Status: p.Status, Preregister: p.Preregister, SortOrder: p.SortOrder,
+		About: p.About, Terms: p.Terms, TermsURL: p.TermsURL, Questions: questionsOrEmpty(p.Questions),
 		LogoURL: logoURL(p.ID, p.LogoUpdatedAt), CreatedAt: p.CreatedAt,
 	}
 }
@@ -70,7 +87,8 @@ func adminBodyOf(p Perk) adminPerkBody {
 
 	return adminPerkBody{
 		ID: b.ID, Name: b.Name, Description: b.Description, Offer: b.Offer, Category: b.Category, Steps: b.Steps,
-		Featured: b.Featured, Status: b.Status, Preregister: b.Preregister, SortOrder: b.SortOrder, LogoURL: b.LogoURL,
+		Featured: b.Featured, Status: b.Status, Preregister: b.Preregister, SortOrder: b.SortOrder,
+		About: b.About, Terms: b.Terms, TermsURL: b.TermsURL, Questions: b.Questions, LogoURL: b.LogoURL,
 		PendingRequests: p.PendingRequests, CreatedAt: b.CreatedAt,
 	}
 }
@@ -117,6 +135,9 @@ type perkInputBody struct {
 	Status      string   `json:"status,omitempty"      enum:"active,coming_soon,archived" default:"active"`
 	Preregister bool     `json:"preregister,omitempty" doc:"Allow pre-registration while status is coming_soon"`
 	SortOrder   int      `json:"sortOrder,omitempty"   minimum:"-1000" maximum:"1000" doc:"Lower first"`
+	About       string   `json:"about,omitempty"       maxLength:"4000"`
+	Terms       string   `json:"terms,omitempty"       maxLength:"4000"`
+	TermsURL    string   `json:"termsUrl,omitempty"    maxLength:"2048" doc:"An https address"`
 }
 
 func (b perkInputBody) input() Input {
@@ -136,6 +157,12 @@ type perkIdeaBody struct {
 	Title string    `json:"title"`
 }
 
+type perkAnswerBody struct {
+	ID     string `json:"id"     doc:"The question's id"`
+	Label  string `json:"label"  doc:"The question as it reads now"`
+	Answer string `json:"answer" doc:"As kept: choices one a line, a consent yes, a country its ISO code"`
+}
+
 type perkRequesterBody struct {
 	Email string `json:"email"`
 	Name  string `json:"name"`
@@ -148,6 +175,7 @@ type perkRequestBody struct {
 	Perk      perkSummaryBody    `json:"perk"`
 	Idea      *perkIdeaBody      `json:"idea,omitempty"      doc:"The idea it is for, while visible"`
 	Requester *perkRequesterBody `json:"requester,omitempty" doc:"Who asked; for admins only"`
+	Answers   []perkAnswerBody   `json:"answers,omitempty"   doc:"The answers by question, in the questions' order; for admins only"`
 	Purpose   string             `json:"purpose"`
 	Kind      string             `json:"kind"                enum:"request,preregister"`
 	Status    string             `json:"status"              enum:"pending,approved,declined"`
@@ -172,6 +200,11 @@ func perkRequestBodyOf(r Request, withRequester bool) perkRequestBody {
 
 	if withRequester {
 		b.Requester = &perkRequesterBody{Email: r.Requester.Email, Name: r.Requester.Name, Team: r.Requester.Team}
+
+		b.Answers = []perkAnswerBody{}
+		for _, a := range r.AnswersByQuestion() {
+			b.Answers = append(b.Answers, perkAnswerBody{ID: a.QuestionID, Label: a.Label, Answer: a.Answer})
+		}
 	}
 
 	return b
@@ -221,22 +254,39 @@ func RegisterOperations(api huma.API, s *Service) {
 		OperationID: "requestPerk", Method: http.MethodPost, Path: "/perks/{perkId}/requests",
 		Summary: "Request a perk (\"Xin perk\")",
 		Description: "One pending request per account and perk. The idea, when named, is any visible idea. The purpose " +
-			"may hold no blocked word, phone number, email address or ID number.",
+			"may hold no blocked word, phone number, email address or ID number. The answers answer every required " +
+			"question of the perk and no other, each as its type holds it (PERK_ANSWERS_NOT_VALID).",
 		Tags: tags, Security: platform.SignedIn(), DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, in *struct {
 		PerkID uuid.UUID `path:"perkId"`
 		Body   struct {
-			IdeaID  *uuid.UUID `json:"ideaId,omitempty" doc:"The idea it is for (\"Dùng cho ý tưởng nào\")"`
-			Purpose string     `json:"purpose"          maxLength:"1000" minLength:"1" doc:"\"Bạn sẽ dùng để làm gì\""`
+			IdeaID  *uuid.UUID        `json:"ideaId,omitempty"  doc:"The idea it is for (\"Dùng cho ý tưởng nào\")"`
+			Purpose string            `json:"purpose"           maxLength:"1000" minLength:"1" doc:"\"Bạn sẽ dùng để làm gì\""`
+			Answers map[string]string `json:"answers,omitempty" doc:"The answers to the perk's questions by question id, each a string"`
 		}
 	},
 	) (*struct{ Body perkRequestBody }, error) {
-		r, err := s.RequestPerk(ctx, in.PerkID, Draft{IdeaID: in.Body.IdeaID, Purpose: in.Body.Purpose})
+		r, err := s.RequestPerk(ctx, in.PerkID, Draft{IdeaID: in.Body.IdeaID, Purpose: in.Body.Purpose, Answers: in.Body.Answers})
 		if err != nil {
 			return nil, err
 		}
 
 		return &struct{ Body perkRequestBody }{Body: perkRequestBodyOf(r, false)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "getPerk", Method: http.MethodGet, Path: "/perks/{perkId}",
+		Summary: "An active or coming-soon perk, as its page shows it", Tags: tags,
+	}, func(ctx context.Context, in *struct {
+		PerkID uuid.UUID `path:"perkId"`
+	},
+	) (*struct{ Body perkBody }, error) {
+		p, err := s.Get(ctx, in.PerkID)
+		if err != nil {
+			return nil, err
+		}
+
+		return &struct{ Body perkBody }{Body: bodyOf(p)}, nil
 	})
 
 	type logoOutput struct {
@@ -369,6 +419,8 @@ func RegisterAdminOperations(admin huma.API, s *Service) {
 		return &struct{ Body perkRequestsBody }{Body: requestsOf(list, true)}, nil
 	})
 
+	registerExport(admin, s)
+
 	huma.Register(admin, huma.Operation{
 		OperationID: "decidePerkRequest", Method: http.MethodPut, Path: "/perk-requests/{requestId}/decision",
 		Summary:     "Approve or decline a pending perk request",
@@ -387,5 +439,41 @@ func RegisterAdminOperations(admin huma.API, s *Service) {
 		}
 
 		return &struct{ Body perkRequestBody }{Body: perkRequestBodyOf(r, true)}, nil
+	})
+}
+
+// registerExport adds the download of a perk's requests to admin.
+func registerExport(admin huma.API, s *Service) {
+	type exportOutput struct {
+		ContentType        string `header:"Content-Type"`
+		ContentDisposition string `header:"Content-Disposition"`
+		CacheControl       string `header:"Cache-Control"`
+		Body               []byte
+	}
+
+	huma.Register(admin, huma.Operation{
+		OperationID: "exportPerkRequests", Method: http.MethodGet, Path: "/perks/{perkId}/requests/export",
+		Summary:     "Download a perk's requests as a spreadsheet",
+		Description: "The requests, the latest first, with a column for each question by its label. The download is audited.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The file", Content: map[string]*huma.MediaType{
+				XLSXType: {Schema: &huma.Schema{Type: "string", Format: "binary"}},
+				CSVType:  {Schema: &huma.Schema{Type: "string", Format: "binary"}},
+			}},
+		},
+	}, func(ctx context.Context, in *struct {
+		PerkID uuid.UUID `path:"perkId"`
+		Format string    `query:"format" enum:"xlsx,csv" default:"xlsx"`
+	},
+	) (*exportOutput, error) {
+		e, err := s.ExportRequests(ctx, in.PerkID, in.Format)
+		if err != nil {
+			return nil, err
+		}
+
+		return &exportOutput{
+			ContentType: e.ContentType, ContentDisposition: `attachment; filename="` + e.Name + `"`,
+			CacheControl: "no-store", Body: e.Data,
+		}, nil
 	})
 }

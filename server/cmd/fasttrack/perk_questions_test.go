@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/csv"
+	"errors"
 	"io"
 	"net/http"
 	"slices"
@@ -30,6 +31,12 @@ type perkPageResp struct {
 	Steps     []string           `json:"steps"`
 	Questions []perkQuestionResp `json:"questions"`
 }
+
+const (
+	keyDescription   = "description"
+	fillEmail        = "email"
+	codePerkNotFound = "PERK_NOT_FOUND"
+)
 
 type perkAnswerResp struct {
 	ID     string `json:"id"`
@@ -74,7 +81,7 @@ func checkPerkQuestions(t *testing.T, svc service) {
 	member := bearer(signIn(t, svc, "perk.questions.member@example.com").Token)
 
 	p := newPerk(t, svc, admin, map[string]any{
-		keyName: "Perk có câu hỏi " + token(), "description": "Tóm tắt ngắn", "steps": []string{"Điền form", "Chờ duyệt"},
+		keyName: "Perk có câu hỏi " + token(), keyDescription: "Tóm tắt ngắn", "steps": []string{"Điền form", "Chờ duyệt"},
 		"about": "Giới thiệu dài\nnhiều dòng", "terms": "Điều khoản dùng", "termsUrl": "https://example.com/terms",
 	})
 	execSQL(t, svc, `UPDATE perk_perks SET questions = $2::jsonb WHERE id = $1`, p.ID, perkQuestionsJSON)
@@ -92,7 +99,7 @@ func checkPerkQuestions(t *testing.T, svc service) {
 		t.Errorf("a question kept before types reads as %+v, want paragraph", notes)
 	}
 
-	if mail := page.Questions[1]; !mail.AccountEmail || mail.Fill == nil || *mail.Fill != "email" {
+	if mail := page.Questions[1]; !mail.AccountEmail || mail.Fill == nil || *mail.Fill != fillEmail {
 		t.Errorf("the work email question %+v", mail)
 	}
 
@@ -111,8 +118,16 @@ func checkPerkQuestions(t *testing.T, svc service) {
 
 	checkPerkAnswersRead(t, svc, admin, p.ID, req.ID)
 	checkPerkExport(t, svc, admin, p.ID)
+	checkPerkWithoutQuestions(t, svc, admin, member)
+}
 
-	// A perk with no questions asks only the idea and the purpose.
+// checkPerkWithoutQuestions: a perk with no questions asks only the idea and
+// the purpose; an archived perk has no page.
+func checkPerkWithoutQuestions(t *testing.T, svc service, admin, member http.Header) {
+	t.Helper()
+
+	var req perkRequestResp
+
 	plain := newPerk(t, svc, admin, map[string]any{keyName: "Perk không câu hỏi " + token()})
 
 	requestPerk(t, svc, member, plain.ID, map[string]any{keyPurpose: purposeTry}).decode(t, http.StatusCreated, &req)
@@ -130,7 +145,7 @@ func checkPerkQuestions(t *testing.T, svc service) {
 	send(t, http.MethodPut, svc.api+"/admin/perks/"+plain.ID, admin, map[string]any{keyName: plain.Name, keyStatus: statusArchived}).
 		decode(t, http.StatusOK, &archived)
 
-	if pr := send(t, http.MethodGet, svc.api+"/perks/"+plain.ID, nil, nil).problem(t, http.StatusNotFound); pr.Code != "PERK_NOT_FOUND" {
+	if pr := send(t, http.MethodGet, svc.api+"/perks/"+plain.ID, nil, nil).problem(t, http.StatusNotFound); pr.Code != codePerkNotFound {
 		t.Errorf("an archived perk's page: %s", pr.Code)
 	}
 }
@@ -220,7 +235,28 @@ func checkPerkExport(t *testing.T, svc service, admin http.Header, perkID string
 		t.Errorf("a guest's export: %d", r.status)
 	}
 
-	r := send(t, http.MethodGet, url+"?format=csv", admin, nil)
+	checkPerkCSV(t, send(t, http.MethodGet, url+"?format=csv", admin, nil))
+
+	x := send(t, http.MethodGet, url+"?format=xlsx", admin, nil)
+	if x.status != http.StatusOK ||
+		x.header.Get("Content-Type") != "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" {
+		t.Fatalf("xlsx export: %d %v", x.status, x.header)
+	}
+
+	if text := xlsxText(t, x.body); !strings.Contains(text, "Which clouds are you on?") || !strings.Contains(text, "someone@example.com") {
+		t.Errorf("the workbook lacks the questions or answers: %.400s", text)
+	}
+
+	if n := countRows(t, svc, `SELECT count(*) FROM audit_events WHERE action = 'perk.export_requests' AND resource_id = $1`, perkID); n != 2 {
+		t.Errorf("%d audit events for the exports, want 2", n)
+	}
+}
+
+// checkPerkCSV: the CSV has a column for each question by its label, a
+// country by its English name.
+func checkPerkCSV(t *testing.T, r response) {
+	t.Helper()
+
 	if r.status != http.StatusOK || !strings.HasPrefix(r.header.Get("Content-Type"), "text/csv") ||
 		!strings.Contains(r.header.Get("Content-Disposition"), ".csv") {
 		t.Fatalf("csv export: %d %v %s", r.status, r.header, r.body)
@@ -250,20 +286,6 @@ func checkPerkExport(t *testing.T, svc service, admin http.Header, perkID string
 		cell("Which clouds are you on?") != "AWS\nMicrosoft Azure\nOn-premise" {
 		t.Errorf("csv row %v", row)
 	}
-
-	x := send(t, http.MethodGet, url+"?format=xlsx", admin, nil)
-	if x.status != http.StatusOK ||
-		x.header.Get("Content-Type") != "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" {
-		t.Fatalf("xlsx export: %d %v", x.status, x.header)
-	}
-
-	if text := xlsxText(t, x.body); !strings.Contains(text, "Which clouds are you on?") || !strings.Contains(text, "someone@example.com") {
-		t.Errorf("the workbook lacks the questions or answers: %.400s", text)
-	}
-
-	if n := countRows(t, svc, `SELECT count(*) FROM audit_events WHERE action = 'perk.export_requests' AND resource_id = $1`, perkID); n != 2 {
-		t.Errorf("%d audit events for the exports, want 2", n)
-	}
 }
 
 // xlsxText is every XML part of a workbook, joined, for a check to search.
@@ -283,7 +305,7 @@ func xlsxText(t *testing.T, data []byte) string {
 			t.Fatal(err)
 		}
 
-		if _, err := io.Copy(&b, rc); err != nil {
+		if _, err := io.CopyN(&b, rc, 1<<20); err != nil && !errors.Is(err, io.EOF) {
 			t.Fatal(err)
 		}
 

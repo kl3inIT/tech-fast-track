@@ -22,4 +22,5 @@ type PerkRequest struct {
 	DecidedAt *time.Time
 	CreatedAt time.Time
 	Kind      string
+	Answers   []byte
 }
