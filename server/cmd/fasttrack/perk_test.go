@@ -45,6 +45,7 @@ const (
 	purposeTry     = "Làm thử"
 	statusSoon     = "coming_soon"
 	statusArchived = "archived"
+	statusApproved = "approved"
 )
 
 func newPerk(t *testing.T, svc service, admin http.Header, body map[string]any) perkResp {
@@ -260,10 +261,10 @@ func checkPerkDecisions(t *testing.T, svc service, admin, member http.Header, fi
 
 	var decided perkRequestResp
 
-	resp := decide(req.ID, "approved", "Mã sẽ tới trong tuần này")
+	resp := decide(req.ID, statusApproved, "Mã sẽ tới trong tuần này")
 	resp.decode(t, http.StatusOK, &decided)
 
-	if decided.Status != "approved" || decided.AdminNote != "Mã sẽ tới trong tuần này" {
+	if decided.Status != statusApproved || decided.AdminNote != "Mã sẽ tới trong tuần này" {
 		t.Errorf("decided %+v", decided)
 	}
 
@@ -315,7 +316,7 @@ func checkMyPerkRequests(t *testing.T, svc service, member http.Header) {
 	send(t, http.MethodGet, svc.api+"/perks/requests/mine", member, nil).decode(t, http.StatusOK, &mine)
 
 	if len(mine.Items) != 2 || mine.Items[0].Status != "declined" || mine.Items[0].AdminNote != "Đợt này hết suất" ||
-		mine.Items[1].Status != "approved" {
+		mine.Items[1].Status != statusApproved {
 		t.Errorf("mine %+v", mine.Items)
 	}
 }
@@ -429,7 +430,6 @@ func checkPreregisterPerk(t *testing.T, svc service, admin, member http.Header) 
 	const (
 		keyPreregister  = "preregister"
 		kindPreregister = "preregister"
-		kindRequest     = "request"
 	)
 
 	// Archived perks keep preregister as set, yet still refuse requests.
@@ -454,27 +454,7 @@ func checkPreregisterPerk(t *testing.T, svc service, admin, member http.Header) 
 		t.Errorf("created coming_soon preregister %+v", coming)
 	}
 
-	var public struct {
-		Items []perkResp `json:"items"`
-	}
-
-	send(t, http.MethodGet, svc.api+"/perks", nil, nil).decode(t, http.StatusOK, &public)
-
-	found := false
-
-	for _, item := range public.Items {
-		if item.ID == coming.ID {
-			found = true
-
-			if !item.Preregister {
-				t.Errorf("public coming_soon perk preregister = false, want true")
-			}
-		}
-	}
-
-	if !found {
-		t.Fatal("coming_soon preregister perk is not in the public list")
-	}
+	checkPublicPreregister(t, svc, coming.ID)
 
 	var req perkRequestResp
 
@@ -490,6 +470,39 @@ func checkPreregisterPerk(t *testing.T, svc service, admin, member http.Header) 
 		problem(t, http.StatusConflict); p.Code != "PERK_REQUEST_PENDING" {
 		t.Errorf("a second preregister request: %s", p.Code)
 	}
+
+	checkPreregisterAdminAndOpen(t, svc, admin, coming, req)
+}
+
+func checkPublicPreregister(t *testing.T, svc service, perkID string) {
+	t.Helper()
+
+	var public struct {
+		Items []perkResp `json:"items"`
+	}
+
+	send(t, http.MethodGet, svc.api+"/perks", nil, nil).decode(t, http.StatusOK, &public)
+
+	for _, item := range public.Items {
+		if item.ID == perkID {
+			if !item.Preregister {
+				t.Errorf("public coming_soon perk preregister = false, want true")
+			}
+
+			return
+		}
+	}
+
+	t.Fatal("coming_soon preregister perk is not in the public list")
+}
+
+func checkPreregisterAdminAndOpen(t *testing.T, svc service, admin http.Header, coming perkResp, req perkRequestResp) {
+	t.Helper()
+
+	const (
+		kindPreregister = "preregister"
+		kindRequest     = "request"
+	)
 
 	var listed struct {
 		Items []perkRequestResp `json:"items"`
@@ -513,7 +526,7 @@ func checkPreregisterPerk(t *testing.T, svc service, admin, member http.Header) 
 	var opened perkResp
 
 	send(t, http.MethodPut, svc.api+"/admin/perks/"+coming.ID, admin, map[string]any{
-		keyName: coming.Name, keyCategory: catTools, keyStatus: "active", keyPreregister: true,
+		keyName: coming.Name, keyCategory: catTools, keyStatus: "active", "preregister": true,
 	}).decode(t, http.StatusOK, &opened)
 
 	if opened.Status != "active" || !opened.Preregister {
@@ -523,9 +536,9 @@ func checkPreregisterPerk(t *testing.T, svc service, admin, member http.Header) 
 	var decided perkRequestResp
 
 	send(t, http.MethodPut, svc.api+"/admin/perk-requests/"+req.ID+"/decision", admin,
-		map[string]string{keyStatus: "approved", "note": "Chào mừng đợt mở"}).decode(t, http.StatusOK, &decided)
+		map[string]string{keyStatus: statusApproved, "note": "Chào mừng đợt mở"}).decode(t, http.StatusOK, &decided)
 
-	if decided.Status != "approved" || decided.Kind != kindPreregister {
+	if decided.Status != statusApproved || decided.Kind != kindPreregister {
 		t.Errorf("decided preregister %+v", decided)
 	}
 }

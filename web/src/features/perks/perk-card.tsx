@@ -7,7 +7,7 @@ import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 
-import { requestStatusLabels } from "./meta"
+import { requestStatusLabel, requestStatusLabels } from "./meta"
 import { PerkLogo } from "./perk-logo"
 
 // A perk in the grid, laid out as the prototype's perk card (docs/prototype.html:163-168, 463-490): logo, name, the
@@ -71,18 +71,20 @@ export function PerkAction({
   onOpen: (perk: PerkBody) => void
   className?: string
 }) {
-  if (perk.status === "coming_soon")
-    return (
-      <Button variant="outline" disabled className={cn("h-10 sm:h-8", className)}>
-        Sắp mở
-      </Button>
-    )
-  if (!request)
+  const locked = perk.status === "coming_soon" && !perk.preregister
+  if (!request) {
+    if (locked)
+      return (
+        <Button variant="outline" disabled className={cn("h-10 sm:h-8", className)}>
+          Sắp mở
+        </Button>
+      )
     return (
       <Button className={cn("h-10 sm:h-8", className)} onClick={() => onOpen(perk)}>
-        Xin perk
+        {perk.status === "coming_soon" ? "Đăng ký trước" : "Xin perk"}
       </Button>
     )
+  }
   const Icon = statusIcons[request.status]
   if (request.status === "declined")
     return (
@@ -91,9 +93,15 @@ export function PerkAction({
           <Icon className="size-4" />
           {requestStatusLabels.declined}
         </span>
-        <Button className="h-10 sm:h-8" onClick={() => onOpen(perk)}>
-          Xin lại
-        </Button>
+        {locked ? (
+          <Button variant="outline" disabled className="h-10 sm:h-8">
+            Sắp mở
+          </Button>
+        ) : (
+          <Button className="h-10 sm:h-8" onClick={() => onOpen(perk)}>
+            {perk.status === "coming_soon" ? "Đăng ký trước" : "Xin lại"}
+          </Button>
+        )}
       </div>
     )
   return (
@@ -103,7 +111,7 @@ export function PerkAction({
       onClick={() => onOpen(perk)}
     >
       <Icon data-icon="inline-start" />
-      {requestStatusLabels[request.status]}
+      {requestStatusLabel(request)}
     </Button>
   )
 }

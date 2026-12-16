@@ -47,6 +47,12 @@ const (
 	RequestDeclined = "declined"
 )
 
+// The kinds of a request.
+const (
+	RequestKindRequest     = "request"
+	RequestKindPreregister = "preregister"
+)
+
 const (
 	maxNameRunes     = 120
 	maxDescRunes     = 500
@@ -71,6 +77,7 @@ type Perk struct {
 	Steps       []string
 	Featured    bool
 	Status      string
+	Preregister bool
 	SortOrder   int
 	CreatedAt   time.Time
 	// LogoUpdatedAt versions the logo's URL; nil without a logo.
@@ -88,6 +95,7 @@ type Input struct {
 	Steps       []string
 	Featured    bool
 	Status      string
+	Preregister bool
 	SortOrder   int
 }
 
@@ -121,6 +129,7 @@ type Request struct {
 	Requester Requester
 	Idea      *IdeaSummary
 	Purpose   string
+	Kind      string
 	Status    string
 	AdminNote string
 	CreatedAt time.Time
@@ -199,8 +208,8 @@ func Categories(perks []Perk) []string {
 func perkOf(r db.GetPerkRow) Perk {
 	return Perk{
 		ID: r.ID, Name: r.Name, Description: r.Description, Offer: r.Offer, Category: r.Category, Steps: r.Steps,
-		Featured: r.Featured, Status: r.Status, SortOrder: int(r.SortOrder), CreatedAt: r.CreatedAt,
-		LogoUpdatedAt: r.LogoUpdatedAt, PendingRequests: int(r.PendingRequests),
+		Featured: r.Featured, Status: r.Status, Preregister: r.Preregister, SortOrder: int(r.SortOrder),
+		CreatedAt: r.CreatedAt, LogoUpdatedAt: r.LogoUpdatedAt, PendingRequests: int(r.PendingRequests),
 	}
 }
 
@@ -286,7 +295,7 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, in Input) (Perk, err
 
 		n, err := q.UpdatePerk(ctx, db.UpdatePerkParams{
 			ID: id, Name: p.Name, Description: p.Description, Offer: p.Offer, Category: p.Category, Steps: p.Steps,
-			Featured: p.Featured, Status: p.Status, SortOrder: p.SortOrder,
+			Featured: p.Featured, Status: p.Status, Preregister: p.Preregister, SortOrder: p.SortOrder,
 		})
 		if err != nil {
 			return fmt.Errorf("changing the perk: %w", err)
@@ -442,18 +451,30 @@ func (s *Service) RequestPerk(ctx context.Context, perkID uuid.UUID, d Draft) (R
 	return out[0], nil
 }
 
-// keepRequest inserts the request in q's transaction while the perk is held
-// active; an account with the perk approved is refused.
+// keepRequest inserts the request in q's transaction while the perk accepts
+// requests (active, or coming_soon with preregister); an account with the perk
+// approved is refused.
 func (s *Service) keepRequest(
 	ctx context.Context, q *db.Queries, perkID, account uuid.UUID, ideaID uuid.NullUUID, purpose string,
 ) (uuid.UUID, error) {
 	p, err := q.LockPerk(ctx, perkID)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && p.Status != StatusActive) {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, ErrPerkNotFound
 	}
 
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("reading the perk: %w", err)
+	}
+
+	var kind string
+
+	switch {
+	case p.Status == StatusActive:
+		kind = RequestKindRequest
+	case p.Status == StatusComingSoon && p.Preregister:
+		kind = RequestKindPreregister
+	default:
+		return uuid.Nil, ErrPerkNotFound
 	}
 
 	if err := s.byNetwork.TakeFor(ctx); err != nil {
@@ -465,7 +486,7 @@ func (s *Service) keepRequest(
 	}
 
 	id, err := q.InsertRequest(ctx, db.InsertRequestParams{
-		PerkID: perkID, AccountID: account, IdeaID: ideaID, Purpose: purpose,
+		PerkID: perkID, AccountID: account, IdeaID: ideaID, Purpose: purpose, Kind: kind,
 	})
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" {
 		return uuid.Nil, ErrAlreadyPending
@@ -535,6 +556,7 @@ func (s *Service) Mine(ctx context.Context) ([]Request, error) {
 // RequestFilter is what admins list requests by.
 type RequestFilter struct {
 	Status string
+	Kind   string
 	PerkID *uuid.UUID
 }
 
@@ -547,6 +569,10 @@ func (s *Service) Requests(ctx context.Context, f RequestFilter) ([]Request, err
 	p := db.ListRequestsParams{}
 	if f.Status != "" {
 		p.Status = pgtype.Text{String: f.Status, Valid: true}
+	}
+
+	if f.Kind != "" {
+		p.Kind = pgtype.Text{String: f.Kind, Valid: true}
 	}
 
 	if f.PerkID != nil {
@@ -675,7 +701,7 @@ func (s *Service) assemble(ctx context.Context, rows []db.PerkRequest, withReque
 	for _, r := range rows {
 		req := Request{
 			ID: r.ID, Perk: byID[r.PerkID], Requester: Requester{AccountID: r.AccountID}, Purpose: r.Purpose,
-			Status: r.Status, AdminNote: r.AdminNote, CreatedAt: r.CreatedAt, DecidedAt: r.DecidedAt,
+			Kind: r.Kind, Status: r.Status, AdminNote: r.AdminNote, CreatedAt: r.CreatedAt, DecidedAt: r.DecidedAt,
 		}
 
 		if i, ok := ideas[r.IdeaID.UUID]; ok && r.IdeaID.Valid && !i.Hidden {
@@ -719,7 +745,8 @@ func (in Input) normalize() (db.InsertPerkParams, error) {
 	p := db.InsertPerkParams{
 		Name: strings.TrimSpace(in.Name), Description: strings.TrimSpace(in.Description),
 		Offer: strings.TrimSpace(in.Offer), Category: strings.TrimSpace(in.Category),
-		Featured: in.Featured, Status: in.Status, SortOrder: int32(in.SortOrder), //nolint:gosec // bounded by the API
+		Featured: in.Featured, Status: in.Status, Preregister: in.Preregister,
+		SortOrder: int32(in.SortOrder), //nolint:gosec // bounded by the API
 	}
 
 	if p.Status == "" {

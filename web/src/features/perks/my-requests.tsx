@@ -1,11 +1,12 @@
 import { Link } from "@tanstack/react-router"
 
 import type { PerkRequestBody } from "@/api/generated"
+import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { formatDate } from "@/features/challenges/deadline"
 import { cn } from "@/lib/utils"
 
-import { requestStatusLabels } from "./meta"
+import { requestStatusLabel } from "./meta"
 import { statusText } from "./perk-card"
 import { PerkLogo } from "./perk-logo"
 
@@ -21,10 +22,11 @@ export function MyRequests({ requests }: { requests: PerkRequestBody[] }) {
               <PerkLogo perk={r.perk} />
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                  <span className="font-medium">{r.perk.name}</span>
-                  <span className={cn("text-sm font-medium", statusText[r.status])}>
-                    {requestStatusLabels[r.status]}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{r.perk.name}</span>
+                    {r.kind === "preregister" && <Badge variant="outline">Đăng ký trước</Badge>}
+                  </div>
+                  <span className={cn("text-sm font-medium", statusText[r.status])}>{requestStatusLabel(r)}</span>
                 </div>
                 {r.perk.offer && <span className="text-muted-foreground">{r.perk.offer}</span>}
                 {r.idea && (

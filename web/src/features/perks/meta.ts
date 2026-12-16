@@ -47,3 +47,15 @@ export const requestStatusLabels: Record<RequestStatus, string> = {
   approved: "Đã duyệt",
   declined: "Bị từ chối",
 }
+
+export type RequestKind = PerkRequestBody["kind"]
+
+export const requestKindLabels: Record<RequestKind, string> = {
+  request: "Xin perk",
+  preregister: "Đăng ký trước",
+}
+
+export function requestStatusLabel(request: Pick<PerkRequestBody, "status" | "kind">): string {
+  if (request.status === "pending" && request.kind === "preregister") return "Đã đăng ký trước"
+  return requestStatusLabels[request.status]
+}

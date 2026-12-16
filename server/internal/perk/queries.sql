@@ -1,7 +1,7 @@
 -- name: ListPerks :many
 -- The featured perk first, then active perks before coming-soon ones, then by
 -- the admins' order and name.
-SELECT p.id, p.name, p.description, p.offer, p.category, p.steps, p.featured, p.status, p.sort_order, p.created_at,
+SELECT p.id, p.name, p.description, p.offer, p.category, p.steps, p.featured, p.status, p.preregister, p.sort_order, p.created_at,
        l.updated_at AS logo_updated_at,
        (SELECT count(*) FROM perk_requests r WHERE r.perk_id = p.id AND r.status = 'pending')::integer AS pending_requests
 FROM perk_perks p LEFT JOIN perk_logos l ON l.perk_id = p.id
@@ -11,7 +11,7 @@ ORDER BY p.featured DESC,
          p.sort_order, p.name, p.id;
 
 -- name: GetPerk :one
-SELECT p.id, p.name, p.description, p.offer, p.category, p.steps, p.featured, p.status, p.sort_order, p.created_at,
+SELECT p.id, p.name, p.description, p.offer, p.category, p.steps, p.featured, p.status, p.preregister, p.sort_order, p.created_at,
        l.updated_at AS logo_updated_at,
        (SELECT count(*) FROM perk_requests r WHERE r.perk_id = p.id AND r.status = 'pending')::integer AS pending_requests
 FROM perk_perks p LEFT JOIN perk_logos l ON l.perk_id = p.id
@@ -31,20 +31,20 @@ SELECT pg_advisory_xact_lock(hashtextextended('perk:featured', 0));
 UPDATE perk_perks SET featured = false, updated_at = now() WHERE featured AND id <> @id;
 
 -- name: InsertPerk :one
-INSERT INTO perk_perks (name, description, offer, category, steps, featured, status, sort_order)
-VALUES (@name, @description, @offer, @category, @steps, @featured, @status, @sort_order)
+INSERT INTO perk_perks (name, description, offer, category, steps, featured, status, preregister, sort_order)
+VALUES (@name, @description, @offer, @category, @steps, @featured, @status, @preregister, @sort_order)
 RETURNING id;
 
 -- name: UpdatePerk :execrows
 UPDATE perk_perks
 SET name = @name, description = @description, offer = @offer, category = @category, steps = @steps,
-    featured = @featured, status = @status, sort_order = @sort_order, updated_at = now()
+    featured = @featured, status = @status, preregister = @preregister, sort_order = @sort_order, updated_at = now()
 WHERE id = @id;
 
 -- name: LockPerk :one
 -- Holds the perk until the transaction ends, so it is not archived or
 -- deleted while a request for it is kept.
-SELECT name, status FROM perk_perks WHERE id = @id FOR SHARE;
+SELECT name, status, preregister FROM perk_perks WHERE id = @id FOR SHARE;
 
 -- name: LockPerkForDelete :one
 SELECT name FROM perk_perks WHERE id = @id FOR UPDATE;
@@ -64,8 +64,8 @@ ON CONFLICT (perk_id) DO UPDATE SET content_type = EXCLUDED.content_type, data =
 SELECT content_type, data FROM perk_logos WHERE perk_id = @perk_id;
 
 -- name: InsertRequest :one
-INSERT INTO perk_requests (perk_id, account_id, idea_id, purpose)
-VALUES (@perk_id, @account_id, @idea_id, @purpose)
+INSERT INTO perk_requests (perk_id, account_id, idea_id, purpose, kind)
+VALUES (@perk_id, @account_id, @idea_id, @purpose, @kind)
 RETURNING id;
 
 -- name: HasApprovedRequest :one
@@ -74,21 +74,22 @@ SELECT EXISTS (
 );
 
 -- name: GetRequest :one
-SELECT id, perk_id, account_id, idea_id, purpose, status, admin_note, decided_by, decided_at, created_at
+SELECT id, perk_id, account_id, idea_id, purpose, status, admin_note, decided_by, decided_at, created_at, kind
 FROM perk_requests WHERE id = @id;
 
 -- name: ListRequestsOfAccount :many
-SELECT id, perk_id, account_id, idea_id, purpose, status, admin_note, decided_by, decided_at, created_at
+SELECT id, perk_id, account_id, idea_id, purpose, status, admin_note, decided_by, decided_at, created_at, kind
 FROM perk_requests WHERE account_id = @account_id
 ORDER BY created_at DESC, id DESC
 LIMIT 200;
 
 -- name: ListRequests :many
 -- The pending first, then the latest.
-SELECT id, perk_id, account_id, idea_id, purpose, status, admin_note, decided_by, decided_at, created_at
+SELECT id, perk_id, account_id, idea_id, purpose, status, admin_note, decided_by, decided_at, created_at, kind
 FROM perk_requests
 WHERE (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)
   AND (sqlc.narg(perk_id)::uuid IS NULL OR perk_id = sqlc.narg(perk_id)::uuid)
+  AND (sqlc.narg(kind)::text IS NULL OR kind = sqlc.narg(kind)::text)
 ORDER BY status <> 'pending', created_at DESC, id DESC
 LIMIT 500;
 
