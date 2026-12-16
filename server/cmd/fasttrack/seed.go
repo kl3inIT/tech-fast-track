@@ -123,6 +123,10 @@ var samplePerks = []samplePerk{
 // seedPerks adds the sample perks when there are none, so a database
 // seeded before perks existed gains them too.
 func seedPerks(ctx context.Context, tx pgx.Tx) (int, error) {
+	if err := perk.LockFeatured(ctx, tx); err != nil {
+		return 0, err
+	}
+
 	var exists bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM perk_perks)`).Scan(&exists); err != nil {
 		return 0, err
