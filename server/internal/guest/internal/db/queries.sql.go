@@ -11,6 +11,36 @@ import (
 	"github.com/google/uuid"
 )
 
+const ensureAccountNickname = `-- name: EnsureAccountNickname :one
+INSERT INTO guest_account_nicknames (account_id, nickname)
+VALUES ($1, $2)
+ON CONFLICT (account_id) DO UPDATE SET account_id = EXCLUDED.account_id
+RETURNING nickname
+`
+
+type EnsureAccountNicknameParams struct {
+	AccountID uuid.UUID
+	Nickname  string
+}
+
+func (q *Queries) EnsureAccountNickname(ctx context.Context, arg EnsureAccountNicknameParams) (string, error) {
+	row := q.db.QueryRow(ctx, ensureAccountNickname, arg.AccountID, arg.Nickname)
+	var nickname string
+	err := row.Scan(&nickname)
+	return nickname, err
+}
+
+const getAccountNickname = `-- name: GetAccountNickname :one
+SELECT nickname FROM guest_account_nicknames WHERE account_id = $1
+`
+
+func (q *Queries) GetAccountNickname(ctx context.Context, accountID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getAccountNickname, accountID)
+	var nickname string
+	err := row.Scan(&nickname)
+	return nickname, err
+}
+
 const getGuest = `-- name: GetGuest :one
 SELECT id, nickname FROM guest_guests WHERE id = $1
 `
@@ -41,6 +71,25 @@ func (q *Queries) InsertGuest(ctx context.Context, nickname string) (InsertGuest
 	var i InsertGuestRow
 	err := row.Scan(&i.ID, &i.Nickname)
 	return i, err
+}
+
+const setAccountNickname = `-- name: SetAccountNickname :one
+INSERT INTO guest_account_nicknames (account_id, nickname)
+VALUES ($1, $2)
+ON CONFLICT (account_id) DO UPDATE SET nickname = EXCLUDED.nickname, updated_at = now()
+RETURNING nickname
+`
+
+type SetAccountNicknameParams struct {
+	AccountID uuid.UUID
+	Nickname  string
+}
+
+func (q *Queries) SetAccountNickname(ctx context.Context, arg SetAccountNicknameParams) (string, error) {
+	row := q.db.QueryRow(ctx, setAccountNickname, arg.AccountID, arg.Nickname)
+	var nickname string
+	err := row.Scan(&nickname)
+	return nickname, err
 }
 
 const setNickname = `-- name: SetNickname :one

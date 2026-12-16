@@ -5,6 +5,8 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/kl3inIT/tech-fast-track/server/internal/platform"
 )
 
 type guestBody struct {
@@ -26,38 +28,40 @@ type setNicknameInput struct {
 // RegisterOperations adds the module's operations to api.
 func RegisterOperations(api huma.API, s *Service) {
 	tags := []string{"Guests"}
+	maybe := platform.MaybeSignedIn()
 
 	huma.Register(api, huma.Operation{
 		OperationID: "getGuest", Method: http.MethodGet, Path: "/guest",
-		Summary: "This browser's guest nickname, if it has one", Tags: tags,
+		Summary: "This browser's guest nickname, or the signed-in account's anonymous nickname, if set",
+		Tags:    tags, Security: maybe,
 	}, func(ctx context.Context, _ *struct{}) (*guestOutput, error) {
-		g, ok, err := s.Current(ctx)
+		nickname, ok, err := s.CurrentNickname(ctx)
 		if err != nil {
 			return nil, err
 		}
 
-		return &guestOutput{Body: guestBody{Exists: ok, Nickname: g.Nickname}}, nil
+		return &guestOutput{Body: guestBody{Exists: ok, Nickname: nickname}}, nil
 	})
 
 	huma.Register(api, huma.Operation{
 		OperationID: "ensureGuest", Method: http.MethodPost, Path: "/guest",
-		Summary:     "Give this browser a guest nickname, or return the one it has",
-		Description: "Sets the signed, httpOnly guest cookie on the first call. Every write makes the guest the same way.",
-		Tags:        tags,
+		Summary:     "Give this browser or signed-in account an anonymous nickname, or return the one it has",
+		Description: "Sets the signed, httpOnly guest cookie on the first call when not signed in; signed-in accounts keep their anonymous nickname per account.",
+		Tags:        tags, Security: maybe,
 	}, func(ctx context.Context, _ *struct{}) (*guestOutput, error) {
-		g, cookies, err := s.Ensure(ctx)
+		nickname, cookies, err := s.EnsureNickname(ctx)
 		if err != nil {
 			return nil, err
 		}
 
-		return &guestOutput{SetCookie: cookies, Body: guestBody{Exists: true, Nickname: g.Nickname}}, nil
+		return &guestOutput{SetCookie: cookies, Body: guestBody{Exists: true, Nickname: nickname}}, nil
 	})
 
 	huma.Register(api, huma.Operation{
 		OperationID: "rerollGuest", Method: http.MethodPost, Path: "/guest/reroll",
-		Summary:     "Give this browser another nickname",
+		Summary:     "Give this browser or signed-in account another anonymous nickname",
 		Description: "Posts written before keep the nickname they were written under.",
-		Tags:        tags,
+		Tags:        tags, Security: maybe,
 	}, func(ctx context.Context, _ *struct{}) (*guestOutput, error) {
 		g, cookies, err := s.Reroll(ctx)
 		if err != nil {
@@ -69,9 +73,9 @@ func RegisterOperations(api huma.API, s *Service) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "setGuestNickname", Method: http.MethodPut, Path: "/guest/nickname",
-		Summary:     "Set this browser's guest display name",
+		Summary:     "Set this browser's guest or signed-in account's anonymous display name",
 		Description: "2 to 40 characters once trimmed, filtered like posts, and refusing reserved or member names. Earlier posts keep their name.",
-		Tags:        tags,
+		Tags:        tags, Security: maybe,
 	}, func(ctx context.Context, in *setNicknameInput) (*guestOutput, error) {
 		g, cookies, err := s.SetNickname(ctx, in.Body.Nickname)
 		if err != nil {

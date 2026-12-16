@@ -442,11 +442,12 @@ type Draft struct {
 }
 
 // writer is who writes: the browser's guest, made on its first write, and
-// the account when signed in.
+// the account when signed in, with the nickname used when posting anonymously.
 type writer struct {
-	guest   guest.Guest
-	account *uuid.UUID
-	cookies []http.Cookie
+	guest    guest.Guest
+	account  *uuid.UUID
+	nickname string
+	cookies  []http.Cookie
 }
 
 func (s *Service) writerOf(ctx context.Context) (writer, error) {
@@ -455,9 +456,16 @@ func (s *Service) writerOf(ctx context.Context) (writer, error) {
 		return writer{}, err
 	}
 
-	w := writer{guest: g, cookies: cookies}
+	w := writer{guest: g, nickname: g.Nickname, cookies: cookies}
 	if c, ok := platform.CallerFrom(ctx); ok {
 		w.account = &c.AccountID
+
+		nick, _, err := s.guests.EnsureNickname(ctx)
+		if err != nil {
+			return writer{}, err
+		}
+
+		w.nickname = nick
 	}
 
 	return w, nil
@@ -493,7 +501,7 @@ func (s *Service) Create(ctx context.Context, d Draft) (Idea, []http.Cookie, err
 	id, err := s.queries.InsertIdea(ctx, db.InsertIdeaParams{
 		Title: d.Title, Description: d.Description, ChallengeID: nullable(d.ChallengeID), Needs: needsJSON,
 		AuthorAccountID: nullable(w.account), AuthorGuestID: w.guest.ID,
-		Anonymous: d.Anonymous || w.account == nil, AuthorNickname: w.guest.Nickname,
+		Anonymous: d.Anonymous || w.account == nil, AuthorNickname: w.nickname,
 	})
 	if err != nil {
 		return Idea{}, nil, fmt.Errorf("posting the idea: %w", err)

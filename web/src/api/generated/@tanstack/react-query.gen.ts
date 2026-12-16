@@ -756,7 +756,7 @@ export const reportCommentMutation = (options?: Partial<Options<ReportCommentDat
 export const getGuestQueryKey = (options?: Options<GetGuestData>) => createQueryKey('getGuest', options);
 
 /**
- * This browser's guest nickname, if it has one
+ * This browser's guest nickname, or the signed-in account's anonymous nickname, if set
  */
 export const getGuestOptions = (options?: Options<GetGuestData>) => queryOptions<GetGuestResponse, GetGuestError, GetGuestResponse, ReturnType<typeof getGuestQueryKey>>({
   queryFn: async ({ queryKey, signal }) => {
@@ -772,9 +772,9 @@ export const getGuestOptions = (options?: Options<GetGuestData>) => queryOptions
 });
 
 /**
- * Give this browser a guest nickname, or return the one it has
+ * Give this browser or signed-in account an anonymous nickname, or return the one it has
  *
- * Sets the signed, httpOnly guest cookie on the first call. Every write makes the guest the same way.
+ * Sets the signed, httpOnly guest cookie on the first call when not signed in; signed-in accounts keep their anonymous nickname per account.
  */
 export const ensureGuestMutation = (options?: Partial<Options<EnsureGuestData>>): UseMutationOptions<EnsureGuestResponse, EnsureGuestError, Options<EnsureGuestData>> => {
   const mutationOptions: UseMutationOptions<EnsureGuestResponse, EnsureGuestError, Options<EnsureGuestData>> = {
@@ -791,7 +791,7 @@ export const ensureGuestMutation = (options?: Partial<Options<EnsureGuestData>>)
 };
 
 /**
- * Set this browser's guest display name
+ * Set this browser's guest or signed-in account's anonymous display name
  *
  * 2 to 40 characters once trimmed, filtered like posts, and refusing reserved or member names. Earlier posts keep their name.
  */
@@ -810,7 +810,7 @@ export const setGuestNicknameMutation = (options?: Partial<Options<SetGuestNickn
 };
 
 /**
- * Give this browser another nickname
+ * Give this browser or signed-in account another anonymous nickname
  *
  * Posts written before keep the nickname they were written under.
  */

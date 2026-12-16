@@ -144,10 +144,76 @@ func (s *Service) Ensure(ctx context.Context) (Guest, []http.Cookie, error) {
 	return Guest(row), []http.Cookie{s.cookie(row.ID)}, nil
 }
 
-// Reroll gives the browser's guest another nickname, making the guest first
-// when it has none. Posts written before keep the nickname they were written
-// under.
+// CurrentNickname returns the anonymous nickname of the signed-in account, or
+// the browser's guest when not signed in.
+func (s *Service) CurrentNickname(ctx context.Context) (string, bool, error) {
+	if c, ok := platform.CallerFrom(ctx); ok {
+		name, err := s.queries.GetAccountNickname(ctx, c.AccountID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", false, nil
+		}
+
+		if err != nil {
+			return "", false, fmt.Errorf("reading the account nickname: %w", err)
+		}
+
+		return name, true, nil
+	}
+
+	g, ok, err := s.Current(ctx)
+
+	return g.Nickname, ok, err
+}
+
+// EnsureNickname returns the anonymous nickname of the signed-in account
+// (creating one if it has none, without touching the browser's guest cookie),
+// or ensures the browser's guest when not signed in.
+func (s *Service) EnsureNickname(ctx context.Context) (string, []http.Cookie, error) {
+	if c, ok := platform.CallerFrom(ctx); ok {
+		name, err := s.queries.GetAccountNickname(ctx, c.AccountID)
+		if err == nil {
+			return name, nil, nil
+		}
+
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return "", nil, fmt.Errorf("reading the account nickname: %w", err)
+		}
+
+		name, err = s.queries.EnsureAccountNickname(ctx, db.EnsureAccountNicknameParams{
+			AccountID: c.AccountID, Nickname: newNickname(""),
+		})
+		if err != nil {
+			return "", nil, fmt.Errorf("making an account nickname: %w", err)
+		}
+
+		return name, nil, nil
+	}
+
+	g, cookies, err := s.Ensure(ctx)
+
+	return g.Nickname, cookies, err
+}
+
+// Reroll gives the signed-in account (or the browser's guest when not signed
+// in) another animal nickname, making it first when it has none. Posts written
+// before keep the nickname they were written under.
 func (s *Service) Reroll(ctx context.Context) (Guest, []http.Cookie, error) {
+	if c, ok := platform.CallerFrom(ctx); ok {
+		current, err := s.queries.GetAccountNickname(ctx, c.AccountID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return Guest{}, nil, fmt.Errorf("reading the account nickname: %w", err)
+		}
+
+		name, err := s.queries.SetAccountNickname(ctx, db.SetAccountNicknameParams{
+			AccountID: c.AccountID, Nickname: newNickname(current),
+		})
+		if err != nil {
+			return Guest{}, nil, fmt.Errorf("rerolling the account nickname: %w", err)
+		}
+
+		return Guest{Nickname: name}, nil, nil
+	}
+
 	g, cookies, err := s.Ensure(ctx)
 	if err != nil {
 		return Guest{}, nil, err
@@ -161,40 +227,25 @@ func (s *Service) Reroll(ctx context.Context) (Guest, []http.Cookie, error) {
 	return Guest(row), cookies, nil
 }
 
-// SetNickname gives the browser's guest a name it chose (2 to 40 characters
-// after trimming, passing the content filter, not reserved and not matching
-// any signed-in member's display name). Earlier posts keep the name they were
-// written under.
+// SetNickname gives the signed-in account (or the browser's guest when not
+// signed in) a name it chose (2 to 40 characters after trimming, passing the
+// content filter, not reserved and not matching any signed-in member's display
+// name). Earlier posts keep the name they were written under.
 func (s *Service) SetNickname(ctx context.Context, raw string) (Guest, []http.Cookie, error) {
-	name := strings.TrimSpace(stripFormat(raw))
-	n := utf8.RuneCountInString(name)
-
-	if !utf8.ValidString(name) || n < minNicknameRunes || n > maxNicknameRunes || strings.ContainsFunc(name, unicode.IsControl) {
-		return Guest{}, nil, ErrNicknameInvalid
-	}
-
-	if err := s.checkContent(name); err != nil {
-		return Guest{}, nil, err
-	}
-
-	folded := foldName(name)
-	if _, reserved := reservedNames[folded]; reserved {
-		return Guest{}, nil, ErrNicknameReserved
-	}
-
-	if err := s.takeLimit(ctx); err != nil {
-		return Guest{}, nil, err
-	}
-
-	existing, err := s.displayNames(ctx)
+	name, err := s.validateNickname(ctx, raw)
 	if err != nil {
-		return Guest{}, nil, fmt.Errorf("checking member names: %w", err)
+		return Guest{}, nil, err
 	}
 
-	for _, memberName := range existing {
-		if foldName(memberName) == folded {
-			return Guest{}, nil, ErrNicknameTaken
+	if c, ok := platform.CallerFrom(ctx); ok {
+		saved, err := s.queries.SetAccountNickname(ctx, db.SetAccountNicknameParams{
+			AccountID: c.AccountID, Nickname: name,
+		})
+		if err != nil {
+			return Guest{}, nil, fmt.Errorf("saving the account nickname: %w", err)
 		}
+
+		return Guest{Nickname: saved}, nil, nil
 	}
 
 	g, cookies, err := s.Ensure(ctx)
@@ -208,6 +259,41 @@ func (s *Service) SetNickname(ctx context.Context, raw string) (Guest, []http.Co
 	}
 
 	return Guest(row), cookies, nil
+}
+
+func (s *Service) validateNickname(ctx context.Context, raw string) (string, error) {
+	name := strings.TrimSpace(stripFormat(raw))
+	n := utf8.RuneCountInString(name)
+
+	if !utf8.ValidString(name) || n < minNicknameRunes || n > maxNicknameRunes || strings.ContainsFunc(name, unicode.IsControl) {
+		return "", ErrNicknameInvalid
+	}
+
+	if err := s.checkContent(name); err != nil {
+		return "", err
+	}
+
+	folded := foldName(name)
+	if _, reserved := reservedNames[folded]; reserved {
+		return "", ErrNicknameReserved
+	}
+
+	if err := s.takeLimit(ctx); err != nil {
+		return "", err
+	}
+
+	existing, err := s.displayNames(ctx)
+	if err != nil {
+		return "", fmt.Errorf("checking member names: %w", err)
+	}
+
+	for _, memberName := range existing {
+		if foldName(memberName) == folded {
+			return "", ErrNicknameTaken
+		}
+	}
+
+	return name, nil
 }
 
 // cookie carries the guest's id and its HMAC: the page's script cannot read

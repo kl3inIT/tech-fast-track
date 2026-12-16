@@ -61,8 +61,9 @@ type commentResp struct {
 	Hidden   bool          `json:"hidden"`
 	Replies  []commentResp `json:"replies"`
 	Author   struct {
-		Kind string `json:"kind"`
-		Name string `json:"name"`
+		Kind  string `json:"kind"`
+		Name  string `json:"name"`
+		Guest bool   `json:"guest"`
 	} `json:"author"`
 }
 
@@ -694,7 +695,7 @@ func checkGuestSetNickname(t *testing.T, svc service) {
 	}
 
 	// Admin still sees the post as a guest with no account to reveal.
-	adminAuth := bearer(signIn(t, svc, adminEmail).Token)
+	adminAuth := newAdmin(t, svc, "guest.nickname.admin@example.com")
 	p := send(t, http.MethodPost, svc.api+"/admin/ideas/"+after.ID+"/author-reveals", adminAuth, map[string]any{
 		keyReason: reasonCheck,
 	}).problem(t, http.StatusConflict)
@@ -770,6 +771,177 @@ func checkGuestNicknameRefusals(t *testing.T, svc service, jar http.Header) {
 
 func nicknameBody(name string) map[string]any {
 	return map[string]any{kindNickname: name}
+}
+
+// checkMemberAnonymousNickname: a signed-in member's anonymous name is kept per
+// account across browsers, never takes a browser's guest cookie name, applies
+// the same validation rules as a guest, preserves earlier posts' names, carries
+// no guest flag, and remains revealable by admins.
+func checkMemberAnonymousNickname(t *testing.T, svc service) {
+	t.Helper()
+
+	type guestResp struct {
+		Exists   bool   `json:"exists"`
+		Nickname string `json:"nickname"`
+	}
+
+	const guestBrowserName = "Khách Trình Duyệt"
+
+	// Browser 1 first writes as a guest with a custom guest name.
+	first := send(t, http.MethodPost, svc.api+"/guest", nil, nil)
+	guestJar := cookieHeader(t, first)
+	guestJar.Set(forwardedFor, "203.0.113.81")
+
+	var g guestResp
+
+	send(t, http.MethodPut, svc.api+"/guest/nickname", guestJar, nicknameBody(guestBrowserName)).
+		decode(t, http.StatusOK, &g)
+
+	// Sign in as a member on browser 1 (carrying the guest cookie) and browser 2 (no guest cookie).
+	email := "anon.member." + token() + "@example.com"
+	memberTok := signIn(t, svc, email).Token
+	browser1 := bearer(memberTok)
+	browser1.Set("Cookie", guestJar.Get("Cookie"))
+	browser1.Set(forwardedFor, "203.0.113.82")
+
+	browser2 := bearer(memberTok)
+	browser2.Set(forwardedFor, "203.0.113.83")
+
+	send(t, http.MethodPut, svc.api+"/accounts/me", browser1, profileBody("Lê Minh Quân", "Nhóm Sản phẩm")).
+		decode(t, http.StatusOK, &struct{}{})
+
+	// Before setting or posting anonymously, GET /guest for the member must not return the browser's guest name.
+	send(t, http.MethodGet, svc.api+"/guest", browser1, nil).decode(t, http.StatusOK, &g)
+
+	if g.Exists || g.Nickname != "" {
+		t.Errorf("new member GET /guest with guest cookie: %+v, want empty", g)
+	}
+
+	// Posting anonymously on browser 1 assigns a per-account animal nickname, never the browser's guest name.
+	earlier := postIdea(t, svc, browser1, map[string]any{keyTitle: "Ẩn danh lần đầu " + token(), keyAnonymous: true})
+	if earlier.Author.Kind != kindNickname || earlier.Author.Guest || earlier.Author.Name == guestBrowserName {
+		t.Errorf("member anonymous post author = %+v, want non-guest nickname != %q", earlier.Author, guestBrowserName)
+	}
+
+	firstName := earlier.Author.Name
+
+	// A second browser of the same account sees the same anonymous nickname and can reroll it.
+	send(t, http.MethodGet, svc.api+"/guest", browser2, nil).decode(t, http.StatusOK, &g)
+
+	if !g.Exists || g.Nickname != firstName {
+		t.Errorf("second browser GET /guest: %+v, want %q", g, firstName)
+	}
+
+	send(t, http.MethodPost, svc.api+"/guest/reroll", browser2, nil).decode(t, http.StatusOK, &g)
+
+	if !g.Exists || g.Nickname == firstName {
+		t.Errorf("member reroll: %+v, want different from %q", g, firstName)
+	}
+
+	rerolled := g.Nickname
+
+	send(t, http.MethodGet, svc.api+"/guest", browser1, nil).decode(t, http.StatusOK, &g)
+
+	if g.Nickname != rerolled {
+		t.Errorf("browser 1 after browser 2 reroll: %q, want %q", g.Nickname, rerolled)
+	}
+
+	checkMemberCustomAnonymousPost(t, svc, email, browser1, browser2, guestJar, guestBrowserName, earlier.ID, firstName)
+}
+
+func checkMemberCustomAnonymousPost(
+	t *testing.T, svc service, email string, browser1, browser2, guestJar http.Header,
+	guestBrowserName, earlierID, firstName string,
+) {
+	t.Helper()
+
+	const customName = "Bút Danh Ẩn"
+
+	var g struct {
+		Exists   bool   `json:"exists"`
+		Nickname string `json:"nickname"`
+	}
+
+	// Setting a custom anonymous name trims, saves per account, and is used on new anonymous posts and comments.
+	send(t, http.MethodPut, svc.api+"/guest/nickname", browser1, nicknameBody("  "+customName+"  ")).
+		decode(t, http.StatusOK, &g)
+
+	if !g.Exists || g.Nickname != customName {
+		t.Fatalf("member set nickname: %+v, want %s", g, customName)
+	}
+
+	send(t, http.MethodGet, svc.api+"/guest", browser2, nil).decode(t, http.StatusOK, &g)
+
+	if g.Nickname != customName {
+		t.Errorf("browser 2 after custom name: %q, want %s", g.Nickname, customName)
+	}
+
+	after := postIdea(t, svc, browser2, map[string]any{keyTitle: "Ẩn danh tên tự đặt " + token(), keyAnonymous: true})
+	if after.Author.Kind != kindNickname || after.Author.Name != customName || after.Author.Guest {
+		t.Errorf("member custom anonymous post author = %+v, want non-guest %s", after.Author, customName)
+	}
+
+	var anonComment commentResp
+
+	send(t, http.MethodPost, svc.api+"/ideas/"+after.ID+"/comments", browser2, map[string]any{
+		keyBody: "Bình luận ẩn danh", keyAnonymous: true,
+	}).decode(t, http.StatusCreated, &anonComment)
+
+	if anonComment.Author.Kind != kindNickname || anonComment.Author.Name != customName || anonComment.Author.Guest {
+		t.Errorf("member anonymous comment author = %+v, want non-guest %s", anonComment.Author, customName)
+	}
+
+	// Earlier post keeps the name it was written under.
+	var readEarlier ideaResp
+
+	send(t, http.MethodGet, svc.api+"/ideas/"+earlierID, browser2, nil).decode(t, http.StatusOK, &readEarlier)
+
+	if readEarlier.Author.Name != firstName {
+		t.Errorf("earlier post now shows %q, want %q", readEarlier.Author.Name, firstName)
+	}
+
+	checkMemberAnonymousRevealAndRefusals(t, svc, email, after.ID, browser1, guestJar, guestBrowserName)
+}
+
+func checkMemberAnonymousRevealAndRefusals(
+	t *testing.T, svc service, email, ideaID string, browser1, guestJar http.Header, guestBrowserName string,
+) {
+	t.Helper()
+
+	var g struct {
+		Exists   bool   `json:"exists"`
+		Nickname string `json:"nickname"`
+	}
+
+	// Admin still reveals the real account behind the anonymous post.
+	var revealed struct {
+		Email       string `json:"email"`
+		DisplayName string `json:"displayName"`
+	}
+
+	adminAuth := newAdmin(t, svc, "member.anon.admin@example.com")
+	send(t, http.MethodPost, svc.api+"/admin/ideas/"+ideaID+"/author-reveals", adminAuth, map[string]any{
+		keyReason: reasonCheck,
+	}).decode(t, http.StatusOK, &revealed)
+
+	if revealed.Email != email || revealed.DisplayName != "Lê Minh Quân" {
+		t.Errorf("revealed author = %+v, want %s / Lê Minh Quân", revealed, email)
+	}
+
+	// Browser 1's guest cookie still has its own guest nickname when signed out.
+	send(t, http.MethodGet, svc.api+"/guest", guestJar, nil).decode(t, http.StatusOK, &g)
+
+	if g.Nickname != guestBrowserName {
+		t.Errorf("browser guest cookie after member changes: %q, want %s", g.Nickname, guestBrowserName)
+	}
+
+	// Same validation rules apply: filtered, reserved, taken (including own display_name), 1- and 41-char refused.
+	checkGuestNicknameRefusals(t, svc, browser1)
+
+	if p := send(t, http.MethodPut, svc.api+"/guest/nickname", browser1, nicknameBody("  le   minh  quan  ")).
+		problem(t, http.StatusConflict); p.Code != "GUEST_NICKNAME_TAKEN" {
+		t.Errorf("own display name as anonymous nickname: got %q, want GUEST_NICKNAME_TAKEN", p.Code)
+	}
 }
 
 // checkIdeaLimitPerNetwork: one network posting more ideas than its limit

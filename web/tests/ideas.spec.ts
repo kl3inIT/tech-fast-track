@@ -458,6 +458,56 @@ test("a fresh guest sees the guest helper line in the comment box", async ({ pag
   await expect(page.getByText("Bạn chưa đăng nhập: bình luận hiện dưới tên khách.")).toBeVisible()
 })
 
+test("a signed-in member chooses an anonymous display name and posts without the Khách badge", async ({
+  page,
+}, info) => {
+  const email = `bao.${info.project.name}.${Date.now().toString(36)}@example.com`
+  await signInByApi(page.request, email)
+  const profile = await page.request.put("/api/accounts/me", {
+    data: { displayName: "Phạm Gia Bảo", team: "Nhóm Sản phẩm" },
+  })
+  expect(profile.ok(), await profile.text()).toBe(true)
+  await page.goto("/")
+
+  const composer = page.getByTestId("composer")
+  await openComposer(page)
+  await composer.getByRole("checkbox", { name: "Đăng ẩn danh" }).click()
+
+  await expect(composer.getByText(/Bạn đang là /)).toBeVisible()
+  await expect(composer.getByRole("button", { name: "Đổi tên khác" })).toBeVisible()
+  await expect(composer.getByRole("button", { name: "Tự đặt tên" })).toBeVisible()
+  await expect(composer.getByText("Bài sẽ hiện dưới tên này.")).toBeVisible()
+  await shot(page, info, "composer-member-anon-ticked", false)
+
+  await composer.getByRole("button", { name: "Tự đặt tên" }).click()
+  const nameInput = composer.getByRole("textbox", { name: "Tên hiển thị của bạn" })
+  await expect(nameInput).toBeVisible()
+  await expect(composer.getByRole("button", { name: "Lưu", exact: true })).toBeVisible()
+  await shot(page, info, "composer-member-anon-input-open", false)
+
+  await nameInput.fill("Quản trị")
+  await composer.getByRole("button", { name: "Lưu", exact: true }).click()
+  await expect(composer.getByRole("alert")).toHaveText("Tên này dành cho hệ thống. Bạn chọn tên khác nhé.")
+  await shot(page, info, "composer-member-anon-error", false)
+
+  await nameInput.fill("Hải Âu Biển")
+  await composer.getByRole("button", { name: "Lưu", exact: true }).click()
+  await expect(composer.getByText(/Bạn đang là Hải Âu Biển/)).toBeVisible()
+
+  const title = unique(info, "Ý tưởng ẩn danh có tên tự đặt")
+  await page.getByRole("textbox", { name: "Tên ý tưởng, ngắn gọn" }).fill(title)
+  await composer.getByRole("button", { name: "Đăng", exact: true }).click()
+  await expect(page.getByText("Đã đăng ý tưởng")).toBeVisible()
+  await page.getByRole("button", { name: "Xem", exact: true }).click()
+
+  const detail = page.getByTestId("idea-detail")
+  await expect(detail.getByRole("heading", { name: title })).toBeVisible()
+  await expect(detail.getByText("Hải Âu Biển").first()).toBeVisible()
+  await expect(detail).not.toContainText("Phạm Gia Bảo")
+  await expect(detail.getByText("Khách", { exact: true })).toHaveCount(0)
+  await shot(page, info, "member-anon-custom-name-post")
+})
+
 // keepVideo copies the page's recording under test-results/videos, for the pull request.
 async function keepVideo(page: Page, info: TestInfo, name: string) {
   const video = page.video()
