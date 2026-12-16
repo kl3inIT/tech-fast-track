@@ -229,9 +229,9 @@ export type FacetsBody = {
 export type GetIdeaStatsResponse = {
   ideas: number;
   /**
-   * People who want to join at least one idea
+   * People who posted at least one visible idea, guests included
    */
-  joined: number;
+  participants: number;
   upvotes: number;
 };
 

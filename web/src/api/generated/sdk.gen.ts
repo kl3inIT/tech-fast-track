@@ -636,7 +636,7 @@ export const createIdea = <ThrowOnError extends boolean = true>(options: Options
 export const listSimilarIdeas = <ThrowOnError extends boolean = true>(options?: Options<ListSimilarIdeasData, ThrowOnError>): RequestResult<ListSimilarIdeasResponses, ListSimilarIdeasErrors, ThrowOnError> => (options?.client ?? client).get<ListSimilarIdeasResponses, ListSimilarIdeasErrors, ThrowOnError>({ url: '/ideas/similar', ...options });
 
 /**
- * The headline numbers: ideas, upvotes, people who joined one
+ * The headline numbers: ideas, upvotes, people who posted one
  */
 export const getIdeaStats = <ThrowOnError extends boolean = true>(options?: Options<GetIdeaStatsData, ThrowOnError>): RequestResult<GetIdeaStatsResponses, GetIdeaStatsErrors, ThrowOnError> => (options?.client ?? client).get<GetIdeaStatsResponses, GetIdeaStatsErrors, ThrowOnError>({ url: '/ideas/stats', ...options });
 

@@ -53,7 +53,7 @@ function HeadlineNumbers() {
   const items = [
     { label: "ý tưởng", value: stats.data?.ideas },
     { label: "lượt upvote", value: stats.data?.upvotes },
-    { label: "người tham gia", value: stats.data?.joined },
+    { label: "người tham gia", value: stats.data?.participants },
   ]
   return (
     <dl

@@ -63,8 +63,8 @@ func TestStatsCountsPeopleWhoPostedAnIdea(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if st.Joined != 3 {
-		t.Errorf("participants = %d, want 3 (guest A, account X, account Y)", st.Joined)
+	if st.Participants != 3 {
+		t.Errorf("participants = %d, want 3 (guest A, account X, account Y)", st.Participants)
 	}
 
 	if st.Ideas != 7 {

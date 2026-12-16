@@ -426,19 +426,19 @@ func (s *Service) voted(ctx context.Context, v viewer, ids []uuid.UUID) (map[uui
 
 // Stats are the headline numbers.
 type Stats struct {
-	Ideas   int
-	Upvotes int
-	Joined  int
+	Ideas        int
+	Upvotes      int
+	Participants int
 }
 
-// Stats counts the visible ideas, their upvotes and the people who joined one.
+// Stats counts the visible ideas, their upvotes and the people who posted one.
 func (s *Service) Stats(ctx context.Context) (Stats, error) {
 	r, err := s.queries.Stats(ctx)
 	if err != nil {
 		return Stats{}, fmt.Errorf("counting: %w", err)
 	}
 
-	return Stats{Ideas: int(r.Ideas), Upvotes: int(r.Upvotes), Joined: int(r.Joined)}, nil
+	return Stats{Ideas: int(r.Ideas), Upvotes: int(r.Upvotes), Participants: int(r.Participants)}, nil
 }
 
 // Similar is a visible idea whose title is close to a draft's.
