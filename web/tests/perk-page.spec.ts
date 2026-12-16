@@ -254,6 +254,142 @@ test("a perk's page shows an admin's edit when the admin comes back to it in the
   await expect(page.getByText("Hai buổi cố vấn với người làm sản phẩm.")).toBeVisible()
 })
 
+test("the perk page side panel shows its heading, why line, xl button and review note per state", async ({
+  page,
+  browser,
+}, info) => {
+  test.slow()
+  const tok = `${info.project.name === "phone" ? "P" : "D"}${Date.now().toString(36)}`
+  const adminEmail = `e2e.perk.panel.${info.project.name}@example.com`
+  grantAdmin(adminEmail)
+  await signInByApi(page.request, adminEmail)
+
+  const createPerk = async (data: Record<string, unknown>) => {
+    const res = await page.request.post("/api/admin/perks", { data })
+    expect(res.status(), await res.text()).toBe(201)
+    return (await res.json()) as { id: string }
+  }
+
+  const soonOpen = await createPerk({
+    name: `Gói AI sắp mở ${tok}`,
+    offer: "Miễn phí 5 triệu token",
+    category: "Cloud & AI",
+    description: "Hạn mức thử nghiệm cho nhóm xây dựng trợ lý nội bộ.",
+    about: "Gói token dùng cho các mô hình ngôn ngữ trong thời gian thử nghiệm sản phẩm.",
+    steps: ["Đăng ký trước bằng email tài khoản", "Nhận link kích hoạt qua email khi perk mở"],
+    status: "coming_soon",
+    preregister: true,
+  })
+  const soonLocked = await createPerk({
+    name: `Gói GPU chưa mở ${tok}`,
+    offer: "Miễn phí 100 giờ GPU",
+    category: "Cloud & AI",
+    status: "coming_soon",
+    preregister: false,
+  })
+  const active = await createPerk({
+    name: `Gói hạ tầng ${tok}`,
+    offer: "Miễn phí 3 tháng",
+    category: "Cloud & AI",
+    description: "Máy chủ nhỏ để chạy thử dịch vụ của bạn.",
+    about: "Gói máy chủ thử nghiệm dành cho nhóm đang triển khai bản chạy thử.",
+    steps: ["Gửi yêu cầu kèm mục đích sử dụng", "Chờ duyệt và nhận hướng dẫn qua email"],
+    status: "active",
+  })
+
+  const reviewNote = "Yêu cầu sẽ được xem rồi duyệt hoặc từ chối. Bạn sẽ được báo qua email."
+
+  const memberEmail = uniqueEmail(info, "perk.panel")
+  const ctx = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: info.project.use.viewport })
+  await signInByApi(ctx.request, memberEmail)
+  const member = await ctx.newPage()
+
+  // coming_soon with preregister on
+  await member.goto(`/perks/${soonOpen.id}`)
+  const panel = member.locator("aside")
+  await expect(panel.getByRole("heading", { name: "Đăng ký trước", level: 2 })).toBeVisible()
+  await expect(panel.getByText("Perk sắp mở. Đăng ký trước, khi mở bạn nhận link qua email.")).toBeVisible()
+  const preBtn = panel.getByRole("button", { name: "Đăng ký trước" })
+  await expect(preBtn).toBeVisible()
+  expect((await preBtn.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await expect(panel.getByText(reviewNote)).toBeVisible()
+  await shot(member, info, "perk-panel-coming-soon")
+
+  // coming_soon with preregister off
+  await member.goto(`/perks/${soonLocked.id}`)
+  await expect(panel.getByRole("heading", { name: "Sắp mở", level: 2 })).toBeVisible()
+  await expect(panel.getByText("Perk sắp mở. Quay lại sau khi mở đăng ký.")).toBeVisible()
+  await expect(panel.getByRole("button", { name: "Sắp mở" })).toBeDisabled()
+  await expect(panel.getByText(reviewNote)).toHaveCount(0)
+
+  // active, not requested
+  await member.goto(`/perks/${active.id}`)
+  await expect(panel.getByRole("heading", { name: "Nhận perk", level: 2 })).toBeVisible()
+  await expect(panel.getByText("Gửi yêu cầu kèm mục đích sử dụng để nhận perk này.")).toBeVisible()
+  const askBtn = panel.getByRole("button", { name: "Xin perk" })
+  await expect(askBtn).toBeVisible()
+  expect((await askBtn.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await expect(panel.getByText(reviewNote)).toBeVisible()
+  await shot(member, info, "perk-panel-active")
+
+  // requested (pending)
+  await askBtn.click()
+  const dialog = member.getByRole("dialog")
+  await dialog.getByLabel("Bạn sẽ dùng để làm gì").fill("Chạy thử dịch vụ đặt lịch trong 2 tuần.")
+  await dialog.getByRole("button", { name: "Xin perk" }).click()
+  await expect(member.getByText("Đã gửi yêu cầu. Bạn sẽ nhận email khi có kết quả.")).toBeVisible()
+  await expect(dialog).toBeHidden()
+  await expect(panel.getByRole("heading", { name: "Bạn đã đăng ký", level: 2 })).toBeVisible()
+  await expect(panel.getByText("Yêu cầu đang được xem xét. Bạn sẽ nhận email khi có kết quả.")).toBeVisible()
+  const pendingBtn = panel.getByRole("button", { name: "Đang xử lý" })
+  await expect(pendingBtn).toBeVisible()
+  expect((await pendingBtn.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await expect(panel.getByText(reviewNote)).toHaveCount(0)
+  await shot(member, info, "perk-panel-requested")
+
+  // approved
+  const listRes = await page.request.get(`/api/admin/perk-requests?perkId=${active.id}`)
+  const reqItem = ((await listRes.json()).items as { id: string; requester: { email: string } }[]).find(
+    (r) => r.requester.email === memberEmail,
+  )!
+  const approveRes = await page.request.put(`/api/admin/perk-requests/${reqItem.id}/decision`, {
+    data: { status: "approved", note: "Đã gửi mã qua email" },
+  })
+  expect(approveRes.status(), await approveRes.text()).toBe(200)
+  await member.reload()
+  await expect(panel.getByRole("heading", { name: "Bạn đã đăng ký", level: 2 })).toBeVisible()
+  await expect(panel.getByText("Yêu cầu đã được duyệt. Xem chi tiết và ghi chú bên dưới.")).toBeVisible()
+  await expect(panel.getByRole("button", { name: "Đã duyệt" })).toBeVisible()
+  await expect(panel.getByText(reviewNote)).toHaveCount(0)
+  await ctx.close()
+
+  // declined
+  const declinedEmail = uniqueEmail(info, "perk.panel.declined")
+  const ctx2 = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: info.project.use.viewport })
+  await signInByApi(ctx2.request, declinedEmail)
+  const req2 = await ctx2.request.post(`/api/perks/${active.id}/requests`, {
+    data: { purpose: "Thử nghiệm tính năng mới." },
+  })
+  expect(req2.status(), await req2.text()).toBe(201)
+  const req2Body = (await req2.json()) as { id: string }
+  const declineRes = await page.request.put(`/api/admin/perk-requests/${req2Body.id}/decision`, {
+    data: { status: "declined", note: "Hết suất đợt này" },
+  })
+  expect(declineRes.status(), await declineRes.text()).toBe(200)
+  const member2 = await ctx2.newPage()
+  await member2.goto(`/perks/${active.id}`)
+  const panel2 = member2.locator("aside")
+  await expect(panel2.getByRole("heading", { name: "Bạn đã đăng ký", level: 2 })).toBeVisible()
+  await expect(
+    panel2.getByText("Yêu cầu trước chưa được duyệt. Bạn có thể xem ghi chú hoặc gửi lại yêu cầu."),
+  ).toBeVisible()
+  const retryBtn = panel2.getByRole("button", { name: "Xin lại" })
+  await expect(retryBtn).toBeVisible()
+  expect((await retryBtn.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await expect(panel2.getByText(reviewNote)).toBeVisible()
+  await ctx2.close()
+})
+
 test("dialog focuses the first choice on a required choices error and the other input with aria-invalid when blank", async ({
   page,
 }, info) => {
