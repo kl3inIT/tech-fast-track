@@ -1,7 +1,7 @@
 -- Perks signed-in members submit. A submission waits for an admin, who
 -- approves it into a coming_soon perk crediting its submitter or declines it
 -- with a reason, once, as ever-works' items are reviewed
--- (apps/web/lib/types/item.ts:28-35, lib/utils/review-notes.ts:17-43).
+-- (apps/web/lib/types/item.ts:33-38, lib/utils/review-notes.ts:17-43).
 -- Additive and online-safe on live tables: a new table and a nullable column
 -- without a default, no rewrite, no data change.
 -- +goose Up

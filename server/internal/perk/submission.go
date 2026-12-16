@@ -25,7 +25,7 @@ import (
 
 // A submission is decided once: approved into a coming_soon perk crediting
 // its submitter, or declined with a reason, as ever-works reviews a client's
-// item (apps/web/lib/types/item.ts:28-35, lib/utils/review-notes.ts:17-43).
+// item (apps/web/lib/types/item.ts:33-38, lib/utils/review-notes.ts:17-43).
 const (
 	minReasonRunes = 10
 	// submissionsPerAccount bounds one account's submissions in limitWindow.
