@@ -34,6 +34,6 @@ export async function signInByApi(request: APIRequestContext, email: string) {
 // signInAdminByApi signs an admin in and gives them the display name the profile step would ask for.
 export async function signInAdminByApi(request: APIRequestContext, email: string) {
   await signInByApi(request, email)
-  const res = await request.put("/api/accounts/me", { data: { displayName: "Quản trị viên" } })
+  const res = await request.put("/api/accounts/me", { data: { displayName: "Quản trị viên", team: "" } })
   expect(res.ok(), await res.text()).toBe(true)
 }

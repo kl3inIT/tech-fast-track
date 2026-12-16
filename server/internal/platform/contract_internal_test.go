@@ -21,7 +21,7 @@ func TestContractFirstRequestsDoNotRace(t *testing.T) {
 	for range 8 {
 		wg.Go(func() {
 			rec := httptest.NewRecorder()
-			mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, APIPrefix+"/openapi.json", nil))
+			mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, APIPrefix+"/openapi.json", nil))
 
 			if rec.Code != http.StatusOK {
 				t.Errorf("status %d, want 200", rec.Code)
