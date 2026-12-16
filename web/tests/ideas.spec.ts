@@ -663,6 +663,37 @@ test("a search with no hits offers to open the composer prefilled with the query
   await expect(titleInput).toHaveValue(query)
 })
 
+test("a new search after an empty search does not offer to post before the response arrives", async ({ page }) => {
+  await page.goto("/")
+  await expect(page.getByTestId("feed").getByTestId("idea-card").first()).toBeVisible()
+
+  const searchbox = page.getByRole("searchbox", { name: "Tìm ý tưởng" })
+  await searchbox.fill("ý tưởng chưa có bao giờ")
+  await expect(page.getByTestId("feed-empty").getByRole("button", { name: "Đăng ý tưởng này" })).toBeVisible()
+
+  const existing = "Hỏi đáp quy trình bằng tiếng Việt"
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let sawExistingRequest = false
+  await page.route(feedApi, async (route) => {
+    const url = new URL(route.request().url())
+    if (url.searchParams.get("q") === existing) {
+      sawExistingRequest = true
+      await held
+    }
+    await route.continue()
+  })
+
+  await searchbox.fill(existing)
+  await expect.poll(() => sawExistingRequest).toBe(true)
+  await expect(page.getByRole("button", { name: "Đăng ý tưởng này" })).toHaveCount(0)
+
+  release()
+  await expect(page.getByTestId("feed").getByTestId("idea-card").first()).toContainText(existing)
+})
+
 test("a failed next-page fetch keeps loaded items and shows a retry under them", async ({ page }, info) => {
   let failSecondPage = true
   await page.route(feedApi, async (route) => {
