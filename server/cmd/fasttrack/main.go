@@ -255,6 +255,7 @@ func readKeys(getenv func(string) string) (keys, error) {
 func (a *app) serve(ctx context.Context) error {
 	mux := http.NewServeMux()
 	registerOperations(platform.NewAPI(mux), a)
+	platform.WarmContract(mux)
 	platform.RegisterHealth(mux, a.pool)
 
 	var lc net.ListenConfig

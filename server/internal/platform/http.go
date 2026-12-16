@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -52,6 +53,16 @@ func NewAPI(mux *http.ServeMux) huma.API {
 	}
 
 	return humago.NewWithPrefix(mux, APIPrefix, config)
+}
+
+// WarmContract builds the OpenAPI documents once the operations are registered.
+// huma builds each on the first request for it into a variable its handler
+// shares without a lock (huma v2.40.0 api.go:559-567), and no later release
+// changes that, so concurrent first requests would race.
+func WarmContract(mux *http.ServeMux) {
+	for _, name := range []string{"openapi.json", "openapi-3.0.json", "openapi.yaml", "openapi-3.0.yaml"} {
+		mux.ServeHTTP(discardResponse{}, &http.Request{Method: http.MethodGet, URL: &url.URL{Path: APIPrefix + "/" + name}, Header: http.Header{}})
+	}
 }
 
 // RegisterHealth adds the probes: /healthz answers while the process runs,
@@ -159,3 +170,9 @@ func Serve(ctx context.Context, ln net.Listener, handler http.Handler, logger *s
 
 	return nil
 }
+
+type discardResponse struct{}
+
+func (discardResponse) Header() http.Header         { return http.Header{} }
+func (discardResponse) Write(b []byte) (int, error) { return len(b), nil }
+func (discardResponse) WriteHeader(int)             {}

@@ -14,6 +14,7 @@ func TestContractFirstRequestsDoNotRace(t *testing.T) {
 
 	mux := http.NewServeMux()
 	NewAPI(mux)
+	WarmContract(mux)
 
 	var wg sync.WaitGroup
 
