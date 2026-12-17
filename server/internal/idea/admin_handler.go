@@ -7,6 +7,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
+
+	"github.com/kl3inIT/tech-fast-track/server/internal/platform/spreadsheet"
 )
 
 type hiddenInput struct {
@@ -25,8 +27,29 @@ type revealedBody struct {
 	RevealedAt  time.Time `json:"revealedAt"`
 }
 
+// exportInput is a download's format, and the address the request came to,
+// which links the ideas when no public address is configured; its scheme is
+// the proxy's X-Forwarded-Proto, as Fider reads it (app/pkg/web/request.go:29).
+type exportInput struct {
+	Format string `query:"format" enum:"xlsx,csv" default:"xlsx"`
+	origin string
+}
+
+func (in *exportInput) Resolve(ctx huma.Context) []error {
+	scheme := "http"
+	if ctx.TLS() != nil || ctx.Header("X-Forwarded-Proto") == "https" {
+		scheme = "https"
+	}
+
+	in.origin = scheme + "://" + ctx.Host()
+
+	return nil
+}
+
 // RegisterAdminOperations adds the module's admin operations to admin.
 func RegisterAdminOperations(admin huma.API, s *Service) {
+	registerExport(admin, s)
+
 	huma.Register(admin, huma.Operation{
 		OperationID: "listAdminIdeas", Method: http.MethodGet, Path: "/ideas",
 		Summary: "One page of every idea, hidden ones included",
@@ -109,4 +132,38 @@ func RegisterAdminOperations(admin huma.API, s *Service) {
 			}}, nil
 		})
 	}
+}
+
+// registerExport adds the download of every visible idea to admin, as the
+// perk module adds its requests' (perk/handler.go registerExport).
+func registerExport(admin huma.API, s *Service) {
+	type exportOutput struct {
+		ContentType        string `header:"Content-Type"`
+		ContentDisposition string `header:"Content-Disposition"`
+		CacheControl       string `header:"Cache-Control"`
+		Body               []byte
+	}
+
+	huma.Register(admin, huma.Operation{
+		OperationID: "exportIdeas", Method: http.MethodGet, Path: "/ideas/export",
+		Summary: "Download every visible idea as a spreadsheet (\"Xuất Excel\")",
+		Description: "The visible ideas, the most upvoted first, then the oldest; an anonymous author is \"Ẩn danh\". " +
+			"The download is audited.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The file", Content: map[string]*huma.MediaType{
+				spreadsheet.XLSXType: {Schema: &huma.Schema{Type: "string", Format: "binary"}},
+				spreadsheet.CSVType:  {Schema: &huma.Schema{Type: "string", Format: "binary"}},
+			}},
+		},
+	}, func(ctx context.Context, in *exportInput) (*exportOutput, error) {
+		e, err := s.ExportIdeas(ctx, in.Format, in.origin)
+		if err != nil {
+			return nil, err
+		}
+
+		return &exportOutput{
+			ContentType: e.ContentType, ContentDisposition: `attachment; filename="` + e.Name + `"`,
+			CacheControl: "no-store", Body: e.Data,
+		}, nil
+	})
 }

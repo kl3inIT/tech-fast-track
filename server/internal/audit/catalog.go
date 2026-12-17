@@ -17,6 +17,9 @@ const (
 	// ResourcePerkSubmission is a perk a member submitted.
 	ResourcePerkSubmission = "perk_submission"
 	SingletonID            = "current"
+	// AllID is the identifier of every resource of a type at once, as a
+	// download of them all.
+	AllID = "all"
 )
 
 // Change is one setting changed, named as the API names it, with its value
@@ -192,6 +195,15 @@ type PerkRequestsExported struct {
 
 func (PerkRequestsExported) action() string { return "perk.export_requests" }
 
+// IdeasExported is every visible idea downloaded, as the download holds the
+// names of the members who posted them.
+type IdeasExported struct {
+	Format string `json:"format"`
+	Count  int    `json:"count"`
+}
+
+func (IdeasExported) action() string { return "idea.export_ideas" }
+
 // PerkSubmissionApproved is a member's submission approved into the
 // coming_soon perk it names.
 type PerkSubmissionApproved struct {
@@ -232,6 +244,7 @@ var catalog = []Action{
 	PerkLogoChanged{},
 	PerkRequestDecided{},
 	PerkRequestsExported{},
+	IdeasExported{},
 	PerkSubmissionApproved{},
 	PerkSubmissionDeclined{},
 }

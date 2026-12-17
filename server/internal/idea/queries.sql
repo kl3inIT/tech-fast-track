@@ -187,3 +187,15 @@ SELECT id, title, hidden_at FROM idea_ideas WHERE id = ANY(@ids::uuid[]);
 SELECT c.id, c.idea_id, c.body, (c.hidden_at IS NOT NULL OR i.hidden_at IS NOT NULL)::boolean AS hidden
 FROM idea_comments c JOIN idea_ideas i ON i.id = c.idea_id
 WHERE c.id = ANY(@ids::uuid[]);
+
+-- name: ExportIdeas :many
+-- Every visible idea for an admin's download, the most upvoted first, then the
+-- oldest; one row more than the bound tells a download is too large.
+SELECT i.id, i.title, i.description, i.challenge_id, i.needs, i.status, i.author_account_id, i.anonymous,
+       i.author_nickname, i.vote_count, i.hidden_at, i.created_at,
+       (SELECT count(*) FROM idea_comments c WHERE c.idea_id = i.id AND c.hidden_at IS NULL)::integer AS comment_count,
+       (SELECT count(*) FROM idea_joins j WHERE j.idea_id = i.id)::integer AS join_count
+FROM idea_ideas i
+WHERE i.hidden_at IS NULL
+ORDER BY i.vote_count DESC, i.created_at, i.id
+LIMIT @row_limit;

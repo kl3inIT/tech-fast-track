@@ -2117,6 +2117,56 @@ paths:
       summary: One page of every idea, hidden ones included
       tags:
         - Admin
+  /admin/ideas/export:
+    get:
+      description: The visible ideas, the most upvoted first, then the oldest; an anonymous author is "Ẩn danh". The download is audited.
+      operationId: exportIdeas
+      parameters:
+        - explode: false
+          in: query
+          name: format
+          schema:
+            default: xlsx
+            enum:
+              - xlsx
+              - csv
+            type: string
+      responses:
+        "200":
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+            text/csv; charset=utf-8:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+          description: The file
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Content-Disposition:
+              schema:
+                type: string
+            Content-Type:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Download every visible idea as a spreadsheet ("Xuất Excel")
+      tags:
+        - Admin
   /admin/ideas/{ideaId}/hidden:
     put:
       operationId: setIdeaHidden

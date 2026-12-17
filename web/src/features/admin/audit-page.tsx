@@ -36,6 +36,7 @@ const actionLabels: Record<string, string> = {
   "perk.change_logo": "Đổi logo perk",
   "perk_request.decide": "Xử lý yêu cầu perk",
   "perk.export_requests": "Tải yêu cầu perk",
+  "idea.export_ideas": "Xuất danh sách ý tưởng",
   "perk.submission_approved": "Duyệt đề xuất perk",
   "perk.submission_declined": "Từ chối đề xuất perk",
 }

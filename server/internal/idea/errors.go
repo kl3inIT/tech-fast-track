@@ -20,6 +20,10 @@ var (
 		VI: "Bình luận không được để trống.",
 		EN: "A comment cannot be empty.",
 	})
+	ErrExportTooLarge = platform.NewFailure("IDEA_EXPORT_TOO_LARGE", platform.CategoryValidation, platform.Words{
+		VI: "Có quá 10.000 ý tưởng, không tải xuống một lần được.",
+		EN: "There are more than 10,000 ideas, too many for one download.",
+	})
 	ErrCursorInvalid = platform.NewFailure("IDEA_CURSOR_INVALID", platform.CategoryValidation, platform.Words{
 		VI: "Trang tiếp theo không hợp lệ. Bạn tải lại danh sách.",
 		EN: "The cursor is not valid; load the list again.",

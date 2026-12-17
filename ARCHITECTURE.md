@@ -31,7 +31,7 @@ Modules live under `server/internal/`; each root package is that module's publis
 | `audit` | The transactional log of admin and operator actions (`audit_events`), listed to admins | `Service` (record in the change's transaction, list) |
 | `guest` | The identity of a browser that writes without signing in, or writes at all: a signed, httpOnly cookie and its animal or chosen nickname, plus per-account anonymous nicknames for signed-in members (`guest_*`) | `Service` (`Identify` middleware, `Ensure`, `CurrentNickname`, `EnsureNickname`, `Reroll`, `SetNickname`) |
 | `challenge` | Challenges admins set, with their cover images in PostgreSQL (`challenge_*`) | `Service` |
-| `idea` | Ideas with their needs and statuses, upvotes, comments with one level of replies, joins, hiding and revealing the author of an anonymous post; the content filter (`idea_*`) | `Service` |
+| `idea` | Ideas with their needs and statuses, upvotes, comments with one level of replies, joins, hiding and revealing the author of an anonymous post; the content filter; the admins' download of every visible idea as XLSX or CSV (`idea_*`) | `Service` |
 | `moderation` | Reports of ideas and comments, listed to admins, who may dismiss them (`moderation_*`) | `Service` |
 | `perk` | Perks admins offer, with their logos in PostgreSQL, a page each and the questions a request answers, and the requests signed-in people make for them, approved or declined by admins, who email the requester through `notification` and download a perk's requests as CSV or XLSX; and the perks members submit, which admins approve into a coming-soon perk crediting the submitter or decline with a reason, emailing the submitter (`perk_*`) | `Service` |
 | `site` | The site's own words admins edit: product name and hero (`site_settings`) | `Service` |
@@ -40,7 +40,9 @@ Modules live under `server/internal/`; each root package is that module's publis
 `internal/platform` is shared technical infrastructure, not a domain module: configuration from the environment and
 `/run/secrets` files, logging, the database pool and migrations, River, the HTTP server, the mapping of failures to
 RFC 9457 problems, and the caller helpers (`platform.CallerFrom`, `RequireCaller`, `RequireAdmin`), so modules
-authorize without depending on `identity`.
+authorize without depending on `identity`. `internal/platform/spreadsheet` writes the CSV and XLSX downloads of the
+perk requests and the ideas; the idea download links each idea under `FASTTRACK_PUBLIC_URL`, or the request's own
+address when it is not set.
 
 ### Allowed module dependencies
 

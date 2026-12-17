@@ -1215,6 +1215,33 @@ export type ListAdminIdeasResponses = {
 
 export type ListAdminIdeasResponse = ListAdminIdeasResponses[keyof ListAdminIdeasResponses];
 
+export type ExportIdeasData = {
+  body?: never;
+  path?: never;
+  query?: {
+    format?: 'xlsx' | 'csv';
+  };
+  url: '/admin/ideas/export';
+};
+
+export type ExportIdeasErrors = {
+  /**
+   * Error
+   */
+  default: Problem;
+};
+
+export type ExportIdeasError = ExportIdeasErrors[keyof ExportIdeasErrors];
+
+export type ExportIdeasResponses = {
+  /**
+   * The file
+   */
+  200: Blob | File;
+};
+
+export type ExportIdeasResponse = ExportIdeasResponses[keyof ExportIdeasResponses];
+
 export type SetIdeaHiddenData = {
   body: HiddenInput;
   path: {
