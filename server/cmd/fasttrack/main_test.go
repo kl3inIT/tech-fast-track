@@ -96,6 +96,7 @@ func TestService(t *testing.T) {
 		"perks are requested once at a time and decided by admins":               checkPerks,
 		"a perk's questions are answered, checked and exported":                  checkPerkQuestions,
 		"members submit perks that admins approve or decline":                    checkPerkSubmissions,
+		"admins download every visible idea as a spreadsheet":                    checkIdeaExport,
 	}
 
 	// The checks run in parallel with one another; this group returns when
@@ -138,6 +139,7 @@ func startService(t *testing.T) (service, func() error) {
 	addr := freeAddr(t)
 	env["FASTTRACK_HTTP_ADDR"] = addr
 	env["FASTTRACK_LIMIT_IDEAS_PER_HOUR"] = strconv.Itoa(ideasPerHourInTests)
+	env["FASTTRACK_PUBLIC_URL"] = publicURLInTests
 	getenv := func(k string) string { return env[k] }
 
 	smtpHost, smtpPort, err := net.SplitHostPort(smtpAddr)
