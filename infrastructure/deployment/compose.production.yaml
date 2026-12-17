@@ -12,6 +12,9 @@ services:
   server:
     container_name: fasttrack-production-server
     image: ${FASTTRACK_SERVER_IMAGE:?the server image is named by deploy.sh}
+    environment:
+      # The public address links in downloads are built under (server/internal/platform/config.go).
+      FASTTRACK_PUBLIC_URL: https://fasttrack.vadan.app
     # Each secret is mounted as a file named after the variable it replaces, which the server reads from /run/secrets.
     secrets:
       - source: database_password

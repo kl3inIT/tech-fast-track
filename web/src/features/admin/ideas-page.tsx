@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { createColumnHelper } from "@tanstack/react-table"
+import { DownloadIcon } from "lucide-react"
 import { useDeferredValue, useMemo, useState } from "react"
 import { toast } from "sonner"
 
@@ -11,7 +12,7 @@ import { DataTable } from "@/components/data-table/data-table"
 import type { DataTableFeatures } from "@/components/data-table/data-table-features"
 import { StatusBadge } from "@/features/ideas/status-badge"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -29,7 +30,8 @@ const visibilityItems = [
 ]
 
 // "Ý tưởng" in admin: every idea, hidden ones included, in shadcn's data table (the tasks example) with the search and
-// filters the feed has, a status select on each row, hiding, and "Xem người đăng" on an anonymous idea.
+// filters the feed has, a status select on each row, hiding, and "Xem người đăng" on an anonymous idea. "Xuất Excel"
+// downloads every visible idea, with CSV beside it, as the perk requests download (perk-requests-page.tsx).
 export function AdminIdeasPage() {
   const [search, setSearch] = useState("")
   const q = useDeferredValue(search.trim())
@@ -53,7 +55,29 @@ export function AdminIdeasPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <AdminPageHeader title="Ý tưởng" description="Đổi trạng thái, ẩn ý tưởng vi phạm, xem người đăng khi cần." />
+      <AdminPageHeader
+        title="Ý tưởng"
+        description="Đổi trạng thái, ẩn ý tưởng vi phạm, xem người đăng khi cần."
+        action={
+          <div className="flex w-full gap-2 sm:w-auto">
+            <a
+              href="/api/admin/ideas/export?format=xlsx"
+              download
+              className={buttonVariants({ className: "h-10 flex-1 sm:h-8 sm:flex-none" })}
+            >
+              <DownloadIcon data-icon="inline-start" />
+              Xuất Excel
+            </a>
+            <a
+              href="/api/admin/ideas/export?format=csv"
+              download
+              className={buttonVariants({ variant: "outline", className: "h-10 flex-1 sm:h-8 sm:flex-none" })}
+            >
+              Tải CSV
+            </a>
+          </div>
+        }
+      />
       <div className="flex flex-wrap items-center gap-2">
         <Input
           type="search"

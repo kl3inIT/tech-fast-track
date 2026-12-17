@@ -232,6 +232,71 @@ func (q *Queries) DropCollidingGuestVotes(ctx context.Context, arg DropColliding
 	return err
 }
 
+const exportIdeas = `-- name: ExportIdeas :many
+SELECT i.id, i.title, i.description, i.challenge_id, i.needs, i.status, i.author_account_id, i.anonymous,
+       i.author_nickname, i.vote_count, i.hidden_at, i.created_at,
+       (SELECT count(*) FROM idea_comments c WHERE c.idea_id = i.id AND c.hidden_at IS NULL)::integer AS comment_count,
+       (SELECT count(*) FROM idea_joins j WHERE j.idea_id = i.id)::integer AS join_count
+FROM idea_ideas i
+WHERE i.hidden_at IS NULL
+ORDER BY i.vote_count DESC, i.created_at, i.id
+LIMIT $1
+`
+
+type ExportIdeasRow struct {
+	ID              uuid.UUID
+	Title           string
+	Description     string
+	ChallengeID     uuid.NullUUID
+	Needs           []byte
+	Status          string
+	AuthorAccountID uuid.NullUUID
+	Anonymous       bool
+	AuthorNickname  string
+	VoteCount       int32
+	HiddenAt        *time.Time
+	CreatedAt       time.Time
+	CommentCount    int32
+	JoinCount       int32
+}
+
+// Every visible idea for an admin's download, the most upvoted first, then the
+// oldest; one row more than the bound tells a download is too large.
+func (q *Queries) ExportIdeas(ctx context.Context, rowLimit int32) ([]ExportIdeasRow, error) {
+	rows, err := q.db.Query(ctx, exportIdeas, rowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportIdeasRow
+	for rows.Next() {
+		var i ExportIdeasRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Description,
+			&i.ChallengeID,
+			&i.Needs,
+			&i.Status,
+			&i.AuthorAccountID,
+			&i.Anonymous,
+			&i.AuthorNickname,
+			&i.VoteCount,
+			&i.HiddenAt,
+			&i.CreatedAt,
+			&i.CommentCount,
+			&i.JoinCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getComment = `-- name: GetComment :one
 SELECT id, idea_id, parent_id, hidden_at FROM idea_comments WHERE id = $1
 `

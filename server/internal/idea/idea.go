@@ -69,6 +69,9 @@ const (
 // Config is what the module needs from the environment.
 type Config struct {
 	Limits platform.Limits
+	// PublicURL is the site's address a download links ideas under; when
+	// empty, the request's own.
+	PublicURL string
 }
 
 // Need is one thing an idea needs to be built.
@@ -113,6 +116,7 @@ type Service struct {
 	challenges *challenge.Service
 	trail      *audit.Service
 	logger     *slog.Logger
+	publicURL  string
 
 	ideasByNetwork    *platform.Limiter
 	commentsByNetwork *platform.Limiter
@@ -126,7 +130,7 @@ func NewService(
 ) *Service {
 	return &Service{
 		pool: pool, queries: db.New(pool), guests: guests, accounts: accounts, challenges: challenges,
-		trail: trail, logger: logger,
+		trail: trail, logger: logger, publicURL: cfg.PublicURL,
 		ideasByNetwork:    platform.NewLimiter(cfg.Limits.IdeasPerHour, limitWindow),
 		commentsByNetwork: platform.NewLimiter(cfg.Limits.CommentsPerHour, limitWindow),
 		votesByNetwork:    platform.NewLimiter(cfg.Limits.VotesPerHour, limitWindow),

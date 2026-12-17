@@ -62,6 +62,18 @@ func TestLoadConfig(t *testing.T) {
 		{name: "missing secret", env: map[string]string{"FASTTRACK_SECRETS_DIR": t.TempDir()}, wantErr: "secret FASTTRACK_DATABASE_PASSWORD is required"},
 		{name: "unknown log format", env: map[string]string{"FASTTRACK_LOG_FORMAT": "xml"}, wantErr: "FASTTRACK_LOG_FORMAT"},
 		{name: "unknown log level", env: map[string]string{"FASTTRACK_LOG_LEVEL": "loud"}, wantErr: "FASTTRACK_LOG_LEVEL"},
+		{name: "public URL without a scheme", env: map[string]string{"FASTTRACK_PUBLIC_URL": "ideas.example.com"}, wantErr: "FASTTRACK_PUBLIC_URL"},
+		{
+			name: "public URL loses its trailing slash",
+			env:  map[string]string{"FASTTRACK_PUBLIC_URL": "https://ideas.example.com/"},
+			check: func(t *testing.T, cfg platform.Config) {
+				t.Helper()
+
+				if cfg.PublicURL != "https://ideas.example.com" {
+					t.Errorf("public URL %q", cfg.PublicURL)
+				}
+			},
+		},
 		{name: "pool size not a number", env: map[string]string{"FASTTRACK_DATABASE_MAX_CONNS": "many"}, wantErr: "FASTTRACK_DATABASE_MAX_CONNS"},
 	}
 

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -26,6 +27,10 @@ type Config struct {
 	// (FASTTRACK_TRUSTED_PROXIES, CIDR prefixes separated by commas).
 	TrustedProxies []netip.Prefix
 	Limits         Limits
+	// PublicURL is the site's address as people open it, without a trailing
+	// slash (FASTTRACK_PUBLIC_URL, Fider's BASE_URL); when empty, a link is
+	// built from the request's own address.
+	PublicURL string
 }
 
 // Limits are how many writes one network may make in an hour, counted per
@@ -96,6 +101,10 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 
 	cfg.Limits = limits
 
+	// errors.Join drops a nil error.
+	cfg.PublicURL, err = parsePublicURL(getenv("FASTTRACK_PUBLIC_URL"))
+	errs = append(errs, err)
+
 	if cfg.LogFormat != logFormatJSON && cfg.LogFormat != logFormatText {
 		errs = append(errs, fmt.Errorf("FASTTRACK_LOG_FORMAT must be %q or %q", logFormatJSON, logFormatText))
 	}
@@ -127,6 +136,21 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	cfg.Database.Password = password
 
 	return cfg, errors.Join(errs...)
+}
+
+// parsePublicURL reads an http or https address, or none, without its
+// trailing slash.
+func parsePublicURL(v string) (string, error) {
+	v = strings.TrimRight(v, "/")
+	if v == "" {
+		return "", nil
+	}
+
+	if u, err := url.Parse(v); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", errors.New("FASTTRACK_PUBLIC_URL must be an http or https address, such as https://ideas.example.com")
+	}
+
+	return v, nil
 }
 
 // parseLimits reads the limits per network, each a positive integer.
